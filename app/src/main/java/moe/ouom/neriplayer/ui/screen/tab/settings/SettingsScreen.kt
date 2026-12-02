@@ -118,6 +118,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonaliza
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHomeCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationPlaybackInfoCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationStartCard
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsTransitionStyleRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeAutoModeListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeColorSpecSelector
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeModeSelectorListItem
@@ -384,6 +385,8 @@ internal fun SettingsScreen(
                                     highlightPulse = settingsHighlightPulse,
                                     onHighlightFinished = onSettingsHighlightFinished
                                 )
+                                // 动画交互样式放在通用页，六种转场风格统一从这里选择。
+                                SettingsTransitionStyleRow()
                                 MiuixSettingsSectionIntro(
                                     title = stringResource(CoreCommonR.string.settings_ui_scale),
                                     description = stringResource(CoreCommonR.string.settings_ui_scale_global_desc)

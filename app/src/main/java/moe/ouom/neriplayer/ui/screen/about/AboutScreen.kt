@@ -234,14 +234,6 @@ internal fun AboutScreen(
     val cardEntries = aboutContentCardEntries(
         // 版本卡片点击 → 检查更新
         onCheckUpdate = { showUpdateDialog = true; updateController.check() },
-        onOpenRepo = {
-            val intent = Intent(
-                Intent.ACTION_VIEW,
-                "https://github.com/vgmr-99/sgmusic".toUri()
-            )
-            context.tryStartActivity(intent)
-            Unit
-        },
         onOpenFeedback = {
             val intent = Intent(
                 Intent.ACTION_VIEW,
@@ -350,7 +342,6 @@ private data class AboutCardEntry(
 @Composable
 private fun aboutContentCardEntries(
     onCheckUpdate: () -> Unit,
-    onOpenRepo: () -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenWebsite: () -> Unit,
     onShowDisclaimer: () -> Unit
@@ -380,12 +371,6 @@ private fun aboutContentCardEntries(
             title = stringResource(R.string.about_website_title),
             subtitle = stringResource(R.string.about_website_subtitle),
             onClick = onOpenWebsite
-        ),
-        AboutCardEntry(
-            key = "repo",
-            title = stringResource(CoreCommonR.string.settings_about_repo_address),
-            subtitle = stringResource(CoreCommonR.string.settings_github_fork_url),
-            onClick = onOpenRepo
         ),
         // 免责声明放在最底下
         AboutCardEntry(

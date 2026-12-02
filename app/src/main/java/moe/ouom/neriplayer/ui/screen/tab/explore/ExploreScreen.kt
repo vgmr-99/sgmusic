@@ -948,48 +948,15 @@ fun ExploreScreen(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    if (NeriDesign.isClean) {
-                        val sourceLabels = orderedSearchSources.map { searchSourceLabel(it) }
-                        CleanSegmentedTabs(
-                            labels = sourceLabels,
-                            selectedIndex = pagerState.currentPage,
-                            onSelected = { index ->
-                                scope.launch { pagerState.animateScrollToPage(index) }
-                            }
-                        )
-                    } else AdvancedGlassSurface(
-                        role = AdvancedGlassRole.ScreenTopTab,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(ExplorePrimaryTabShape),
-                        shape = ExplorePrimaryTabShape
-                    ) {
-                        PrimaryScrollableTabRow(
-                            selectedTabIndex = pagerState.currentPage,
-                            edgePadding = 0.dp,
-                            containerColor = Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.primary
-                        ) {
-                            orderedSearchSources.forEachIndexed { index, source ->
-                                Tab(
-                                    selected = pagerState.currentPage == index,
-                                    onClick = {
-                                        scope.launch {
-                                            pagerState.animateScrollToPage(index)
-                                        }
-                                    },
-                                    text = {
-                                        Text(
-                                            text = searchSourceLabel(source),
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                )
-                            }
+                    // 搜索源选择：液滴弹出菜单（替代常驻标签栏），点击胶囊从锚点滴落展开
+                    val sourceLabels = orderedSearchSources.map { searchSourceLabel(it) }
+                    SearchSourceDropMenu(
+                        labels = sourceLabels,
+                        selectedIndex = pagerState.currentPage,
+                        onSelected = { index ->
+                            scope.launch { pagerState.animateScrollToPage(index) }
                         }
-                    }
+                    )
                     // 搜索分类只影响搜索结果；没有搜索词时展示它会让人以为能切换浏览内容。
                     // 不支持搜索的平台连分类栏一起隐藏。
                     if (searchQuery.isNotBlank() && searchCapable) {

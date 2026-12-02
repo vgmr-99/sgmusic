@@ -125,6 +125,9 @@ object NeriMotion {
     const val SnappyStiffness = 700f
     const val BouncyDamping = 0.7f
     const val BouncyStiffness = 460f
+    // 导航栏选中药丸的行程弹簧：对齐 Lejing NavigationDock 的 400ms 临界阻尼行程。
+    const val NavigationTravelDamping = 0.92f
+    const val NavigationTravelStiffness = 300f
 
     fun <T> smooth(visibilityThreshold: T? = null): SpringSpec<T> =
         spring(SmoothDamping, SmoothStiffness, visibilityThreshold)
@@ -134,4 +137,8 @@ object NeriMotion {
 
     fun <T> bouncy(visibilityThreshold: T? = null): SpringSpec<T> =
         spring(BouncyDamping, BouncyStiffness, visibilityThreshold)
+
+    /** 导航栏选中药丸在标签间滑动的行程弹簧（约 400ms 落位）。 */
+    fun <T> navigationTravel(visibilityThreshold: T? = null): SpringSpec<T> =
+        spring(NavigationTravelDamping, NavigationTravelStiffness, visibilityThreshold)
 }

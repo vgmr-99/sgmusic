@@ -923,11 +923,10 @@ fun NeriMiniPlayer(
     }
     SideEffect { sharedCoverFlight?.miniPlayerContainerColor = capsuleColor }
 
-    // 收紧成单条后才显示边框进度；展开态保持原来的细描边，不干扰正常视觉。
+    // 静态进度弧：展开态与收紧态都沿胶囊边框显示，起点固定、按播放进度顺时针增长。
     // 进度状态在这一层独立收集，绘制阶段读取，不会带动封面/文字重组。
     val progressVisual = rememberMiniPlayerProgressVisual(
-        active = cleanStyle && !useTabletControls && compactProgress > 0.5f,
-        isPlaying = isPlaying
+        active = cleanStyle && !useTabletControls
     )
     AdvancedGlassSurface(
         role = AdvancedGlassRole.MiniPlayer,

@@ -1,12 +1,13 @@
 package moe.ouom.neriplayer.ui.component.playback
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.isActive
 import moe.ouom.neriplayer.core.player.PlayerManager
 import kotlin.math.min
 
@@ -35,8 +37,10 @@ import kotlin.math.min
  * 既能严丝合缝贴着圆角，又天然处理绕回，不需要手动算四段弧。
  */
 
-/** 一圈巡游时长。播放时线段沿边框缓慢移动，形成跑马灯感。 */
-private const val MarqueeLapDurationMs = 12_000
+/**
+ * 静态弧：进度段从胶囊轮廓起点开始，按播放进度顺时针增长。
+ * 不额外做沿边框巡游的跑马灯相位，进度读数为唯一驱动源。
+ */
 
 /** 进度切段的阈值：低于它就不画，避免 0dp 的 dash 触发绘制异常。 */
 private const val MinVisibleProgress = 0.001f
@@ -59,7 +63,7 @@ internal fun resolveRoundedRectPerimeter(size: Size, radiusPx: Float): Float {
 
 /**
  * dash 的 [on, off] 区间。on = 进度占周长的长度，off 补足一圈；
- * phase 是巡游偏移，由调用方按周长换算。
+ * 起点固定在轮廓路径起点，dash phase 恒为 0，所以进度弧始终顺时针增长。
  */
 internal fun resolveProgressDashIntervals(perimeterPx: Float, progress: Float): FloatArray? {
     val fraction = progress.coerceIn(0f, 1f)
@@ -72,7 +76,6 @@ internal fun resolveProgressDashIntervals(perimeterPx: Float, progress: Float): 
 /** 绘制所需的三个动态值。它们以状态读取的方式参与绘制，只触发重绘不触发重组。 */
 internal class MiniPlayerProgressVisual(
     val progress: () -> Float,
-    val phase: () -> Float,
     val alpha: () -> Float
 )
 
@@ -85,31 +88,41 @@ internal class MiniPlayerProgressVisual(
  */
 @Composable
 internal fun rememberMiniPlayerProgressVisual(
-    active: Boolean,
-    isPlaying: Boolean
+    active: Boolean
 ): MiniPlayerProgressVisual {
-    val progress = remember { Animatable(0f) }
     val duration by PlayerManager.playbackDurationFlow.collectAsStateWithLifecycle()
+    val isPlaying by PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
 
+    // 丝滑进度：draw 阶段只读 progressState 触发描边重绘，不带动其它层重组。
+    val progressState = remember { mutableStateOf(0f) }
+    // 权威位置锚点：最新上报位置 + 到达时刻（nanoTime，与 withFrameNanos 同基准）。
+    // 播放时按真实流逝时间外推、帧帧刷新，进度弧连续顺滑地跑完一圈。
+    val anchor = remember { mutableStateOf(0L to System.nanoTime()) }
+
+    // 权威位置校正：seek / 切歌 / 定位时立即对齐真实位置，避免外推漂移。
     LaunchedEffect(duration) {
         PlayerManager.playbackPositionFlow.collect { position ->
-            val next = resolvePlaybackProgress(position, duration)
-            if (kotlin.math.abs(progress.value - next) > 0.0005f) {
-                progress.snapTo(next)
+            anchor.value = position to System.nanoTime()
+            if (!isPlaying) {
+                progressState.value = resolvePlaybackProgress(position, duration)
             }
         }
     }
 
-    val phase = remember { Animatable(0f) }
-    LaunchedEffect(active, isPlaying) {
-        if (!active || !isPlaying) {
-            phase.snapTo(0f)
-            return@LaunchedEffect
-        }
-        // 进度线沿边框巡游；切歌 / 暂停后相位归零，不留下一段错位的亮线
-        while (true) {
-            phase.animateTo(1f, animationSpec = tween(MarqueeLapDurationMs, easing = LinearEasing))
-            phase.snapTo(0f)
+    // 帧驱动推进：播放时每帧用「锚点位置 + 流逝时间」刷新，替代离散 snapTo 跳变。
+    LaunchedEffect(duration, isPlaying) {
+        if (isPlaying) {
+            while (isActive) {
+                withFrameNanos { now ->
+                    val (basePos, baseNanos) = anchor.value
+                    val elapsedMs = (now - baseNanos).coerceAtLeast(0L) / 1_000_000L
+                    progressState.value = resolvePlaybackProgress(basePos + elapsedMs, duration)
+                }
+            }
+        } else {
+            // 暂停：定格在权威位置
+            val (basePos, _) = anchor.value
+            progressState.value = resolvePlaybackProgress(basePos, duration)
         }
     }
 
@@ -120,8 +133,7 @@ internal fun rememberMiniPlayerProgressVisual(
 
     return remember {
         MiniPlayerProgressVisual(
-            progress = { progress.value },
-            phase = { phase.value },
+            progress = { progressState.value },
             alpha = { alpha.value }
         )
     }
@@ -183,7 +195,6 @@ internal fun Modifier.miniPlayerProgressOutline(
     val geometry = resolveProgressOutlinePath(shape) ?: return@drawWithContent
     val intervals = resolveProgressDashIntervals(geometry.perimeterPx, progress)
         ?: return@drawWithContent
-    val phaseOffset = visual.phase() * geometry.perimeterPx
 
     // 先用稍宽的低透明度深色描一段，主色再叠在上面。
     // 这样无论当前主题色是深是浅、玻璃面是透明还是实底，进度段都有清晰轮廓。
@@ -193,7 +204,7 @@ internal fun Modifier.miniPlayerProgressOutline(
         style = Stroke(
             width = (strokeWidth + 1.5.dp).toPx(),
             cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(intervals, phaseOffset)
+            pathEffect = PathEffect.dashPathEffect(intervals, 0f)
         )
     )
     drawPath(
@@ -202,7 +213,7 @@ internal fun Modifier.miniPlayerProgressOutline(
         style = Stroke(
             width = strokeWidth.toPx(),
             cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(intervals, phaseOffset)
+            pathEffect = PathEffect.dashPathEffect(intervals, 0f)
         )
     )
 }

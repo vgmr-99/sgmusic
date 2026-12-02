@@ -55,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.BuildConfig
@@ -68,10 +67,7 @@ import moe.ouom.neriplayer.R as AppR
 internal fun LazyListScope.settingsAboutSection(
     devModeEnabled: Boolean,
     onVersionClick: () -> Unit,
-    onCopyValue: (String) -> Unit = {},
-    onOpenGitHubRepo: () -> Unit,
-    onOpenUpstreamGitHubRepo: () -> Unit = onOpenGitHubRepo,
-    onOpenForkGitHubRepo: () -> Unit = onOpenGitHubRepo
+    onCopyValue: (String) -> Unit = {}
 ) {
     item {
         val disclaimerState = remember { mutableStateOf(false) }
@@ -79,9 +75,6 @@ internal fun LazyListScope.settingsAboutSection(
             devModeEnabled = devModeEnabled,
             onVersionClick = onVersionClick,
             onCopyValue = onCopyValue,
-            onOpenGitHubRepo = onOpenGitHubRepo,
-            onOpenUpstreamGitHubRepo = onOpenUpstreamGitHubRepo,
-            onOpenForkGitHubRepo = onOpenForkGitHubRepo,
             onOpenDisclaimer = { disclaimerState.value = true }
         )
         if (disclaimerState.value) {
@@ -95,9 +88,6 @@ internal fun SettingsAboutContent(
     devModeEnabled: Boolean,
     onVersionClick: () -> Unit,
     onCopyValue: (String) -> Unit,
-    onOpenGitHubRepo: () -> Unit,
-    onOpenUpstreamGitHubRepo: () -> Unit = onOpenGitHubRepo,
-    onOpenForkGitHubRepo: () -> Unit = onOpenGitHubRepo,
     onOpenDisclaimer: () -> Unit = {},
     onOpenStandaloneAbout: (() -> Unit)? = null
 ) {
@@ -109,12 +99,7 @@ internal fun SettingsAboutContent(
         onCopyValue = onCopyValue
     )
     SettingsBuildTimeItem(onCopyValue)
-    // 拾光音乐：只保留本项目仓库地址，不展示上游仓库入口
-    SettingsGitHubItem(
-        title = stringResource(CoreCommonR.string.settings_github_fork_url),
-        supporting = stringResource(CoreCommonR.string.settings_github_fork_title),
-        onOpenGitHubRepo = onOpenForkGitHubRepo
-    )
+    // 已移除 GitHub 仓库卡片：项目已有官网入口，不再展示源码仓库地址。
     SettingsDisclaimerButtonItem(onOpenDisclaimer)
 }
 
@@ -345,23 +330,3 @@ internal fun SettingsDisclaimerDialog(onDismiss: () -> Unit) {
     )
 }
 
-@Composable
-private fun SettingsGitHubItem(
-    title: String,
-    supporting: String,
-    onOpenGitHubRepo: () -> Unit
-) {
-    ListItem(
-        leadingContent = {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_github),
-                contentDescription = stringResource(CoreCommonR.string.common_github),
-                tint = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        headlineContent = { Text(title) },
-        supportingContent = { Text(supporting) },
-        modifier = androidx.compose.ui.Modifier.settingsItemClickable(onClick = onOpenGitHubRepo),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    )
-}

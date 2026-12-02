@@ -95,7 +95,8 @@ internal class CleanTabDragState {
         settledIndex = index
         when {
             pillCenterX.value.isNaN() || !reselect -> if (!dragging) pillCenterX.snapTo(target.center.x)
-            !dragging -> pillCenterX.animateTo(target.center.x, NeriMotion.smooth())
+            // Lejing NavigationDock：选中药丸在标签间以约 400ms 行程弹簧滑动落位。
+            !dragging -> pillCenterX.animateTo(target.center.x, NeriMotion.navigationTravel())
         }
     }
 }
@@ -165,7 +166,9 @@ internal fun Modifier.cleanTabDragGesture(
                 val index = state.indexAt(last.position.x)
                 state.dragging = false
                 state.bounds(index)?.let { target ->
-                    scope.launch { state.pillCenterX.animateTo(target.center.x, NeriMotion.bouncy()) }
+                    scope.launch {
+                        state.pillCenterX.animateTo(target.center.x, NeriMotion.navigationTravel())
+                    }
                 }
                 if (index >= 0) onSelect(index)
             }

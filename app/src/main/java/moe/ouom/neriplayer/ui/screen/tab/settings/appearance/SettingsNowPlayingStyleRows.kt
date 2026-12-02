@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingActionBarStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingButtonStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingProgressStyle
+import moe.ouom.neriplayer.data.model.settings.appearance.SettingsTransitionStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
@@ -179,10 +180,11 @@ private fun NowPlayingStyleSettingRow(
     title: String,
     description: String,
     value: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     ListItem(
-        modifier = Modifier.settingsItemClickable(onClick = onClick),
+        modifier = modifier.settingsItemClickable(onClick = onClick),
         leadingContent = {
             Icon(
                 imageVector = icon,
@@ -292,3 +294,61 @@ internal fun nowPlayingActionBarStyleDescriptionRes(style: NowPlayingActionBarSt
     NowPlayingActionBarStyle.LABEL -> CoreCommonR.string.nowplaying_action_bar_style_label_desc
     NowPlayingActionBarStyle.GLASS -> CoreCommonR.string.nowplaying_action_bar_style_glass_desc
 }
+
+/**
+ * 「过渡动画」风格选择行（外观分区）。
+ *
+ * 让用户在六种动画交互样式之间自由选择 UI 过渡与弹出动画方式。
+ */
+@Composable
+internal fun SettingsTransitionStyleRow(modifier: Modifier = Modifier) {
+    val repo = AppContainer.settingsRepo
+    val scope = rememberCoroutineScope()
+    var showDialog by remember { mutableStateOf(false) }
+    val style by repo.settingsTransitionStyleFlow.collectAsStateWithLifecycle(
+        initialValue = SettingsTransitionStyle.CONTAINER
+    )
+    NowPlayingStyleSettingRow(
+        icon = Icons.Outlined.Tune,
+        title = stringResource(CoreCommonR.string.settings_transition_style),
+        description = stringResource(CoreCommonR.string.settings_transition_style_desc),
+        value = stringResource(settingsTransitionStyleLabelRes(style)),
+        onClick = { showDialog = true }
+    )
+    if (showDialog) {
+        NowPlayingStyleDialog(
+            title = stringResource(CoreCommonR.string.settings_transition_style),
+            onDismiss = { showDialog = false },
+            options = SettingsTransitionStyle.entries.map {
+                stringResource(settingsTransitionStyleLabelRes(it)) to
+                    stringResource(settingsTransitionStyleDescriptionRes(it))
+            },
+            selectedIndex = style.ordinal,
+            onSelect = { index ->
+                SettingsTransitionStyle.entries.getOrNull(index)?.let {
+                    scope.launch { repo.setSettingsTransitionStyle(it) }
+                }
+                showDialog = false
+            }
+        )
+    }
+}
+
+internal fun settingsTransitionStyleLabelRes(style: SettingsTransitionStyle): Int = when (style) {
+    SettingsTransitionStyle.CONTAINER -> CoreCommonR.string.settings_transition_style_container
+    SettingsTransitionStyle.SHARED_AXIS -> CoreCommonR.string.settings_transition_style_shared_axis
+    SettingsTransitionStyle.FADE_THROUGH -> CoreCommonR.string.settings_transition_style_fade_through
+    SettingsTransitionStyle.EXPRESSIVE -> CoreCommonR.string.settings_transition_style_expressive
+    SettingsTransitionStyle.CIRCULAR_REVEAL -> CoreCommonR.string.settings_transition_style_circular_reveal
+    SettingsTransitionStyle.ELEVATION_SCALE -> CoreCommonR.string.settings_transition_style_elevation_scale
+}
+
+internal fun settingsTransitionStyleDescriptionRes(style: SettingsTransitionStyle): Int = when (style) {
+    SettingsTransitionStyle.CONTAINER -> CoreCommonR.string.settings_transition_style_container_desc
+    SettingsTransitionStyle.SHARED_AXIS -> CoreCommonR.string.settings_transition_style_shared_axis_desc
+    SettingsTransitionStyle.FADE_THROUGH -> CoreCommonR.string.settings_transition_style_fade_through_desc
+    SettingsTransitionStyle.EXPRESSIVE -> CoreCommonR.string.settings_transition_style_expressive_desc
+    SettingsTransitionStyle.CIRCULAR_REVEAL -> CoreCommonR.string.settings_transition_style_circular_reveal_desc
+    SettingsTransitionStyle.ELEVATION_SCALE -> CoreCommonR.string.settings_transition_style_elevation_scale_desc
+}
+

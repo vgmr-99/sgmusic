@@ -73,8 +73,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
@@ -84,6 +86,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsTransitionOrigin
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 
 private val SettingsItemShape = RoundedCornerShape(18.dp)
@@ -92,7 +95,15 @@ internal fun Modifier.settingsItemClickable(
     enabled: Boolean = true,
     onClick: () -> Unit
 ): Modifier {
-    return clip(SettingsItemShape).clickable(enabled = enabled, onClick = onClick)
+    // 记录被点条目的窗口坐标：设置页切换据此做“从条目展开”的 container transform。
+    var bounds: Rect? = null
+    return this
+        .onGloballyPositioned { bounds = it.boundsInWindow() }
+        .clip(SettingsItemShape)
+        .clickable(enabled = enabled) {
+            bounds?.let(SettingsTransitionOrigin::capture)
+            onClick()
+        }
 }
 
 /** 可复用的折叠区头部 */

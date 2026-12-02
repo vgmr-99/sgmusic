@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingProgressStyle
+import moe.ouom.neriplayer.data.model.settings.appearance.SettingsTransitionStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingButtonStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingActionBarStyle
 import moe.ouom.neriplayer.data.settings.download.DEFAULT_DOWNLOAD_BILI_AUDIO_QUALITY
@@ -167,6 +168,21 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.settings_prefer_high_refresh_rate,
             descriptionRes = CoreCommonR.string.settings_prefer_high_refresh_rate_desc,
             icon = AutoSettingIcon.AutoAwesome
+        )
+
+        @AutoSetting(
+            key = "settings_transition_style",
+            type = SettingValueType.String,
+            defaultString = SettingsTransitionStyle.DEFAULT_STORAGE_VALUE,
+            constantName = "SETTINGS_TRANSITION_STYLE",
+            order = 47,
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.KeyOnly
+        )
+        val settingsTransitionStyle = autoSetting(
+            titleRes = CoreCommonR.string.settings_transition_style,
+            descriptionRes = CoreCommonR.string.settings_transition_style_desc,
+            icon = AutoSettingIcon.Tune
         )
 
         @AutoSetting(

@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.about
 import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
@@ -12,9 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.core.net.toUri
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.util.platform.tryStartActivity
 import moe.ouom.neriplayer.R as AppR
 
 internal class SettingsAboutVersionTapOwner(
@@ -65,17 +62,6 @@ private class SettingsAboutPageActions(
         onShowMessage(copiedMessage)
     }
 
-    private fun openGitHub(url: String) {
-        if (!context.tryStartActivity(Intent(Intent.ACTION_VIEW, url.toUri()))) {
-            onShowMessage(resources.getString(CoreCommonR.string.error_no_app_for_action))
-        }
-    }
-
-    fun onOpenGitHubRepo() = openGitHub("https://github.com/cwuom/NeriPlayer")
-
-    fun onOpenUpstreamGitHubRepo() = openGitHub("https://github.com/cwuom/NeriPlayer")
-
-    fun onOpenForkGitHubRepo() = openGitHub("https://github.com/vgmr-99/sgmusic")
 }
 
 @Composable
@@ -103,9 +89,6 @@ internal fun SettingsAboutPageContent(
         devModeEnabled = devModeEnabled,
         onVersionClick = actions::onVersionClick,
         onCopyValue = actions::onCopyValue,
-        onOpenGitHubRepo = actions::onOpenGitHubRepo,
-        onOpenUpstreamGitHubRepo = actions::onOpenUpstreamGitHubRepo,
-        onOpenForkGitHubRepo = actions::onOpenForkGitHubRepo,
         onOpenDisclaimer = { disclaimerState.value = true },
         onOpenStandaloneAbout = onOpenStandaloneAbout
     )

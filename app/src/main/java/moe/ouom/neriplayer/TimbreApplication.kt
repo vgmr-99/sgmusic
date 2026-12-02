@@ -217,11 +217,14 @@ class TimbreApplication : Application(), WorkConfiguration.Provider {
 
             YouTubeMusicUiGatewayInitializer.initialize()
 
-            // 长期不开 App 时没有任何前台流程会去续期, 靠这个周期任务把会话保活
-            YouTubeAuthRotationWorker.schedulePeriodicRotation(this)
-
-            // 初始化全局下载管理器
-            GlobalDownloadManager.initialize(this)
+            // WorkManager 首次 getInstance() 会同步打开/迁移它的 Room 数据库；
+            // 若在主线程做会阻塞首帧，无论是否开启动态启动页都会白屏数秒。
+            // 会话保活周期任务与全局下载管理器都不参与首帧渲染，移到后台 IO 线程，
+            // 首帧之后再做，彻底消除冷启动首帧前的阻塞。
+            AppContainer.launchBackgroundIo {
+                YouTubeAuthRotationWorker.schedulePeriodicRotation(this@TimbreApplication)
+                GlobalDownloadManager.initialize(this@TimbreApplication)
+            }
 
             // 初始化 LyriconManager, 如果用户启用了 Lyricon 功能
             if (readPlaybackPreferenceSnapshotSync(this).lyriconEnabled) {
