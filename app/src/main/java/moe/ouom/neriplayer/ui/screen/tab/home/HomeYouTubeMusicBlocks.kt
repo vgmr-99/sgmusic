@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Star
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.animation.staggeredEntrance
 import moe.ouom.neriplayer.ui.viewmodel.tab.favoriteId
 
 /**
@@ -89,17 +90,21 @@ internal fun LazyGridScope.addHomeYouTubeMusicRecommendedBlock(env: HomeMajorSec
 
     when {
         env.ui.ytMusicPlaylists.items.isNotEmpty() -> {
-            env.ui.ytMusicPlaylists.items.forEach { playlist ->
+            env.ui.ytMusicPlaylists.items.forEachIndexed { index, playlist ->
                 item(
                     key = env.registerKey(homeYtMusicPlaylistScrollKey(playlist))
                 ) {
-                    YtMusicPlaylistCard(
-                        playlist = playlist,
-                        isFavorite = env.favoriteKeys.contains("youtubeMusic:${playlist.favoriteId()}"),
-                        onClick = { env.onYouTubeMusicPlaylistClick(playlist) },
-                        onShowSnackbar = env.onShowSnackbar,
-                        offlineMode = env.offlineMode
-                    )
+                    androidx.compose.foundation.layout.Box(
+                        modifier = androidx.compose.ui.Modifier.staggeredEntrance(index)
+                    ) {
+                        YtMusicPlaylistCard(
+                            playlist = playlist,
+                            isFavorite = env.favoriteKeys.contains("youtubeMusic:${playlist.favoriteId()}"),
+                            onClick = { env.onYouTubeMusicPlaylistClick(playlist) },
+                            onShowSnackbar = env.onShowSnackbar,
+                            offlineMode = env.offlineMode
+                        )
+                    }
                 }
             }
         }

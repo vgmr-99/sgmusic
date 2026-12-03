@@ -22,7 +22,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +37,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 /** Which dialog action slot a button is composed in; lets shared buttons adapt their chrome. */
 enum class DialogButtonSlot { None, Confirm, Dismiss }
@@ -44,6 +49,10 @@ private const val DialogEnterScaleFrom = 1.06f
 private const val DialogEnterDamping = 1f
 private const val DialogEnterStiffness = 900f
 private const val DialogFadeMillis = 140
+/** 退场：收缩到略小 + 淡出，与入场对称，关闭不再瞬间消失。 */
+private const val DialogExitMillis = 150
+private const val DialogExitFadeMillis = 120
+private const val DialogExitScaleTo = 0.96f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,15 +67,37 @@ internal fun CleanAlertDialog(
     properties: DialogProperties,
     neutralButton: @Composable (() -> Unit)? = null
 ) {
+    // 退场动画：拦截 dismiss，先播收缩淡出再真正关闭，与入场对称
+    var closing by remember { mutableStateOf(false) }
+    val latestOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val exitScale = remember { Animatable(1f) }
+    val exitAlpha = remember { Animatable(1f) }
+    LaunchedEffect(closing) {
+        if (closing) {
+            launch {
+                exitAlpha.animateTo(
+                    0f,
+                    tween(DialogExitFadeMillis, easing = NeriMotion.EmphasizedAccelerate)
+                )
+            }
+            exitScale.animateTo(
+                DialogExitScaleTo,
+                tween(DialogExitMillis, easing = NeriMotion.EmphasizedAccelerate)
+            )
+            latestOnDismissRequest()
+        }
+    }
     BasicAlertDialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = {
+            if (!closing) closing = true
+        },
         modifier = modifier,
         properties = properties,
         content = localizedWindowContent {
             val entranceScale = remember { Animatable(DialogEnterScaleFrom) }
             val entranceAlpha = remember { Animatable(0f) }
             LaunchedEffect(Unit) {
-                launch { entranceAlpha.animateTo(1f, tween(DialogFadeMillis, easing = LinearEasing)) }
+                launch { entranceAlpha.animateTo(1f, tween(DialogFadeMillis, easing = NeriMotion.EmphasizedDecelerate)) }
                 entranceScale.animateTo(1f, spring(DialogEnterDamping, DialogEnterStiffness))
             }
             val colors = MaterialTheme.colorScheme
@@ -74,9 +105,9 @@ internal fun CleanAlertDialog(
                 modifier = Modifier
                     .widthIn(min = 280.dp, max = 420.dp)
                     .graphicsLayer {
-                        scaleX = entranceScale.value
-                        scaleY = entranceScale.value
-                        alpha = entranceAlpha.value
+                        scaleX = entranceScale.value * exitScale.value
+                        scaleY = entranceScale.value * exitScale.value
+                        alpha = entranceAlpha.value * exitAlpha.value
                     },
                 shape = NeriDesign.tokens.dialogShape,
                 color = colors.surfaceContainerHigh,

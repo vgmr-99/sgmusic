@@ -196,6 +196,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsLyricContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheetNavigation
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingFavoriteIconColor
+import moe.ouom.neriplayer.ui.component.motion.AnimatedFavoriteIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingQueueSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.VolumeControlSheetContent
 import moe.ouom.neriplayer.ui.screen.playback.nextFavoriteStateAfterTap
@@ -720,15 +721,12 @@ fun LyricsScreen(
                         } else Modifier
                     )
             ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                AnimatedFavoriteIcon(
+                    isFavorite = isFavorite,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    favoriteTint = NowPlayingFavoriteIconColor,
                     contentDescription = if (isFavorite) stringResource(CoreCommonR.string.lyrics_favorited) else stringResource(CoreCommonR.string.lyrics_favorite),
-                    modifier = Modifier.size(lyricsTopActionIconSize),
-                    tint = if (isFavorite) {
-                        NowPlayingFavoriteIconColor
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
+                    modifier = Modifier.size(lyricsTopActionIconSize)
                 )
             }
 

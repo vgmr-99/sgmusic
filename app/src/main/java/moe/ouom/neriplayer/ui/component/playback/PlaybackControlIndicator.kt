@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 private const val PLAYBACK_WAITING_VISUAL_DELAY_MS = 1_000L
 
@@ -79,7 +80,9 @@ internal fun PlaybackControlIndicator(
         modifier = modifier,
         label = "playback_control_indicator",
         transitionSpec = {
-            (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut())
+            // 图标 pop：进入用带弹性的 iconPop，退出利落收场，接全局动效规范
+            (scaleIn(NeriMotion.iconPop(), initialScale = 0.6f) + fadeIn(NeriMotion.snappy())) togetherWith
+                (scaleOut(NeriMotion.snappy(), targetScale = 0.8f) + fadeOut(NeriMotion.snappy()))
         }
     ) { state ->
         when (state) {

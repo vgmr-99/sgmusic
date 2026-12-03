@@ -328,7 +328,22 @@ fun NeriBottomBar(
                         if (clean) {
                             CleanTabIcon(dest, icon, selected, label)
                         } else {
-                            Icon(icon, contentDescription = label)
+                            // Material 风格补上与 Clean 一致的选中 pop，避免只有 M3 默认淡入的僵硬感
+                            val pop = remember { Animatable(1f) }
+                            LaunchedEffect(selected) {
+                                if (selected) {
+                                    pop.snapTo(0.86f)
+                                    pop.animateTo(1f, NeriMotion.iconPop())
+                                }
+                            }
+                            Icon(
+                                icon,
+                                contentDescription = label,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = pop.value
+                                    scaleY = pop.value
+                                }
+                            )
                         }
                     },
                     label = {

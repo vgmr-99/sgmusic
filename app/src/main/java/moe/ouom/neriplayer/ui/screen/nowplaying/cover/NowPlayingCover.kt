@@ -5,8 +5,12 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.CubicBezierEasing
@@ -86,6 +90,7 @@ import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.animation.sharedCoverTarget
 import moe.ouom.neriplayer.ui.theme.ContinuousRoundedCornerShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.util.media.copyBitmapForRetainedDisplay
 import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
@@ -1283,11 +1288,25 @@ internal fun PassiveNowPlayingCoverImage(
     // 被动层只维护自己的渐变，不与新挂载的端点争写 owner 的上一帧
     SideEffect { surfaceFrame = presentation.visibleFrame }
     Box(modifier = modifier) {
-        Crossfade(
+        AnimatedContent(
             targetState = presentation.visibleFrame,
-            animationSpec = if (animateVisibleFrame) {
-                tween(durationMillis = NowPlayingCoverImageCrossfadeMs)
-            } else snap(),
+            transitionSpec = {
+                if (animateVisibleFrame) {
+                    // 切歌层次过渡：新封面从轻微放大沉降归位并淡入，旧封面稍快淡出，
+                    // 替代原先只有透明度的平淡 Crossfade
+                    (
+                        fadeIn(tween(NeriMotion.DurationNormal, easing = NeriMotion.EmphasizedDecelerate)) +
+                            scaleIn(
+                                tween(NeriMotion.DurationNormal, easing = NeriMotion.EmphasizedDecelerate),
+                                initialScale = 1.04f
+                            )
+                        ) togetherWith fadeOut(
+                        tween(NeriMotion.DurationFast, easing = NeriMotion.EmphasizedAccelerate)
+                    )
+                } else {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                }
+            },
             label = "NowPlayingPassiveCoverImage"
         ) { frame ->
             val bitmap = frame?.decodedBitmap
@@ -1318,11 +1337,24 @@ private fun NowPlayingCoverSurface(
     modifier: Modifier
 ) {
     Box(modifier = modifier) {
-        Crossfade(
+        AnimatedContent(
             targetState = presentation.visibleFrame,
-            animationSpec = if (presentation.animateVisibleFrame) {
-                tween(durationMillis = NowPlayingCoverImageCrossfadeMs)
-            } else snap(),
+            transitionSpec = {
+                if (presentation.animateVisibleFrame) {
+                    // 切歌层次过渡：与被动层一致的"淡入 + 轻微缩放沉降"
+                    (
+                        fadeIn(tween(NeriMotion.DurationNormal, easing = NeriMotion.EmphasizedDecelerate)) +
+                            scaleIn(
+                                tween(NeriMotion.DurationNormal, easing = NeriMotion.EmphasizedDecelerate),
+                                initialScale = 1.04f
+                            )
+                        ) togetherWith fadeOut(
+                        tween(NeriMotion.DurationFast, easing = NeriMotion.EmphasizedAccelerate)
+                    )
+                } else {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                }
+            },
             label = "NowPlayingCoverImage"
         ) { frame ->
             NowPlayingCoverFrameContent(

@@ -151,6 +151,7 @@ import moe.ouom.neriplayer.ui.component.playback.resolvePlaybackWaiting
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.component.lyrics.resolveLyricSeekPosition
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -969,12 +970,12 @@ fun NowPlayingScreen(
                             (fadeIn(
                                 animationSpec = tween(
                                     durationMillis = LyricsPageTransitionDurationMs,
-                                    easing = LinearEasing
+                                    easing = NeriMotion.Emphasized
                                 )
                             ) togetherWith fadeOut(
                                 animationSpec = tween(
                                     durationMillis = LyricsPageTransitionDurationMs,
-                                    easing = LinearEasing
+                                    easing = NeriMotion.Emphasized
                                 )
                             )).using(nowPlayingLyricsSizeTransform(lyricsPredictiveBackPreviewActive))
                         }

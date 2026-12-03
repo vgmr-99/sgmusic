@@ -60,8 +60,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
+import moe.ouom.neriplayer.ui.component.motion.AnimatedFavoriteIcon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -678,18 +680,20 @@ private fun QueueRowMoreMenu(
 
 @Composable
 private fun QueueRowFavoriteAction(isFavoriteSong: Boolean, onClick: () -> Unit) {
-    QueueRowMenuAction(
-        label = stringResource(queueFavoriteLabel(isFavoriteSong)),
-        icon = queueFavoriteIcon(isFavoriteSong),
+    DropdownMenuItem(
+        text = { Text(stringResource(queueFavoriteLabel(isFavoriteSong))) },
+        leadingIcon = {
+            AnimatedFavoriteIcon(
+                isFavorite = isFavoriteSong,
+                tint = LocalContentColor.current
+            )
+        },
         onClick = onClick
     )
 }
 
 private fun queueFavoriteLabel(isFavoriteSong: Boolean): Int =
     if (isFavoriteSong) CoreCommonR.string.favorite_remove else CoreCommonR.string.favorite_add
-
-private fun queueFavoriteIcon(isFavoriteSong: Boolean): ImageVector =
-    if (isFavoriteSong) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
 
 @Composable
 private fun QueueRowMenuAction(label: String, icon: ImageVector, onClick: () -> Unit) {

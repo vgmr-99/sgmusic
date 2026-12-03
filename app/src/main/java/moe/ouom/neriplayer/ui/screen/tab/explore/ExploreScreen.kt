@@ -948,10 +948,10 @@ fun ExploreScreen(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    // 搜索源选择：液滴弹出菜单（替代常驻标签栏），点击胶囊从锚点滴落展开
-                    val sourceLabels = orderedSearchSources.map { searchSourceLabel(it) }
-                    SearchSourceDropMenu(
-                        labels = sourceLabels,
+                    // 搜索源选择：图标胶囊横滑条（方案 A），平台一排胶囊直达，无弹层
+                    SearchSourceChipRow(
+                        sources = orderedSearchSources,
+                        labels = orderedSearchSources.map { searchSourceLabel(it) },
                         selectedIndex = pagerState.currentPage,
                         onSelected = { index ->
                             scope.launch { pagerState.animateScrollToPage(index) }

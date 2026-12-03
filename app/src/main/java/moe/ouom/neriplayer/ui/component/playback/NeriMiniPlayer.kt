@@ -33,6 +33,7 @@ import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -626,16 +627,23 @@ fun NeriMiniPlayer(
         return sign(distancePx) * reboundPeakPx * (1f - exp(-abs(distancePx) / reboundPeakPx))
     }
 
-    fun animateSwipeRelease(targetDirection: Float, onComplete: () -> Unit) {
+    fun animateSwipeRelease(targetDirection: Float, releaseVelocityPx: Float, onComplete: () -> Unit) {
         swipeJob?.cancel()
         swipeJob = coroutineScope.launch {
+            // 跟手段保留短 tween，但带上松手瞬间的真实速度：快甩和慢拖的落位节奏不再一样
             swipeOffset.animateTo(
                 targetValue = targetDirection * reboundPeakPx,
+                initialVelocity = releaseVelocityPx,
                 animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
             )
+            // 回弹段换 spring：速度连续、无固定时长的机械感
             swipeOffset.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                animationSpec = spring(
+                    dampingRatio = NeriMotion.SnappyDamping,
+                    stiffness = NeriMotion.SnappyStiffness,
+                    visibilityThreshold = 0.5f
+                )
             )
             onComplete()
         }
@@ -966,13 +974,16 @@ fun NeriMiniPlayer(
             )
             .pointerInput(useTabletControls) {
                 if (useTabletControls) return@pointerInput
+                val horizontalTracker = VelocityTracker()
                 detectHorizontalDragGestures(
                     onDragStart = {
                         swipeJob?.cancel()
+                        horizontalTracker.resetTracking()
                         dragDistancePx = 0f
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
+                        horizontalTracker.addPosition(change.uptimeMillis, change.position)
                         dragDistancePx += dragAmount
                         swipeJob?.cancel()
                         swipeJob = coroutineScope.launch {
@@ -985,21 +996,28 @@ fun NeriMiniPlayer(
                         swipeJob = coroutineScope.launch {
                             swipeOffset.animateTo(
                                 targetValue = 0f,
-                                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                animationSpec = spring(
+                                    dampingRatio = NeriMotion.SmoothDamping,
+                                    stiffness = NeriMotion.SmoothStiffness,
+                                    visibilityThreshold = 0.5f
+                                )
                             )
                         }
                     },
                     onDragEnd = {
                         val finalDistancePx = dragDistancePx
+                        val releaseVelocityPx = horizontalTracker.calculateVelocity().x
                         dragDistancePx = 0f
                         when {
                             finalDistancePx <= -swipeThresholdPx -> animateSwipeRelease(
                                 targetDirection = -1f,
+                                releaseVelocityPx = releaseVelocityPx,
                                 onComplete = { currentOnNext() }
                             )
 
                             finalDistancePx >= swipeThresholdPx -> animateSwipeRelease(
                                 targetDirection = 1f,
+                                releaseVelocityPx = releaseVelocityPx,
                                 onComplete = { currentOnPrevious() }
                             )
 
@@ -1008,7 +1026,11 @@ fun NeriMiniPlayer(
                                 swipeJob = coroutineScope.launch {
                                     swipeOffset.animateTo(
                                         targetValue = 0f,
-                                        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                        animationSpec = spring(
+                                            dampingRatio = NeriMotion.SmoothDamping,
+                                            stiffness = NeriMotion.SmoothStiffness,
+                                            visibilityThreshold = 0.5f
+                                        )
                                     )
                                 }
                             }

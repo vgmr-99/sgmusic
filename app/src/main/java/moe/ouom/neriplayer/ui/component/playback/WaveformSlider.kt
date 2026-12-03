@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.isActive
 import moe.ouom.neriplayer.ui.animation.AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -107,6 +108,12 @@ fun WaveformSlider(
     val thumbColor = activeTint.copy(alpha = if (enabled) 1f else 0.55f)
 
     var isDragging by remember { mutableStateOf(false) }
+    // 拖动时 thumb 放大一点，给手指一个"抓住"的实感反馈
+    val thumbDragScale by animateFloatAsState(
+        targetValue = if (isDragging) 1.35f else 1f,
+        animationSpec = NeriMotion.snappy(),
+        label = "waveThumbDragScale"
+    )
     val latestOnValueChangeCanceled by rememberUpdatedState(onValueChangeCanceled)
     LaunchedEffect(enabled, isDragging) {
         if (!enabled && isDragging) {
@@ -119,7 +126,7 @@ fun WaveformSlider(
         targetValue = if (
             enabled && isPlaying && !isPlaybackWaiting && !isDragging
         ) WAVE_AMPLITUDE else 0f,
-        animationSpec = tween(durationMillis = 500, easing = LinearEasing),
+        animationSpec = tween(durationMillis = 500, easing = NeriMotion.SmoothInOut),
         label = "amplitude_animation"
     )
 
@@ -287,6 +294,7 @@ fun WaveformSlider(
                 activeColor = activeColor,
                 inactiveColor = inactiveColor,
                 thumbColor = thumbColor,
+                thumbScale = thumbDragScale,
                 wavePath = wavePath
             )
 
@@ -319,6 +327,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWaveTrack(
     activeColor: Color,
     inactiveColor: Color,
     thumbColor: Color,
+    thumbScale: Float,
     wavePath: Path
 ) {
     val segmentCount = resolveWaveSegmentCount(size.width)
@@ -339,11 +348,14 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWaveTrack(
     }
 
     val thumbY = centerY + sin(progressPx * WAVE_FREQUENCY + currentPhase) * animatedAmplitude
-    drawCircle(color = thumbColor, radius = 16f, center = Offset(progressPx, thumbY))
+    drawCircle(
+        color = thumbColor,
+        radius = 16f * thumbScale,
+        center = Offset(progressPx, thumbY)
+    )
 }
 
-/** 分段刻度轨道：沿轨道等距竖条，进度内高亮。 */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSegmentedTrack(
+/** 分段刻度轨道：沿轨道等距竖条，进度内高亮。 */private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSegmentedTrack(
     sizeWidth: Float,
     centerY: Float,
     progressPx: Float,

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.component.motion.AnimatedFavoriteIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingFavoriteIconColor
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingLyricsSharedTransitionElement
@@ -235,11 +236,12 @@ private fun NowPlayingFavoriteButton(
                     animatedVisibilityScope = animatedVisibilityScope
                 ).zIndex(1f)
         ) {
-            Icon(
-                imageVector = presentation.icon,
+            AnimatedFavoriteIcon(
+                isFavorite = isFavorite,
+                tint = presentation.tint,
+                favoriteTint = NowPlayingFavoriteIconColor,
                 contentDescription = stringResource(presentation.labelRes),
-                modifier = Modifier.size(iconSize),
-                tint = presentation.tint
+                modifier = Modifier.size(iconSize)
             )
         }
     }

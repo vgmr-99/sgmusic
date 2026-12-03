@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.tab.home
  */
 
 import moe.ouom.neriplayer.ui.i18n.UiText
+import moe.ouom.neriplayer.ui.animation.staggeredEntrance
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
@@ -684,19 +685,23 @@ internal fun LazyGridScope.addNeteasePlaylistSection(
     }
     when {
         sectionState.section.items.isNotEmpty() -> {
-            sectionState.section.items.forEach { playlist ->
+            sectionState.section.items.forEachIndexed { index, playlist ->
                 item(
                     key = registerKey(
                         homeNeteasePlaylistScrollKey(sectionKey, playlist.id)
                     )
                 ) {
-                    PlaylistCard(
-                        playlist = playlist,
-                        isFavorite = favoriteKeys.contains("netease:${playlist.id}"),
-                        onClick = { onItemClick(playlist) },
-                        onShowSnackbar = onShowSnackbar,
-                        offlineMode = offlineMode
-                    )
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier.staggeredEntrance(index)
+                    ) {
+                        PlaylistCard(
+                            playlist = playlist,
+                            isFavorite = favoriteKeys.contains("netease:${playlist.id}"),
+                            onClick = { onItemClick(playlist) },
+                            onShowSnackbar = onShowSnackbar,
+                            offlineMode = offlineMode
+                        )
+                    }
                 }
             }
         }
@@ -968,7 +973,7 @@ internal fun RadarPlaylistStrip(
         contentPadding = PaddingValues(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        playlists.forEach { playlist ->
+        playlists.forEachIndexed { index, playlist ->
             item(key = homeNeteaseRadarPlaylistScrollKey(playlist.id)) {
                 RadarPlaylistCard(
                     playlist = playlist,
@@ -976,7 +981,9 @@ internal fun RadarPlaylistStrip(
                     onClick = { onClick(playlist) },
                     onShowSnackbar = onShowSnackbar,
                     offlineMode = offlineMode,
-                    modifier = Modifier.width(cardWidth)
+                    modifier = Modifier
+                        .width(cardWidth)
+                        .staggeredEntrance(index)
                 )
             }
         }

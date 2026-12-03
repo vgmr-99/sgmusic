@@ -141,4 +141,28 @@ object NeriMotion {
     /** 导航栏选中药丸在标签间滑动的行程弹簧（约 400ms 落位）。 */
     fun <T> navigationTravel(visibilityThreshold: T? = null): SpringSpec<T> =
         spring(NavigationTravelDamping, NavigationTravelStiffness, visibilityThreshold)
+
+    // ---- Duration tokens：全局时长的唯一事实来源，替代散落的局部常量 ----
+    /** 图标切换、色彩、chip 选中态等微交互。 */
+    const val DurationFast = 150
+    /** 容器/指示器/迷你条等常规过渡。 */
+    const val DurationNormal = 220
+    /** 页面转场、BottomSheet、morph 收尾等大件。 */
+    const val DurationLarge = 300
+    /** 启动编排、封面飞行收尾等表达性时刻。 */
+    const val DurationExpressive = 450
+
+    /**
+     * 交互确认类弹簧：对话框弹出、按压回弹等需要"利落但不弹"的场景。
+     * 收编原先散落的 DialogEnter(1f/900)、PressScale(1f/1000) 等局部常量。
+     */
+    fun <T> interactive(visibilityThreshold: T? = null): SpringSpec<T> =
+        spring(1f, 800f, visibilityThreshold)
+
+    /**
+     * 图标 pop 弹簧：红心收藏、播放/暂停切换等需要一点弹性的小图标。
+     * 比 bouncy 略收，比默认 spring 更有生命力。
+     */
+    fun <T> iconPop(visibilityThreshold: T? = null): SpringSpec<T> =
+        spring(0.6f, 500f, visibilityThreshold)
 }

@@ -51,11 +51,11 @@
     <string name="settings_transition_style_circular_reveal">Circular reveal</string>
     <string name="settings_transition_style_elevation_scale">Elevation scale</string>
     <string name="settings_transition_style_container_desc">Expand from the tapped item into a full page</string>
-    <string name="settings_transition_style_shared_axis_desc">Slide along an axis with a fade</string>
-    <string name="settings_transition_style_fade_through_desc">Old content fades out, new fades in</string>
-    <string name="settings_transition_style_expressive_desc">Springy scale with a bounce</string>
-    <string name="settings_transition_style_circular_reveal_desc">Reveal outward from the tapped point and collapse back</string>
-    <string name="settings_transition_style_elevation_scale_desc">New page lifts and grows while the old one scales back</string>
+    <string name="settings_transition_style_shared_axis_desc">New page pushes in from the right while the old slides left</string>
+    <string name="settings_transition_style_fade_through_desc">Pure crossfade with no movement, the quietest</string>
+    <string name="settings_transition_style_expressive_desc">New page bounces in like jelly</string>
+    <string name="settings_transition_style_circular_reveal_desc">A circular mask opens the page from the tapped point</string>
+    <string name="settings_transition_style_elevation_scale_desc">Old page shrinks and dims into the background, new page floats up</string>
     <string name="nowplaying_progress_style_wave">Wave</string>
     <string name="nowplaying_progress_style_wave_desc">A thin line ripples into a wave while playing, with a round thumb</string>
     <string name="nowplaying_progress_style_segmented">Segmented</string>
