@@ -54,7 +54,49 @@ class QQPlatformSearchApi(
         page: Int
     ): List<PlatformSearchResult> = withContext(Dispatchers.IO) {
         if (keyword.isBlank() || type != PlatformSearchType.SONG) return@withContext emptyList()
-        val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp".toHttpUrl().newBuilder()
+        // QQ 的匿名搜索端点会被间歇性风控（同一接口时好时坏）。
+        // 主端点拿不到歌曲时自动切换到备用路径，避免用户遇到"歌单有、歌曲空"。
+        for (path in SEARCH_PATHS) {
+            val root = fetchJson(path, keyword, page) ?: continue
+            val list = root.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list")
+                ?: continue
+            val results = buildList {
+                for (index in 0 until list.length()) {
+                    val song = list.optJSONObject(index) ?: continue
+                    val name = song.optString("songname").trim()
+                    val mid = song.optString("songmid").trim()
+                    if (name.isEmpty() || mid.isEmpty()) continue
+                    val singers = song.optJSONArray("singer")
+                    val artistNames = buildList {
+                        for (index in 0 until (singers?.length() ?: 0)) {
+                            singers?.optJSONObject(index)?.optString("name")?.trim()?.takeIf { it.isNotEmpty() }
+                                ?.let { add(it) }
+                        }
+                    }
+                    val albumMid = song.optString("albummid").trim()
+                    add(
+                        PlatformSearchResult(
+                            type = PlatformSearchType.SONG,
+                            id = mid,
+                            name = name,
+                            subtitle = artistNames.joinToString("/"),
+                            album = song.optString("albumname").trim(),
+                            durationMs = song.optInt("interval") * 1000L,
+                            coverUrl = albumMid.takeIf { it.isNotEmpty() }
+                                ?.let { "https://y.qq.com/music/photo_new/T002R800x800M000$it.jpg" },
+                            webUrl = "https://y.qq.com/n/ryqq/songDetail/$mid",
+                            provider = provider
+                        )
+                    )
+                }
+            }
+            if (results.isNotEmpty()) return@withContext results
+        }
+        emptyList()
+    }
+
+    private fun fetchJson(path: String, keyword: String, page: Int): JSONObject? {
+        val url = "https://c.y.qq.com/soso/fcgi-bin/$path".toHttpUrl().newBuilder()
             .addQueryParameter("format", "json")
             .addQueryParameter("n", PAGE_SIZE.toString())
             .addQueryParameter("p", page.coerceAtLeast(1).toString())
@@ -67,46 +109,18 @@ class QQPlatformSearchApi(
             .header("User-Agent", USER_AGENT)
             .header("Referer", "https://y.qq.com/")
             .build()
-        val root = client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@use null
-            response.body.string().takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
-        } ?: return@withContext emptyList()
-        val list = root.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list")
-            ?: return@withContext emptyList()
-        buildList {
-            for (index in 0 until list.length()) {
-                val song = list.optJSONObject(index) ?: continue
-                val name = song.optString("songname").trim()
-                val mid = song.optString("songmid").trim()
-                if (name.isEmpty() || mid.isEmpty()) continue
-                val singers = song.optJSONArray("singer")
-                val artistNames = buildList {
-                    for (index in 0 until (singers?.length() ?: 0)) {
-                        singers?.optJSONObject(index)?.optString("name")?.trim()?.takeIf { it.isNotEmpty() }
-                            ?.let { add(it) }
-                    }
-                }
-                val albumMid = song.optString("albummid").trim()
-                add(
-                    PlatformSearchResult(
-                        type = PlatformSearchType.SONG,
-                        id = mid,
-                        name = name,
-                        subtitle = artistNames.joinToString("/"),
-                        album = song.optString("albumname").trim(),
-                        durationMs = song.optInt("interval") * 1000L,
-                        coverUrl = albumMid.takeIf { it.isNotEmpty() }
-                            ?.let { "https://y.qq.com/music/photo_new/T002R800x800M000$it.jpg" },
-                        webUrl = "https://y.qq.com/n/ryqq/songDetail/$mid",
-                        provider = provider
-                    )
-                )
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                response.body.string().takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
             }
-        }
+        }.getOrNull()
     }
 
     private companion object {
         const val PAGE_SIZE = 20
+        // 主端点失效时按序降级；两个路径同域不同 CGI，风控策略独立。
+        val SEARCH_PATHS = listOf("client_search_cp", "search_for_qq_cp")
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"

@@ -158,6 +158,36 @@ class ExploreLinkRecognizerTest {
     }
 
     @Test
+    fun `five music platform playlist links are classified`() {
+        assertEquals(
+            ExploreLinkTarget.MusicPlatformPlaylist("qq", "123456"),
+            recognizeExploreLink("https://y.qq.com/n/ryqq/playlist/123456")
+        )
+        assertEquals(
+            ExploreLinkTarget.MusicPlatformPlaylist("kugou", "987654"),
+            recognizeExploreLink("https://www.kugou.com/xx/tree/987654.html")
+        )
+        assertEquals(
+            ExploreLinkTarget.MusicPlatformPlaylist("kugou", "556677"),
+            recognizeExploreLink("https://www.kugou.com/songlist/#/556677.html")
+        )
+        assertEquals(
+            ExploreLinkTarget.MusicPlatformPlaylist("kw", "112233"),
+            recognizeExploreLink("https://www.kuwo.cn/playlist_detail/112233")
+        )
+        assertEquals(
+            ExploreLinkTarget.MusicPlatformPlaylist("mg", "445566"),
+            recognizeExploreLink("https://music.migu.cn/v3/music/playlist/445566")
+        )
+    }
+
+    @Test
+    fun `music platform song links are not mistaken for playlists`() {
+        assertNull(recognizeExploreLink("https://y.qq.com/n/ryqq/songDetail/001a2b"))
+        assertNull(recognizeExploreLink("https://music.migu.cn/v3/music/song/123"))
+    }
+
+    @Test
     fun `redirect expansion follows final URL`() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/short") { exchange ->

@@ -30,6 +30,15 @@ internal sealed class ExploreLinkTarget {
     data class BiliShortLink(val url: String) : ExploreLinkTarget()
     data class YouTubeVideo(val videoId: String, val playlistId: String? = null) : ExploreLinkTarget()
     data class YouTubePlaylist(val playlistId: String) : ExploreLinkTarget()
+
+    /**
+     * 五大音乐平台的歌单链接（媒体库「歌单导入」用）。
+     *
+     * [platform] 是洛雪平台 code（netease/qq/kg/kw/mg），[playlistId] 是平台内原始 id。
+     * 单独成类而不是复用 [NeteasePlaylist]，是为了让导入器能统一按 platform 分发到
+     * 对应 BrowseApi.tracks() 拉曲目。
+     */
+    data class MusicPlatformPlaylist(val platform: String, val playlistId: String) : ExploreLinkTarget()
     data class Unsupported(val platform: String, val type: String) : ExploreLinkTarget()
 }
 
@@ -46,8 +55,55 @@ private fun recognizeLinkForHost(host: String, uri: URI, normalized: String): Ex
         host == "163cn.tv" -> ExploreLinkTarget.NeteaseShortLink(normalized)
         isBiliHost(host) -> recognizeBiliLink(uri, normalized)
         isYouTubeHost(host) -> recognizeYouTubeLink(uri)
+        else -> recognizeMusicPlatformPlaylist(host, uri)
+    }
+}
+
+/**
+ * QQ音乐 / 酷狗 / 酷我 / 咪咕 的歌单链接识别。
+ *
+ * 覆盖各平台 web 端常见的歌单 URL 形态：
+ * - QQ：y.qq.com/n/ryqq/playlist/{id}、y.qq.com/n/yqq/playlist/{id}.html
+ * - 酷狗：www.kugou.com/xx/tree/{id}.html、www.kugou.com/songlist/#/{id}.html
+ * - 酷我：www.kuwo.cn/playlist_detail/{id}、m.kuwo.cn/newh5app/playlist_detail/{id}
+ * - 咪咕：music.migu.cn/v3/music/playlist/{id}、m.migu.cn/music/playlist/{id}
+ *
+ * 只识别歌单（含 id），歌曲/歌手链接返回 null，交给上层显示"无法识别"。
+ */
+private fun recognizeMusicPlatformPlaylist(host: String, uri: URI): ExploreLinkTarget? {
+    val segments = uri.pathSegments()
+    val params = queryParameters(uri.rawQuery)
+    return when {
+        host == "y.qq.com" || host.endsWith(".y.qq.com") -> {
+            val id = segments.idAfter("playlist")?.substringBefore(".") ?: params["id"]
+            id?.takeIf { it.isNotBlank() }
+                ?.let { ExploreLinkTarget.MusicPlatformPlaylist("qq", it) }
+        }
+        host == "kugou.com" || host.endsWith(".kugou.com") -> {
+            // tree/{id}.html 是歌单；songlist/#/{id} 的 id 落在 fragment
+            val id = segments.idAfter("tree")?.substringBefore(".")
+                ?: uri.rawFragment?.trim('/')?.substringBefore("/")?.substringBefore(".")
+            id?.takeIf { it.isNotBlank() }
+                ?.let { ExploreLinkTarget.MusicPlatformPlaylist("kugou", it) }
+        }
+        host == "kuwo.cn" || host.endsWith(".kuwo.cn") -> {
+            val id = segments.idAfter("playlist_detail") ?: params["id"]
+            id?.takeIf { it.isNotBlank() }
+                ?.let { ExploreLinkTarget.MusicPlatformPlaylist("kw", it) }
+        }
+        host == "migu.cn" || host.endsWith(".migu.cn") -> {
+            val id = segments.idAfter("playlist") ?: params["playlistId"] ?: params["id"]
+            id?.takeIf { it.isNotBlank() }
+                ?.let { ExploreLinkTarget.MusicPlatformPlaylist("mg", it) }
+        }
         else -> null
     }
+}
+
+/** 取 marker 后紧邻的一段；marker 不存在时返回 null（避免 indexOf=-1 取到 segments[0]） */
+private fun List<String>.idAfter(marker: String): String? {
+    val index = indexOf(marker)
+    return if (index >= 0) getOrNull(index + 1) else null
 }
 
 private fun isBiliHost(host: String): Boolean = host.endsWith("bilibili.com") || host == "b23.tv"

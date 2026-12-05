@@ -75,22 +75,66 @@ class KugouSearchApi(
             .addQueryParameter("pagesize", PAGE_SIZE.toString())
             .addQueryParameter("platform", "WebFilter")
             .build()
-        val root = requestJson(url.toString()) ?: return emptyList()
-        val lists = root.optJSONObject("data")?.optJSONArray("lists") ?: return emptyList()
+        val root = requestJson(url.toString())
+        val lists = root?.optJSONObject("data")?.optJSONArray("lists")
+        val primary = buildList {
+            if (lists != null) {
+                for (index in 0 until lists.length()) {
+                    val song = lists.optJSONObject(index) ?: continue
+                    val name = song.optString("SongName").trim()
+                    if (name.isEmpty()) continue
+                    add(
+                        PlatformSearchResult(
+                            type = PlatformSearchType.SONG,
+                            id = song.optString("Audioid").ifBlank { song.optString("Hash") }.ifBlank { name },
+                            name = name,
+                            subtitle = song.optString("SingerName").trim(),
+                            album = song.optString("AlbumName").trim(),
+                            durationMs = song.optInt("Duration") * 1000L,
+                            coverUrl = song.optString("Image").takeIf { it.isNotBlank() },
+                            provider = provider
+                        )
+                    )
+                }
+            }
+        }
+        // songsearch.kugou.com 会间歇性返回空列表（total=0），而歌单/歌手端点正常，
+        // 用户就会看到"只有歌单、搜不出歌曲"。此时降级到客户端搜索端点兜底。
+        if (primary.isNotEmpty()) return primary
+        return searchSongsFallback(keyword, page)
+    }
+
+    /** 备用端点：酷狗客户端 v3 搜索，实测匿名可用（HTTPS 证书异常，只能用 HTTP）。 */
+    private fun searchSongsFallback(keyword: String, page: Int): List<PlatformSearchResult> {
+        val url = "http://mobilecdn.kugou.com/api/v3/search/song".toHttpUrl().newBuilder()
+            .addQueryParameter("keyword", keyword)
+            .addQueryParameter("page", page.toString())
+            .addQueryParameter("pagesize", PAGE_SIZE.toString())
+            .addQueryParameter("showtype", "0")
+            .build()
+        val root = runCatching { requestJson(url.toString()) }.getOrNull() ?: return emptyList()
+        val info = root.optJSONObject("data")?.optJSONArray("info") ?: return emptyList()
         return buildList {
-            for (index in 0 until lists.length()) {
-                val song = lists.optJSONObject(index) ?: continue
-                val name = song.optString("SongName").trim()
+            for (index in 0 until info.length()) {
+                val song = info.optJSONObject(index) ?: continue
+                val name = song.optString("songname").trim()
                 if (name.isEmpty()) continue
+                val hash = song.optString("hash").trim()
                 add(
                     PlatformSearchResult(
                         type = PlatformSearchType.SONG,
-                        id = song.optString("Audioid").ifBlank { song.optString("Hash") }.ifBlank { name },
+                        id = song.optString("audio_id").takeIf { it.isNotBlank() }
+                            ?: hash.ifBlank { name },
                         name = name,
-                        subtitle = song.optString("SingerName").trim(),
-                        album = song.optString("AlbumName").trim(),
-                        durationMs = song.optInt("Duration") * 1000L,
-                        coverUrl = song.optString("Image").takeIf { it.isNotBlank() },
+                        subtitle = song.optString("singername").trim(),
+                        album = song.optString("album_name").trim(),
+                        durationMs = song.optInt("duration") * 1000L,
+                        coverUrl = hash.takeIf { it.isNotBlank() }
+                            ?.let { "https://imge.kugou.com/500/500/$it.jpg" },
+                        extras = buildMap {
+                            if (hash.isNotBlank()) put("hash", hash)
+                            song.optString("album_id").takeIf { it.isNotBlank() }?.let { put("album_id", it) }
+                        },
                         provider = provider
                     )
                 )

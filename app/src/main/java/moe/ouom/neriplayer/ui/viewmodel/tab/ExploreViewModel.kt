@@ -1637,6 +1637,12 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
             is ExploreLinkTarget.YouTubePlaylist -> ExploreSearchResult.YouTubePlaylist(
                 fetchLinkedYouTubePlaylist(target.playlistId)
             )
+            // 五大音乐平台歌单链接由媒体库「歌单导入」处理；探索页已无该入口，
+            // 这里防御性给出提示，避免 enumerate 不全导致运行时崩溃。
+            is ExploreLinkTarget.MusicPlatformPlaylist -> ExploreSearchResult.Notice(
+                title = app.getString(CoreCommonR.string.explore_link_unsupported_title),
+                message = app.getString(CoreCommonR.string.link_playlist_import_hint)
+            )
             is ExploreLinkTarget.Unsupported -> ExploreSearchResult.Notice(
                 title = app.getString(CoreCommonR.string.explore_link_unsupported_title),
                 message = app.getString(

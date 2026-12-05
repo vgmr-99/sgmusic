@@ -128,4 +128,15 @@
     <string name="favorite_removed">已取消收藏</string>
     <string name="favorite_my_music">我喜欢的音乐</string>
     <string name="recent_clear_confirm">确定要清空全部最近播放记录吗？此操作不可恢复。</string>
+
+    <!-- Playlist link import -->
+    <string name="link_playlist_import_title">导入歌单</string>
+    <string name="link_playlist_import_hint">粘贴网易云 / QQ / 酷狗 / 酷我 / 咪咕的歌单链接</string>
+    <string name="link_playlist_import_action">导入</string>
+    <string name="link_playlist_import_loading">正在解析歌单…</string>
+    <string name="link_playlist_import_success">已导入 %1$d 首歌曲</string>
+    <string name="link_playlist_import_empty">歌单里没有可导入的歌曲</string>
+    <string name="link_playlist_import_unsupported">暂不支持这个平台的歌单链接</string>
+    <string name="link_playlist_import_failed">导入失败：%1$s</string>
+    <string name="link_playlist_import_default_name">%1$s 导入歌单</string>
 </resources>

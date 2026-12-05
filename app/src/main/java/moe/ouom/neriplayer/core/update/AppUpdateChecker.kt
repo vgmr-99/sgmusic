@@ -148,8 +148,8 @@ object AppUpdateNotifier {
  */
 class AppUpdateChecker(
     private val client: OkHttpClient,
-    /** 可选镜像前缀（如 ghproxy 类），拼在 API 与 APK 直链前，空串表示直连。 */
-    private val mirrorPrefix: String = "",
+    /** 参与竞速的 Release API 端点，默认直连 + gh-proxy。 */
+    private val endpoints: List<UpdateEndpoint> = UpdateEndpoints.apiCandidates(),
 ) {
 
     /** 检查用轻量客户端：在共享客户端连接池基础上缩短超时。 */
@@ -162,32 +162,28 @@ class AppUpdateChecker(
 
     suspend fun checkLatestRelease(currentVersion: String): AppUpdateCheckResult =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val url = "${mirrorPrefix}https://api.github.com/repos/${AppUpdateLogic.GITHUB_REPO}/releases/latest"
+            // 直连与 gh-proxy 同时发起，谁先拿到可解析的 Release 就用谁；
+            // APK 直链保持 GitHub 原始地址，下载阶段再做一次竞速。
+            val best = UpdateEndpointRace.firstSuccess(
+                endpoints = endpoints,
+                timeoutMillis = 9_000L,
+            ) { endpoint ->
                 val request = Request.Builder()
-                    .url(url)
+                    .url(endpoint.url)
                     .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "Timbre-Update-Checker")
                     .build()
-                checkClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        return@runCatching AppUpdateCheckResult.Failed
-                    }
-                    val body = response.body?.string()
-                        ?: return@runCatching AppUpdateCheckResult.Failed
-                    val parsed = AppUpdateLogic.parseGitHubRelease(body, currentVersion)
-                        ?: return@runCatching AppUpdateCheckResult.Failed
-                    // 把镜像前缀同步拼到 APK 直链上（下载走同一通道）
-                    val info = if (parsed.apkUrl != null && mirrorPrefix.isNotEmpty()) {
-                        parsed.copy(apkUrl = mirrorPrefix + parsed.apkUrl)
-                    } else {
-                        parsed
-                    }
-                    if (AppUpdateLogic.isVersionNewer(info.latestVersion, currentVersion)) {
-                        AppUpdateCheckResult.Available(info)
-                    } else {
-                        AppUpdateCheckResult.UpToDate
-                    }
+                checkClient.awaitResponse(request).use { response ->
+                    if (!response.isSuccessful) return@use null
+                    val body = response.body.string()
+                    AppUpdateLogic.parseGitHubRelease(body, currentVersion)
                 }
-            }.getOrDefault(AppUpdateCheckResult.Failed)
+            }
+            when {
+                best == null -> AppUpdateCheckResult.Failed
+                AppUpdateLogic.isVersionNewer(best.latestVersion, currentVersion) ->
+                    AppUpdateCheckResult.Available(best)
+                else -> AppUpdateCheckResult.UpToDate
+            }
         }
 }

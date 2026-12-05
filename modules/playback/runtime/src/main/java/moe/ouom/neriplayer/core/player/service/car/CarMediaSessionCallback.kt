@@ -4,6 +4,7 @@ import android.media.session.MediaSession
 import android.os.Bundle
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaLibrary
 import moe.ouom.neriplayer.core.player.service.car.library.CarPlaybackSelection
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 
 internal const val CAR_ACTION_TOGGLE_SHUFFLE = "moe.ouom.neriplayer.car.TOGGLE_SHUFFLE"
 internal const val CAR_ACTION_CYCLE_REPEAT = "moe.ouom.neriplayer.car.CYCLE_REPEAT"
@@ -16,8 +17,8 @@ internal interface CarMediaSessionControlPort {
     fun playSelection(selection: CarPlaybackSelection)
     fun playQueueItem(id: Long)
     fun pause(source: String, stopService: Boolean)
-    fun next()
-    fun previous()
+    fun next(commandSource: PlaybackCommandSource)
+    fun previous(commandSource: PlaybackCommandSource)
     fun seek(positionMs: Long)
     fun customAction(action: String, extras: Bundle?)
 }
@@ -92,12 +93,12 @@ internal class CarMediaSessionCallback(
 
     override fun onSkipToNext() {
         preparedRequest = null
-        dispatch("next") { port.next() }
+        dispatch("next") { port.next(PlaybackCommandSource.MEDIA_SESSION) }
     }
 
     override fun onSkipToPrevious() {
         preparedRequest = null
-        dispatch("previous") { port.previous() }
+        dispatch("previous") { port.previous(PlaybackCommandSource.MEDIA_SESSION) }
     }
 
     override fun onSeekTo(pos: Long) = dispatch("seek") { port.seek(pos) }

@@ -5,7 +5,9 @@ import moe.ouom.neriplayer.data.model.SongItem
 enum class PlaybackCommandSource {
     LOCAL,
     LOCAL_SAFETY,
-    REMOTE_SYNC
+    REMOTE_SYNC,
+    /** 外部媒体控制（Android Auto / 蓝牙车机 MEDIA_BUTTON / 通知栏）。非本地手动操作，不触发仅针对 LOCAL 的 USB 切换、听歌房控权、大音量确认守卫，也不发跨端同步命令。 */
+    MEDIA_SESSION
 }
 
 data class PlaybackCommand(

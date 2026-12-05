@@ -48,8 +48,13 @@ object AppUpdateInstaller {
      * 用系统 DownloadManager 开始下载更新包。
      * @return downloadId，失败返回 -1（调用方提示改走网页下载）。
      */
-    fun enqueueDownload(context: Context, info: AppUpdateInfo): Long {
-        val url = info.apkUrl ?: return -1L
+    fun enqueueDownload(
+        context: Context,
+        info: AppUpdateInfo,
+        apkUrl: String? = null,
+    ): Long {
+        // apkUrl 由竞速器选出；为空时退回 Release 原始直链
+        val url = apkUrl ?: info.apkUrl ?: return -1L
         return runCatching {
             val target = expectedApkFile(context, info.latestVersion)
             if (target.exists()) target.delete() // 覆盖旧包，避免 DownloadManager 拒绝重名目标

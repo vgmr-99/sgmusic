@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.core.update.AppUpdateChecker
 import moe.ouom.neriplayer.core.update.AppUpdateInfo
 import moe.ouom.neriplayer.core.update.AppUpdateInstaller
 import moe.ouom.neriplayer.core.update.AppUpdateNotifier
+import moe.ouom.neriplayer.core.update.UpdateApkResolver
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.util.platform.tryStartActivity
 import java.util.concurrent.atomic.AtomicBoolean
@@ -102,18 +103,23 @@ internal class AppUpdateController(
         }
     }
 
-    /** 开始下载更新包（DownloadManager 需要应用 context）。 */
+    /** 开始下载更新包：先竞速选最快可用的 APK 端点，再交给 DownloadManager。 */
     fun download(context: Context) {
         val target = info ?: return
+        val rawUrl = target.apkUrl ?: return
         if (state == AppUpdateUiState.Downloading) return
-        val id = AppUpdateInstaller.enqueueDownload(context, target)
-        if (id < 0L) {
-            state = AppUpdateUiState.DownloadFailed
-            return
-        }
         state = AppUpdateUiState.Downloading
         pollJob?.cancel()
         pollJob = scope.launch {
+            // 竞速全部失败/超时会回退原始直链；关闭弹窗时整段任务一并取消
+            val resolved = withContext(Dispatchers.IO) {
+                UpdateApkResolver(AppContainer.sharedOkHttpClient).resolve(rawUrl)
+            }
+            val id = AppUpdateInstaller.enqueueDownload(context, target, resolved)
+            if (id < 0L) {
+                state = AppUpdateUiState.DownloadFailed
+                return@launch
+            }
             while (true) {
                 delay(2_000)
                 when (AppUpdateInstaller.queryStatus(context)) {

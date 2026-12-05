@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,6 +97,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.LibraryViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
+import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistLinkImporter
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
@@ -337,6 +339,8 @@ fun LibraryScreen(
         }
     )
     val scope = rememberCoroutineScope()
+    var showPlaylistImport by rememberSaveable { mutableStateOf(false) }
+    val importer = remember(context) { PlaylistLinkImporter(context.applicationContext as android.app.Application) }
     val windowWidthDp = currentWindowWidthDp()
     val isTabletLayout = windowWidthDp >= 720.dp
     val pageHorizontalPadding = if (isTabletLayout) 28.dp else 0.dp
@@ -367,6 +371,12 @@ fun LibraryScreen(
                 scrolledContainerColor = Color.Transparent
             ),
             actions = {
+                HapticIconButton(onClick = { showPlaylistImport = true }) {
+                    Icon(
+                        Icons.Outlined.PlaylistAdd,
+                        contentDescription = stringResource(CoreCommonR.string.link_playlist_import_title)
+                    )
+                }
                 HapticIconButton(onClick = onOpenStats) {
                     Icon(
                         Icons.Filled.BarChart,
@@ -507,6 +517,32 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+
+    if (showPlaylistImport) {
+        PlaylistImportDialog(
+            onDismiss = { showPlaylistImport = false },
+            onImport = { input ->
+                when (val parsed = importer.import(input)) {
+                    is PlaylistLinkImporter.ImportResult.Success -> {
+                        val playlist = parsed.playlist
+                        localPlaylistRepo.createPlaylistWithSongs(playlist.name, playlist.songs)
+                        playlist.songs.size
+                    }
+                    is PlaylistLinkImporter.ImportResult.Failure -> error(parsed.message)
+                }
+            },
+            onImported = { count ->
+                showPlaylistImport = false
+                // 导入后切到本地→歌单分类，让用户立刻看到结果
+                scope.launch { pagerState.animateScrollToPage(orderedTabs.indexOf(LibraryTab.LOCAL)) }
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(CoreCommonR.string.link_playlist_import_success, count),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
     }
     }
 }

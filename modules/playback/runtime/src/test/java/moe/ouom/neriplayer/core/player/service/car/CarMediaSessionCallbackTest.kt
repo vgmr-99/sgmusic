@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.core.player.service.car.library.CarMediaIds
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaLibrary
 import moe.ouom.neriplayer.core.player.service.car.library.CarPlaybackSelection
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,6 +119,18 @@ class CarMediaSessionCallbackTest {
         assertEquals(listOf("media_session_pause:false", "resume"), port.calls)
     }
 
+    @Test
+    fun `skip commands are dispatched with media session source to bypass local-only guards`() {
+        val port = FakePort()
+        val callback = CarMediaSessionCallback(port)
+        callback.onSkipToNext()
+        callback.onSkipToPrevious()
+        assertEquals(
+            listOf("next:MEDIA_SESSION", "previous:MEDIA_SESSION"),
+            port.calls
+        )
+    }
+
     private class FakePort : CarMediaSessionControlPort {
         var songs = listOf(song(1))
         var ready = true
@@ -137,8 +150,8 @@ class CarMediaSessionCallbackTest {
         override fun playSelection(selection: CarPlaybackSelection) { calls += "selection:${selection.songs[selection.startIndex].id}" }
         override fun playQueueItem(id: Long) { calls += "queue:$id" }
         override fun pause(source: String, stopService: Boolean) { calls += "$source:$stopService" }
-        override fun next() { calls += "next" }
-        override fun previous() { calls += "previous" }
+        override fun next(commandSource: PlaybackCommandSource) { calls += "next:$commandSource" }
+        override fun previous(commandSource: PlaybackCommandSource) { calls += "previous:$commandSource" }
         override fun seek(positionMs: Long) { calls += "seek:$positionMs" }
         override fun customAction(action: String, extras: Bundle?) { calls += action }
     }

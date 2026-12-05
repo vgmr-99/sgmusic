@@ -250,8 +250,7 @@ internal fun exploreSearchSourceDisplayOrder(
             SearchSource.KUGOU,
             SearchSource.KUWO,
             SearchSource.MIGU,
-            SearchSource.BILIBILI,
-            SearchSource.LINK_RECOGNITION
+            SearchSource.BILIBILI
         )
     } else if (isInternational) {
         listOf(
@@ -261,8 +260,7 @@ internal fun exploreSearchSourceDisplayOrder(
             SearchSource.KUGOU,
             SearchSource.KUWO,
             SearchSource.MIGU,
-            SearchSource.BILIBILI,
-            SearchSource.LINK_RECOGNITION
+            SearchSource.BILIBILI
         )
     } else {
         listOf(
@@ -272,8 +270,7 @@ internal fun exploreSearchSourceDisplayOrder(
             SearchSource.KUWO,
             SearchSource.MIGU,
             SearchSource.BILIBILI,
-            SearchSource.YOUTUBE_MUSIC,
-            SearchSource.LINK_RECOGNITION
+            SearchSource.YOUTUBE_MUSIC
         )
     }
 }

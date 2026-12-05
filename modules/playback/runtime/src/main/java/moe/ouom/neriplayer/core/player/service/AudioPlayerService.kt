@@ -711,14 +711,14 @@ class AudioPlayerService : Service() {
             updateAll()
         }
         override fun pause(source: String, stopService: Boolean) = handleExternalPauseCommand(source, stopService)
-        override fun next() {
+        override fun next(commandSource: PlaybackCommandSource) {
             if (!promoteMediaSessionPlayback()) return
-            PlayerManager.next()
+            PlayerManager.next(commandSource = commandSource)
             updateAll()
         }
-        override fun previous() {
+        override fun previous(commandSource: PlaybackCommandSource) {
             if (!promoteMediaSessionPlayback()) return
-            PlayerManager.previous()
+            PlayerManager.previous(commandSource = commandSource)
             updateAll()
         }
         override fun seek(positionMs: Long) {
@@ -1323,11 +1323,11 @@ class AudioPlayerService : Service() {
                 refreshIdleShutdown("widget_toggle_play_pause")
             }
             ACTION_NEXT -> {
-                PlayerManager.next()
+                PlayerManager.next(commandSource = PlaybackCommandSource.MEDIA_SESSION)
                 updateAll()
             }
             ACTION_PREV -> {
-                PlayerManager.previous()
+                PlayerManager.previous(commandSource = PlaybackCommandSource.MEDIA_SESSION)
                 updateAll()
             }
             ACTION_STOP -> {

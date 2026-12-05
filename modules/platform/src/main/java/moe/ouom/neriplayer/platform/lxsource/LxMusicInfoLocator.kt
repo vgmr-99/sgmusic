@@ -134,8 +134,84 @@ class LxMusicInfoLocator(
         )
     }
 
-    /** 酷狗：song_search_v2，取各音质的文件 hash */
+    /**
+     * 酷狗：取各音质的文件 hash。
+     *
+     * 旧端点 songsearch.kugou.com/song_search_v2 自 2026-12 起匿名请求稳定返回
+     * total:0/lists:[]（服务端失效，歌单/歌手端点却正常），导致酷狗经 LX 兜底
+     * 完全定位不到歌曲。改用项目内已经验证可用的 mobilecdn v3 端点：
+     * http://mobilecdn.kugou.com/api/v3/search/song（HTTPS 证书异常，只能 HTTP），
+     * 实测 total:480，字段齐全：hash=128k、320hash=320k、sqhash=无损。
+     *
+     * 两个端点的字段命名不同（mobilecdn 是小写下划线风格），这里统一映射回
+     * 洛雪协议各音质 hash，保证下游脚本拿到与旧端点等价的 musicInfo。
+     */
     private suspend fun locateKugou(
+        keyword: String,
+        types: List<LxQuality>,
+        quality: LxQuality?
+    ): LxMusicInfo? {
+        val primary = locateKugouFromMobileCdn(keyword, types, quality)
+        if (primary != null) return primary
+        // 备用端点兜底（保留旧接口，万一服务端恢复仍能工作）
+        return locateKugouFromSongSearch(keyword, types, quality)
+    }
+
+    private suspend fun locateKugouFromMobileCdn(
+        keyword: String,
+        types: List<LxQuality>,
+        quality: LxQuality?
+    ): LxMusicInfo? {
+        val url = MOBILE_CDN_SEARCH_URL.toQueryUrl(
+            "keyword" to keyword,
+            "page" to "1",
+            "pagesize" to "10",
+            "showtype" to "0"
+        )
+        val root = requestJson(url, userAgent = "lx-music") ?: return null
+        val list = root.optJSONObject("data")?.optJSONArray("info") ?: return null
+        val song = list.optJSONObject(0) ?: return null
+        val name = song.optString("songname", "").trim()
+        val hash128 = song.optString("hash", "").trim()
+        if (name.isEmpty() || hash128.isEmpty()) return null
+
+        // mobilecdn 字段：hash=128k、320hash=320k、sqhash=无损；flac24bit 无独立 hash，
+        // 与 sqhash 共用（脚本拿 sqhash 换高码率地址，映射成同值比缺失更安全）。
+        val hash320 = song.optString("320hash", "").trim()
+        val hashSq = song.optString("sqhash", "").trim()
+        val hashes = mapOf(
+            LxQuality.Q128 to hash128,
+            LxQuality.Q320 to hash320.ifBlank { hash128 },
+            LxQuality.FLAC to hashSq.ifBlank { hash128 },
+            LxQuality.FLAC24 to hashSq.ifBlank { hash128 }
+        ).filterValues { it.isNotBlank() }
+        val selected = quality?.let { hashes[it] } ?: hashes[LxQuality.Q128] ?: hash128
+        val albumId = song.optString("album_id", "").trim()
+        val audioId = song.optString("audio_id", "").trim()
+        val durationSec = song.optInt("duration", 0)
+        return LxMusicInfo(
+            source = LxPlatform.KG.code,
+            songmid = selected,
+            name = name,
+            singer = song.optString("singername", "").trim(),
+            albumName = song.optString("album_name", "").trim(),
+            durationMs = durationSec * 1000L,
+            types = types,
+            qualityHashes = hashes,
+            extras = buildMap {
+                put("hash", selected)
+                if (albumId.isNotBlank()) put("albumId", albumId)
+                if (audioId.isNotBlank()) put("Audioid", audioId)
+                hashes[LxQuality.Q128]?.let { put("FileHash", it) }
+                hashes[LxQuality.Q320]?.let { put("SQFileHash", it) }
+                hashes[LxQuality.FLAC]?.let { put("HQFileHash", it) }
+                hashes[LxQuality.FLAC24]?.let { put("SuperFileHash", it) }
+            }
+        )
+    }
+
+    /** 旧酷狗端点兜底：服务端恢复时仍可用，字段映射保持原样。 */
+    private suspend fun locateKugouFromSongSearch(
         keyword: String,
         types: List<LxQuality>,
         quality: LxQuality?
@@ -156,7 +232,6 @@ class LxMusicInfoLocator(
             LxQuality.FLAC to song.optString("HQFileHash", "").trim(),
             LxQuality.FLAC24 to song.optString("SuperFileHash", "").trim()
         ).filterValues { it.isNotBlank() }
-        // 请求哪档音质就给哪档的 hash，否则脚本会拿 128k 的 hash 去要高音质
         val primary = (quality?.let { hashes[it] } ?: hashes[LxQuality.Q128])
             ?: song.optString("FileHash", "").trim()
         if (primary.isEmpty()) return null
@@ -317,6 +392,10 @@ class LxMusicInfoLocator(
         private const val LUNA_USER_AGENT =
             "com.luna.music/100198030 (Linux; U; Android 15; zh_CN_#Hans; ABR-AL80; " +
                 "Build/V417IR;tt-ok/3.12.13.19)"
+
+        /** 酷狗移动端搜索端点（HTTPS 证书异常，只能走 HTTP） */
+        private const val MOBILE_CDN_SEARCH_URL =
+            "http://mobilecdn.kugou.com/api/v3/search/song"
     }
 }
 
