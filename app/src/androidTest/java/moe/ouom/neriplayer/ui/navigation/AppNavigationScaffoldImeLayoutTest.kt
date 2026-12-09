@@ -223,10 +223,16 @@ class AppNavigationScaffoldImeLayoutTest {
                             Box(Modifier.fillMaxHeight().widthIn(max = 600.dp).fillMaxWidth().testTag(HostTag)) {
                                 AppNavigationScaffold(
                                     bottomBar = AppBottomBarPresentation(
-                                        listOf(Destinations.Home to Icons.Outlined.Home,
-                                            Destinations.Library to Icons.Outlined.LibraryMusic),
-                                        NavDestination("fixture").apply { route = Destinations.Home.route },
-                                        false, false, true, null
+                                        items = listOf(
+                                            Destinations.Home to Icons.Outlined.Home,
+                                            Destinations.Library to Icons.Outlined.LibraryMusic
+                                        ),
+                                        currentDestination = NavDestination("fixture")
+                                            .apply { route = Destinations.Home.route },
+                                        showNowPlaying = false,
+                                        offlineMode = false,
+                                        alwaysUseNewTabStyle = true,
+                                        backgroundImageUri = null
                                     ),
                                     miniPlayer = AppMiniPlayerPresentation(
                                         SongItem(17L, SongTitle, "Fixture artist", "", 0L, 120_000L, null),

@@ -57,7 +57,7 @@ class QQPlatformSearchApi(
         // QQ 的匿名搜索端点会被间歇性风控（同一接口时好时坏）。
         // 主端点拿不到歌曲时自动切换到备用路径，避免用户遇到"歌单有、歌曲空"。
         for (path in SEARCH_PATHS) {
-            val root = fetchJson(path, keyword, page) ?: continue
+            val root = fetchJsonWithRetry(path, keyword, page) ?: continue
             val list = root.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list")
                 ?: continue
             val results = buildList {
@@ -94,6 +94,13 @@ class QQPlatformSearchApi(
         }
         emptyList()
     }
+
+    /**
+     * 端点被风控时可能直接返回非 2xx / 空响应体，这类瞬时失败补一次重试；
+     * 「返回了合法 JSON 但列表为空」不重试，直接交给下一个备用 CGI。
+     */
+    private fun fetchJsonWithRetry(path: String, keyword: String, page: Int): JSONObject? =
+        fetchJson(path, keyword, page) ?: fetchJson(path, keyword, page)
 
     private fun fetchJson(path: String, keyword: String, page: Int): JSONObject? {
         val url = "https://c.y.qq.com/soso/fcgi-bin/$path".toHttpUrl().newBuilder()

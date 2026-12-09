@@ -643,7 +643,14 @@ object AudioDownloadManager {
         val streamType: YouTubePlayableStreamType = YouTubePlayableStreamType.DIRECT,
         val contentLength: Long? = null,
         val durationMs: Long? = null,
-        val contentMd5: String? = null
+        val contentMd5: String? = null,
+        /**
+         * 来源要求的请求头。
+         *
+         * LX 自定义源脚本会返回必须携带的 Referer/UA 等头，缺了会 403；
+         * 传输层按这里透传，Range/Host 之类的传输控制头由下载层自己负责，不在这里覆盖。
+         */
+        val headers: Map<String, String> = emptyMap()
     )
 
     internal enum class DownloadTransportKind {

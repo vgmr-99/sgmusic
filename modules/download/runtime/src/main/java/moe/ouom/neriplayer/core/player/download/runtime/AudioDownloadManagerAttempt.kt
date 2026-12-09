@@ -395,12 +395,41 @@ internal suspend fun AudioDownloadManager.resolveDownloadSourceForAttempt(
                 song = song,
                 preferredQuality = downloadAudioQuality.biliQuality
             )
-            else -> resolveNetease(
-                songId = song.id,
+            // 网易云 / QQ / 酷狗 / 酷我 / 咪咕 / 汽水：一律走 LX 音源脚本。
+            // B站与 YouTube 保持原链接（它们的取流本来就有独立通道，脚本也拿不到更稳的地址）。
+            else -> resolveLxFirstSource(
+                song = song,
                 preferredQuality = downloadAudioQuality.neteaseQuality
             )
         }
     }
+}
+
+/**
+ * LX 优先，网易云歌曲保留官方直连兜底。
+ *
+ * 平台歌曲（QQ/酷狗/酷我/咪咕/汽水）的 id 在网易云没有意义，LX 失败就直接结束，
+ * 否则又会回到「平台暂未提供音源」的死路；网易云歌曲的 id 有效，脚本不可用时
+ * 退回官方直连，避免没有脚本就彻底下不了歌。
+ */
+private suspend fun AudioDownloadManager.resolveLxFirstSource(
+    song: SongItem,
+    preferredQuality: String
+): ResolvedDownloadSource? {
+    val lxSource = AudioDownloadSourceResolver.resolveLx(
+        song = song,
+        preferredQuality = preferredQuality
+    )
+    if (lxSource != null) return lxSource
+    if (!AudioDownloadSourceResolver.isNeteaseSong(song)) {
+        NPLogger.w(TAG, "LX 未命中且无官方直连通道: song=${song.name}, channel=${song.channelId}")
+        return null
+    }
+    NPLogger.w(TAG, "LX 未命中，网易云歌曲退回官方直连: song=${song.name}, songId=${song.id}")
+    return resolveNetease(
+        songId = song.id,
+        preferredQuality = preferredQuality
+    )
 }
 
 internal suspend fun AudioDownloadManager.prepareDownloadAttempt(
@@ -455,7 +484,21 @@ internal suspend fun AudioDownloadManager.prepareDownloadAttempt(
                 ).forEach { (name, value) -> header(name, value) }
             }.build()
         }
-        else -> Request.Builder().url(url).build()
+        else -> Request.Builder().url(url).apply {
+            // LX 音源脚本声明的请求头（Referer/UA 等）必须带上，否则音源直接 403；
+            // Range / If-Range / Host 由传输层自己控制，不能被脚本覆盖。
+            resolved.headers.forEach { (name, value) ->
+                if (name.isNotBlank() && name.lowercase() !in SOURCE_CONTROLLED_HEADERS) {
+                    runCatching { header(name, value) }
+                        .onFailure { error ->
+                            NPLogger.w(
+                                TAG,
+                                "忽略非法的来源请求头: name=$name, ${error.javaClass.simpleName}"
+                            )
+                        }
+                }
+            }
+        }.build()
     }
     val transportKind = resolveDownloadTransportKind(
         streamType = resolved.streamType,
@@ -1261,3 +1304,13 @@ internal suspend fun AudioDownloadManager.finalizeDownloadedAudio(
         directoryCommitLease.close()
     }
 }
+
+/** 传输层自己负责的请求头：断点续传和连接管理依赖它们，不能被来源覆盖。 */
+private val SOURCE_CONTROLLED_HEADERS = setOf(
+    "range",
+    "if-range",
+    "host",
+    "content-length",
+    "accept-encoding",
+    "connection"
+)

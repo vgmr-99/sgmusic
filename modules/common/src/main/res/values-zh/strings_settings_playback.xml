@@ -183,6 +183,8 @@
     <string name="settings_floating_lyrics_render_outline">描边</string>
     <string name="settings_floating_lyrics_shadow_color">阴影颜色</string>
     <string name="settings_floating_lyrics_outline_color">描边颜色</string>
+    <string name="settings_floating_lyrics_custom_color">自定义颜色</string>
+    <string name="settings_floating_lyrics_custom_palette">调色盘</string>
     <string name="settings_floating_lyrics_color_white">白色</string>
     <string name="settings_floating_lyrics_color_black">黑色</string>
     <string name="settings_floating_lyrics_color_red">红色</string>

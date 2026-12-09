@@ -2050,9 +2050,11 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
     /**
      * 网易云搜索请求体。
      *
-     * 登录态优先走 WEAPI（保留账号相关结果）；未登录、或 WEAPI 被服务端拒收
-     * （code 50000005）时改走 eapi：eapi 只用固定盐做签名，不需要账号 Cookie，
-     * 因此**没登录也能搜**。两条通道返回的字段结构一致。
+     * 登录态优先走 WEAPI（保留账号相关结果）；未登录、或 WEAPI 响应不可用时改走 eapi：
+     * eapi 只用固定盐做签名，不需要账号 Cookie，因此**没登录也能搜**。两条通道返回的字段结构一致。
+     *
+     * eapi 偶发风控时会返回非 200 的空壳响应（不是异常），补一次重试，
+     * 否则用户只会看到"无搜索结果"，不知道其实是接口没给数据。
      */
     private suspend fun requestNeteaseSearch(keyword: String, offset: Int, type: Int): String {
         if (neteaseClient.hasLogin()) {
@@ -2067,11 +2069,21 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
             }.getOrNull()
-            if (weapi != null && !weapi.contains("\"code\":50000005")) {
+            if (weapi != null && isUsableNeteaseSearchResponse(weapi)) {
                 return weapi
             }
-            NPLogger.d(TAG, "网易云 WEAPI 搜索被拒，改走 eapi 匿名通道")
+            NPLogger.d(TAG, "网易云 WEAPI 搜索不可用（登录态失效/被拒/结构异常），改走 eapi 匿名通道")
         }
+        val eapi = withContext(Dispatchers.IO) {
+            neteaseClient.searchSongsEapiCancellable(
+                keyword = keyword,
+                limit = NETEASE_SEARCH_PAGE_SIZE,
+                offset = offset,
+                type = type
+            )
+        }
+        if (isUsableNeteaseSearchResponse(eapi)) return eapi
+        NPLogger.d(TAG, "网易云 eapi 匿名搜索响应异常，重试一次")
         return withContext(Dispatchers.IO) {
             neteaseClient.searchSongsEapiCancellable(
                 keyword = keyword,
@@ -2080,6 +2092,19 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                 type = type
             )
         }
+    }
+
+    /**
+     * WEAPI 搜索响应是否可用。
+     *
+     * 只认 50000005 是不够的：Cookie 过期会返回 301，其它风控/异常会返回各种非 200，
+     * 而 [parseNeteaseSearchResults] 对非 200 一律解析成空列表——用户看到的就是
+     * "登录了反而搜不到歌"，既不报错也不降级。所以这里要求 code=200 且带 result。
+     */
+    private fun isUsableNeteaseSearchResponse(raw: String): Boolean {
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return false
+        if (root.optInt("code", -1) != 200) return false
+        return root.optJSONObject("result") != null
     }
 
     /**

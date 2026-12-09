@@ -14,6 +14,7 @@ internal object AndroidDownloadServices : DownloadSourceServices, DownloadLyricS
     override val youtubeMusicDownloadPlaybackRepository get() = AppContainer.youtubeMusicDownloadPlaybackRepository
     override val youtubeMusicClient get() = AppContainer.youtubeMusicClient
     override val lrcLibClient get() = AppContainer.lrcLibClient
+    override val lxSourceRepository get() = runCatching { AppContainer.lxSourceRepository }.getOrNull()
     override fun biliCookies() = AppContainer.biliCookieRepo.getCookiesOnce()
     override fun youtubeAuth() = AppContainer.youtubeAuthRepo.getAuthOnce()
 }

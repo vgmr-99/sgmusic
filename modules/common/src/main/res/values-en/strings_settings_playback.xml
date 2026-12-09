@@ -183,6 +183,8 @@
     <string name="settings_floating_lyrics_render_outline">Outline</string>
     <string name="settings_floating_lyrics_shadow_color">Shadow Color</string>
     <string name="settings_floating_lyrics_outline_color">Outline Color</string>
+    <string name="settings_floating_lyrics_custom_color">Custom color</string>
+    <string name="settings_floating_lyrics_custom_palette">Palette</string>
     <string name="settings_floating_lyrics_color_white">White</string>
     <string name="settings_floating_lyrics_color_black">Black</string>
     <string name="settings_floating_lyrics_color_red">Red</string>

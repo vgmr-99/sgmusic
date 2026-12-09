@@ -28,10 +28,12 @@ import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -434,8 +436,10 @@ class YouTubeWebPoTokenProvider(
                                 "WebPoClient mint failed (attempt=${attempt + 1}): ${result?.error.orEmpty()}"
                             )
                             // 整页重建一次还铸不出来就不会因为多试几轮变好，
-                            // 每次失败都重跑会让单次调用累积十几秒
-                            if (rebuiltPageForMint) {
+                            // 每次失败都重跑会让单次调用累积十几秒；
+                            // 渲染进程退出后页面已释放（持锁期间只有释放会清空它），
+                            // 这次请求也不重建，留给下一次请求重新创建
+                            if (rebuiltPageForMint || webView == null) {
                                 return@withLock null
                             }
                             rebuiltPageForMint = true
@@ -509,6 +513,8 @@ class YouTubeWebPoTokenProvider(
         for (bootstrapUrl in bootstrapUrls) {
             var readyWithoutClientCount = 0
             withContext(Dispatchers.Main) {
+                // 渲染进程退出后实例已被销毁，这次准备直接放弃
+                if (webView !== activeWebView) return@withContext
                 activeWebView.settings.userAgentString = auth.resolveBootstrapUserAgent()
                 activeWebView.stopLoading()
                 activeWebView.loadUrl(bootstrapUrl)
@@ -517,6 +523,7 @@ class YouTubeWebPoTokenProvider(
             val resolvedAttempts = maxAttempts.coerceAtLeast(1)
             for (attempt in 0 until resolvedAttempts) {
                 delay(PAGE_PREPARE_BACKOFF_MS.milliseconds)
+                if (webView !== activeWebView) return null
                 val snapshot = readPageSnapshot() ?: continue
                 if (snapshot.hasYtcfg && snapshot.hasWebPoClient) {
                     preparedAtMs = System.currentTimeMillis()
@@ -584,30 +591,36 @@ class YouTubeWebPoTokenProvider(
         }
     }
 
-    private fun destroyPreparedWebViewAsync() {
+    private fun destroyPreparedWebViewAsync(rendererGone: Boolean = false) {
         val activeWebView = webView ?: return
         val activeGuard = backgroundWebViewGuard
         webView = null
         backgroundWebViewGuard = null
         val destroyBlock = {
+            runCatching { removeYouTubeBackgroundWebViewGuard(activeGuard) }
             runCatching {
-                removeYouTubeBackgroundWebViewGuard(activeGuard)
                 // pauseTimers 会冻住整个进程里的 WebView，这里销毁前先把全局时钟恢复回来
                 activeWebView.resumeTimers()
-                activeWebView.onPause()
-                activeWebView.stopLoading()
+                // 渲染进程已退出的实例不能再加载页面，只能直接销毁
+                if (!rendererGone) {
+                    activeWebView.onPause()
+                    activeWebView.stopLoading()
+                }
                 activeWebView.removeJavascriptInterface(JS_BRIDGE_NAME)
                 activeWebView.webChromeClient = null
                 activeWebView.webViewClient = WebViewClient()
-                activeWebView.loadUrl("about:blank")
-                activeWebView.destroy()
+                if (!rendererGone) {
+                    activeWebView.loadUrl("about:blank")
+                }
             }
+            runCatching { activeWebView.destroy() }
             Unit
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             destroyBlock()
         } else {
-            activeWebView.post(destroyBlock)
+            // 这个 WebView 从不挂到窗口上，View.post 会一直留在 run queue 里不执行
+            Handler(Looper.getMainLooper()).post(destroyBlock)
         }
         synchronized(pendingBridgeResults) {
             pendingBridgeResults.values.forEach { deferred ->
@@ -775,6 +788,8 @@ class YouTubeWebPoTokenProvider(
         return try {
             withContext(Dispatchers.Main) {
                 if (requestGeneration != sessionGeneration || webView !== activeWebView) {
+                    // 实例在登记之后才被释放时，清理逻辑已经结束，这里自己收尾
+                    result.complete(null)
                     return@withContext
                 }
                 activeWebView.evaluateJavascript(script) { raw ->
@@ -801,6 +816,7 @@ class YouTubeWebPoTokenProvider(
         return try {
             withContext(Dispatchers.Main) {
                 if (requestGeneration != sessionGeneration || webView !== activeWebView) {
+                    deferred.complete("")
                     return@withContext
                 }
                 activeWebView.evaluateJavascript(
@@ -942,6 +958,16 @@ class YouTubeWebPoTokenProvider(
                 return true
             }
             return false
+        }
+
+        // 应用内的 WebView 共用渲染进程，这里返回 false 时渲染进程被回收或崩溃会连带结束整个应用
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            NPLogger.w(TAG, "WebPo renderer gone didCrash=${detail.didCrash()}, dropping prepared page")
+            // 旧实例已在销毁队列里，只有当前实例需要在这里释放
+            if (view === webView) {
+                destroyPreparedWebViewAsync(rendererGone = true)
+            }
+            return true
         }
     }
 

@@ -30,6 +30,7 @@ import android.os.Bundle
 import android.view.MenuItem
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -133,8 +134,11 @@ class YouTubeWebLoginActivity : ComponentActivity() {
     }
 
     private lateinit var webView: WebView
+    private var webViewReleased = false
+    private val hasLiveWebView: Boolean
+        get() = this::webView.isInitialized && !webViewReleased
     private val webBackNavigation = WebLoginBackNavigation(
-        canGoBack = { this::webView.isInitialized && webView.canGoBack() },
+        canGoBack = { hasLiveWebView && webView.canGoBack() },
         goBack = { webView.goBack() }
     )
     private var persistedAuthBaseline: YouTubeAuthBundle = YouTubeAuthBundle()
@@ -275,7 +279,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        if (this::webView.isInitialized) {
+        if (hasLiveWebView) {
             persistObservedAuthIfNeeded()
             CookieManager.getInstance().flush()
             webView.onPause()
@@ -285,7 +289,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (this::webView.isInitialized) {
+        if (hasLiveWebView) {
             webView.resumeTimers()
             webView.onResume()
         }
@@ -293,7 +297,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
 
     override fun onDestroy() {
         loginCompletionWatcher.stop()
-        if (this::webView.isInitialized) {
+        if (hasLiveWebView) {
             persistObservedAuthIfNeeded()
             CookieManager.getInstance().flush()
             (webView.parent as? ViewGroup)?.removeView(webView)
@@ -397,7 +401,8 @@ class YouTubeWebLoginActivity : ComponentActivity() {
     private fun resetPersistedWebStorage() {
         val webStorage = WebStorage.getInstance()
         WEB_STORAGE_ORIGINS.forEach(webStorage::deleteOrigin)
-        if (this::webView.isInitialized) {
+        // 渲染进程退出后 WebView 已销毁，再调 clearHistory 会崩
+        if (hasLiveWebView) {
             webView.clearHistory()
         }
     }
@@ -428,7 +433,8 @@ class YouTubeWebLoginActivity : ComponentActivity() {
     }
 
     private fun persistObservedAuthIfNeeded() {
-        if (!this::webView.isInitialized) {
+        // 渲染进程退出后不再写回登录态，保持已保存的凭据不变
+        if (!hasLiveWebView) {
             return
         }
         if (!observedPageSessionState.hasLiveSessionSignal()) {
@@ -659,7 +665,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
     private fun capturePageSessionState(
         onCaptured: ((ObservedPageSessionState) -> Unit)? = null
     ) {
-        if (!this::webView.isInitialized) {
+        if (!hasLiveWebView) {
             onCaptured?.invoke(observedPageSessionState)
             return
         }
@@ -790,6 +796,20 @@ class YouTubeWebLoginActivity : ComponentActivity() {
             loginCompletionWatcher.scheduleCheck()
             super.onPageFinished(view, url)
         }
+
+        // 应用内的 WebView 共用渲染进程，返回 false 时渲染进程被回收或崩溃会连带结束整个登录进程
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            releaseWebViewAfterRendererGone(view, detail)
+            return true
+        }
+    }
+
+    private fun releaseWebViewAfterRendererGone(view: WebView, detail: RenderProcessGoneDetail) {
+        webViewReleased = true
+        hasReturned = true
+        loginCompletionWatcher.stop()
+        dismissVerifyingSnack()
+        closeLoginAfterRendererGone(view, detail, "NERI-YouTubeLogin")
     }
 
     /**

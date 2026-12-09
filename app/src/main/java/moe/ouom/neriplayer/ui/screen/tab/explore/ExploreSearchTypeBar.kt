@@ -244,7 +244,8 @@ internal fun ExploreSearchTypeBar(
 
             SearchSource.QQ_MUSIC,
             SearchSource.KUGOU,
-            SearchSource.QISHUI -> {
+            SearchSource.QISHUI,
+            SearchSource.KUWO -> {
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -366,7 +367,11 @@ private val EXPLORE_SEARCH_TYPE_BAR_SOURCES = setOf(
     SearchSource.BILIBILI,
     SearchSource.YOUTUBE_MUSIC,
     SearchSource.QQ_MUSIC,
-    SearchSource.KUGOU
+    SearchSource.KUGOU,
+    // 酷我的歌曲/歌单/歌手三类搜索都已接通（r.s 的 ft=music/album/artist），
+    // 不给分类栏的话，setSearchSource 会沿用上一个平台残留的分类，
+    // 用户既改不回去，也看不到自己搜的是哪一类。
+    SearchSource.KUWO
 )
 private const val EXPLORE_SEARCH_TYPE_BAR_ENTER_DURATION_MS = 180
 private const val EXPLORE_SEARCH_TYPE_BAR_EXIT_DURATION_MS = 140

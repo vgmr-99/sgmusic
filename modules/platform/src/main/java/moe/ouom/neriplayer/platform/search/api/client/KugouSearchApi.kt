@@ -16,8 +16,7 @@ package moe.ouom.neriplayer.platform.search.api.client
  * See the GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this software.
- * If not, see <https://www.gnu.org/licenses/>.
+ * along with this software. If not, see <https://www.gnu.org/licenses/>.
  *
  * File: moe.ouom.neriplayer.platform.search.api.client/KugouSearchApi
  * Created: 2026/11/12
@@ -32,15 +31,20 @@ import moe.ouom.neriplayer.platform.search.api.PlatformSearchType
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * 酷狗音乐搜索。
  *
- * 三个端点都是明文的，不需要登录也不需要签名：
- * - 歌曲：songsearch.kugou.com/song_search_v2
- * - 专辑（作为歌单分类使用）：albumsearch.kugou.com/album_search
- * - 歌手：mobiles.kugou.com/api/v3/search/singer
+ * 三个分类各有主备两个匿名端点，字段已经分别适配：
+ * - 歌曲：songsearch.kugou.com/song_search_v2 → mobilecdn.kugou.com/api/v3/search/song
+ * - 歌单（专辑）：albumsearch.kugou.com/album_search → mobilecdn.kugou.com/api/v3/search/album
+ * - 歌手：mobiles.kugou.com/api/v3/search/singer → mobilecdn.kugou.com/api/v3/search/singer
+ *
+ * 主端点会间歇性返回空列表（服务端风控/失效），而其它分类正常，
+ * 用户看到的就是"只有歌单、搜不出歌曲"这类半残状态，所以每个分类都在主端点空结果时降级。
+ * mobilecdn 的 HTTPS 证书与域名不匹配，只能走 HTTP（应用已允许明文流量）。
  */
 class KugouSearchApi(
     private val client: OkHttpClient
@@ -75,44 +79,14 @@ class KugouSearchApi(
             .addQueryParameter("pagesize", PAGE_SIZE.toString())
             .addQueryParameter("platform", "WebFilter")
             .build()
-        val root = requestJson(url.toString())
-        val lists = root?.optJSONObject("data")?.optJSONArray("lists")
-        val primary = buildList {
-            if (lists != null) {
-                for (index in 0 until lists.length()) {
-                    val song = lists.optJSONObject(index) ?: continue
-                    val name = song.optString("SongName").trim()
-                    if (name.isEmpty()) continue
-                    add(
-                        PlatformSearchResult(
-                            type = PlatformSearchType.SONG,
-                            id = song.optString("Audioid").ifBlank { song.optString("Hash") }.ifBlank { name },
-                            name = name,
-                            subtitle = song.optString("SingerName").trim(),
-                            album = song.optString("AlbumName").trim(),
-                            durationMs = song.optInt("Duration") * 1000L,
-                            coverUrl = song.optString("Image").takeIf { it.isNotBlank() },
-                            provider = provider
-                        )
-                    )
-                }
-            }
-        }
-        // songsearch.kugou.com 会间歇性返回空列表（total=0），而歌单/歌手端点正常，
-        // 用户就会看到"只有歌单、搜不出歌曲"。此时降级到客户端搜索端点兜底。
+        val primary = parseSongSearchV2(requestJson(url.toString())?.optJSONObject("data")?.optJSONArray("lists"))
         if (primary.isNotEmpty()) return primary
         return searchSongsFallback(keyword, page)
     }
 
     /** 备用端点：酷狗客户端 v3 搜索，实测匿名可用（HTTPS 证书异常，只能用 HTTP）。 */
     private fun searchSongsFallback(keyword: String, page: Int): List<PlatformSearchResult> {
-        val url = "http://mobilecdn.kugou.com/api/v3/search/song".toHttpUrl().newBuilder()
-            .addQueryParameter("keyword", keyword)
-            .addQueryParameter("page", page.toString())
-            .addQueryParameter("pagesize", PAGE_SIZE.toString())
-            .addQueryParameter("showtype", "0")
-            .build()
-        val root = runCatching { requestJson(url.toString()) }.getOrNull() ?: return emptyList()
+        val root = requestJson(mobileCdnUrl("song", keyword, page)) ?: return emptyList()
         val info = root.optJSONObject("data")?.optJSONArray("info") ?: return emptyList()
         return buildList {
             for (index in 0 until info.length()) {
@@ -142,6 +116,29 @@ class KugouSearchApi(
         }
     }
 
+    private fun parseSongSearchV2(lists: JSONArray?): List<PlatformSearchResult> {
+        if (lists == null) return emptyList()
+        return buildList {
+            for (index in 0 until lists.length()) {
+                val song = lists.optJSONObject(index) ?: continue
+                val name = song.optString("SongName").trim()
+                if (name.isEmpty()) continue
+                add(
+                    PlatformSearchResult(
+                        type = PlatformSearchType.SONG,
+                        id = song.optString("Audioid").ifBlank { song.optString("Hash") }.ifBlank { name },
+                        name = name,
+                        subtitle = song.optString("SingerName").trim(),
+                        album = song.optString("AlbumName").trim(),
+                        durationMs = song.optInt("Duration") * 1000L,
+                        coverUrl = song.optString("Image").takeIf { it.isNotBlank() },
+                        provider = provider
+                    )
+                )
+            }
+        }
+    }
+
     private fun searchAlbums(keyword: String, page: Int): List<PlatformSearchResult> {
         val url = "https://albumsearch.kugou.com/album_search".toHttpUrl().newBuilder()
             .addQueryParameter("keyword", keyword)
@@ -149,23 +146,51 @@ class KugouSearchApi(
             .addQueryParameter("pagesize", PAGE_SIZE.toString())
             .addQueryParameter("platform", "WebFilter")
             .build()
-        val root = requestJson(url.toString()) ?: return emptyList()
-        val lists = root.optJSONObject("data")?.optJSONArray("lists") ?: return emptyList()
+        val primary = parseAlbums(
+            lists = requestJson(url.toString())?.optJSONObject("data")?.optJSONArray("lists"),
+            primary = true
+        )
+        if (primary.isNotEmpty()) return primary
+        val fallbackRoot = requestJson(mobileCdnUrl("album", keyword, page)) ?: return emptyList()
+        return parseAlbums(
+            lists = fallbackRoot.optJSONObject("data")?.optJSONArray("info"),
+            primary = false
+        )
+    }
+
+    /**
+     * 主端点用 `singer` / `img`，v3 备用端点用 `singername` / 带 `{size}` 占位符的 `imgurl`，
+     * 这里按来源分别取值，避免备用端点把占位符原样带到封面上。
+     */
+    private fun parseAlbums(lists: JSONArray?, primary: Boolean): List<PlatformSearchResult> {
+        if (lists == null) return emptyList()
         return buildList {
             for (index in 0 until lists.length()) {
                 val album = lists.optJSONObject(index) ?: continue
+                val albumId = album.optString("albumid").trim()
                 val name = album.optString("albumname").trim()
                 if (name.isEmpty()) continue
+                val subtitle = if (primary) {
+                    album.optString("singer")
+                } else {
+                    album.optString("singername")
+                }.trim()
+                val cover = if (primary) {
+                    album.optString("img")
+                } else {
+                    album.optString("imgurl").replace("{size}", "240")
+                }.trim().takeIf { it.isNotBlank() }
                 add(
                     PlatformSearchResult(
                         type = PlatformSearchType.PLAYLIST,
-                        id = album.optString("albumid").ifBlank { name },
+                        id = albumId.ifBlank { name },
                         name = name,
-                        subtitle = album.optString("singer").trim(),
+                        subtitle = subtitle,
                         durationMs = 0L,
-                        coverUrl = album.optString("img").takeIf { it.isNotBlank() },
-                        extraCount = album.optInt("songcount").toLong(),
-                        webUrl = "https://www.kugou.com/yy/album/${album.optString("albumid")}/",
+                        coverUrl = cover,
+                        extraCount = album.optInt("songcount", 0).toLong(),
+                        webUrl = albumId.takeIf { it.isNotBlank() }
+                            ?.let { "https://www.kugou.com/yy/album/$it/" },
                         provider = provider
                     )
                 )
@@ -180,19 +205,26 @@ class KugouSearchApi(
             .addQueryParameter("pagesize", PAGE_SIZE.toString())
             .addQueryParameter("format", "json")
             .build()
-        val root = requestJson(url.toString()) ?: return emptyList()
-        val list = root.optJSONArray("data") ?: return emptyList()
+        val primary = parseArtists(requestJson(url.toString())?.optJSONArray("data"))
+        if (primary.isNotEmpty()) return primary
+        return parseArtists(requestJson(mobileCdnUrl("singer", keyword, page))?.optJSONArray("data"))
+    }
+
+    private fun parseArtists(list: JSONArray?): List<PlatformSearchResult> {
+        if (list == null) return emptyList()
         return buildList {
             for (index in 0 until list.length()) {
                 val artist = list.optJSONObject(index) ?: continue
                 val name = artist.optString("singername").trim()
                 if (name.isEmpty()) continue
+                val singerId = artist.optString("singerid").trim()
                 add(
                     PlatformSearchResult(
                         type = PlatformSearchType.ARTIST,
-                        id = artist.optString("singerid").ifBlank { name },
+                        id = singerId.ifBlank { name },
                         name = name,
-                        webUrl = "https://www.kugou.com/yy/singer/${artist.optString("singerid")}/",
+                        webUrl = singerId.takeIf { it.isNotBlank() }
+                            ?.let { "https://www.kugou.com/yy/singer/$it/" },
                         provider = provider
                     )
                 )
@@ -200,16 +232,31 @@ class KugouSearchApi(
         }
     }
 
+    private fun mobileCdnUrl(kind: String, keyword: String, page: Int): String =
+        "http://mobilecdn.kugou.com/api/v3/search/$kind".toHttpUrl().newBuilder()
+            .addQueryParameter("keyword", keyword)
+            .addQueryParameter("page", page.toString())
+            .addQueryParameter("pagesize", PAGE_SIZE.toString())
+            .addQueryParameter("showtype", "0")
+            .build()
+            .toString()
+
+    /**
+     * 单次请求：网络异常/非 2xx/空响应体都收敛成 null，
+     * 避免一次抖动把整次搜索变成错误态（异常会一路抛到 ViewModel）。
+     */
     private fun requestJson(url: String): JSONObject? {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
             .header("Referer", "https://www.kugou.com/")
             .build()
-        return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            response.body.string().takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
-        }
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                response.body.string().takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
+            }
+        }.getOrNull()
     }
 
     private companion object {

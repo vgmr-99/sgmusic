@@ -662,7 +662,11 @@ fun ExploreScreen(
         ui.selectedSearchSource,
         ui.selectedNeteaseSearchType,
         ui.selectedBilibiliSearchType,
-        ui.selectedYouTubeMusicSearchType
+        ui.selectedYouTubeMusicSearchType,
+        // 平台分类（歌曲/歌单/歌手）必须参与触发：setPlatformSearchType 会清空结果并把
+        // searchKeyword 置空，但搜索词还在输入框里；不重跑的话界面会一直停在"无搜索结果"，
+        // 用户只能改一个字才重新搜——表现就是"切到歌单/歌手偶尔搜不出来"。
+        ui.selectedPlatformSearchType
     ) {
         if (searchQuery.isBlank()) {
             lastRecordedSearchKeyword = null

@@ -11,6 +11,9 @@ import moe.ouom.neriplayer.platform.bilibili.playback.resolver.resolveBiliSong
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableAudio
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.platform.lxsource.LxPlatform
+import moe.ouom.neriplayer.platform.lxsource.LxQuality
+import moe.ouom.neriplayer.platform.lxsource.LxResult
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
@@ -44,6 +47,97 @@ internal object AudioDownloadSourceResolver {
     private const val TAG = "NERI-Downloader"
 
     internal fun isBiliSource(song: SongItem): Boolean = song.identity().album == "bilibili"
+
+    /**
+     * 这首歌的 id 在网易云是否有效。
+     *
+     * 只有网易云歌曲（channelId 为空或映射到 WY）才允许在 LX 失败后退回官方直连；
+     * 免登录搜索平台（QQ/酷狗/酷我/咪咕/汽水）的本地 id 是按平台 id 哈希出来的伪 id，
+     * 送给网易云必然拿不到音源，所以不能回退。
+     */
+    internal fun isNeteaseSong(song: SongItem): Boolean {
+        val channel = song.channelId?.trim()?.lowercase() ?: return true
+        val lxPlatform = LxPlatform.forChannelId(channel) ?: return true
+        return lxPlatform == LxPlatform.WY
+    }
+
+    /** 下载音质偏好 -> LX 音质档位；仓库内部还会按脚本声明的档位继续向下兼容。 */
+    internal fun lxQualityFor(preferredQuality: String): LxQuality {
+        val code = preferredQuality.trim().lowercase()
+        LxQuality.entries.firstOrNull { it.code == code }?.let { return it }
+        return when (code) {
+            "standard" -> LxQuality.Q128
+            "higher" -> LxQuality.Q192
+            "exhigh" -> LxQuality.Q320
+            "lossless" -> LxQuality.FLAC
+            "hires", "jyeffect", "sky", "jymaster" -> LxQuality.HIRES
+            else -> LxQuality.Q320
+        }
+    }
+
+    /**
+     * 用 LX 自定义源解析下载地址。
+     *
+     * 与播放链路同一个仓库、同一套 musicInfo 定位逻辑；脚本要求的请求头一并带出，
+     * 缺 Referer/UA 的音源会直接 403。
+     */
+    internal suspend fun resolveLx(
+        song: SongItem,
+        preferredQuality: String
+    ): AudioDownloadManager.ResolvedDownloadSource? {
+        val repository = runCatching { DownloadHosts.sources.lxSourceRepository }.getOrNull() ?: run {
+            NPLogger.w(TAG, "LX 音源仓库不可用，无法解析: song=${song.name}, channel=${song.channelId}")
+            return null
+        }
+        val platform = LxPlatform.forChannelId(song.channelId) ?: LxPlatform.WY
+        val quality = lxQualityFor(preferredQuality)
+        return try {
+            when (val result = repository.resolveMusicUrlForSong(song, platform, quality)) {
+                is LxResult.Ok -> {
+                    val url = result.value.url
+                    if (url.isBlank()) {
+                        NPLogger.w(TAG, "LX 返回空地址: song=${song.name}, platform=${platform.code}")
+                        null
+                    } else {
+                        val fallbackMime = when (quality) {
+                            LxQuality.FLAC, LxQuality.FLAC24 -> "audio/flac"
+                            else -> "audio/mpeg"
+                        }
+                        // 只认能映射出扩展名的 mime：URL 猜出来的类型如果映射不出扩展名，
+                        // 落盘会变成没有后缀的文件，这里退回按音质档位推断。
+                        val mimeType = guessMimeFromUrl(url)
+                            ?.takeIf { mimeToExt(it) != null }
+                            ?: fallbackMime
+                        NPLogger.w(
+                            TAG,
+                            "LX 下载音源命中: song=${song.name}, platform=${platform.code}, " +
+                                "quality=${quality.code}, headers=${result.value.headers.keys}"
+                        )
+                        AudioDownloadManager.ResolvedDownloadSource(
+                            url = url,
+                            mimeType = mimeType,
+                            fileExtensionHint = extFromUrl(url) ?: mimeToExt(mimeType),
+                            durationMs = song.durationMs.takeIf { it > 0L },
+                            headers = result.value.headers
+                        )
+                    }
+                }
+
+                is LxResult.Err -> {
+                    NPLogger.w(
+                        TAG,
+                        "LX 下载音源未命中: song=${song.name}, platform=${platform.code}, " +
+                            "code=${result.code}, message=${result.message}"
+                    )
+                    null
+                }
+            }
+        } catch (error: Exception) {
+            if (error is java.util.concurrent.CancellationException) throw error
+            NPLogger.w(TAG, "LX 下载音源解析异常: song=${song.name}, ${error.javaClass.simpleName} - ${error.message}")
+            null
+        }
+    }
 
     internal suspend fun resolveServer(song: SongItem): AudioDownloadManager.ResolvedDownloadSource {
         val repository = DownloadHosts.sources.subsonicRepository ?: throw SubsonicException.accountUnavailable()

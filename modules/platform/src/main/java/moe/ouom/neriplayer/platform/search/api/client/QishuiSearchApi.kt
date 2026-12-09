@@ -189,10 +189,14 @@ class QishuiSearchApi(
             .header("User-Agent", USER_AGENT)
             .header("Accept", "*/*")
             .build()
-        return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            response.body.string().takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
-        }
+        // 网络异常/非 2xx/空响应体收敛成 null：接口被封锁时返回空体，
+        // 不兜住异常的话整次搜索会变成错误态，而不是"没有结果"。
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                response.body.string().takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
+            }
+        }.getOrNull()
     }
 
     private companion object {
