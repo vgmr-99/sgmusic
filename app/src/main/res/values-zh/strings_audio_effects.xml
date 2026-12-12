@@ -6,7 +6,6 @@
 
     <!-- Overview -->
     <string name="audio_effects_master">启用音效</string>
-    <string name="audio_effects_master_desc">开启后按下方设置处理声音；关闭时完全原声输出</string>
     <string name="audio_effects_route_format">当前输出：%1$s</string>
     <string name="audio_effects_editing_route">正在编辑「%1$s」专属的音效</string>
     <string name="audio_effects_route_speaker">手机扬声器</string>
