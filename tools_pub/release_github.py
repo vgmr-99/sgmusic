@@ -99,14 +99,14 @@ def cmd_status():
         )
 
 
-def cmd_create(tag, name, body_file, draft="true"):
+def cmd_create(tag, name, body_file, draft="true", prerelease="false"):
     body = open(body_file, encoding="utf-8").read() if body_file and os.path.exists(body_file) else ""
     payload = {
         "tag_name": tag,
         "name": name,
         "body": body,
         "draft": draft.lower() == "true",
-        "prerelease": False,
+        "prerelease": prerelease.lower() == "true",
     }
     result = api(
         f"/repos/{REPO}/releases",
@@ -150,13 +150,13 @@ def cmd_delete_assets(tag):
         print("deleted:", asset.get("name"))
 
 
-def cmd_publish(tag):
+def cmd_publish(tag, prerelease="false"):
     release_id = find_release_id(tag)
     release = api(f"/repos/{REPO}/releases/{release_id}")
     api(
         f"/repos/{REPO}/releases/{release_id}",
         method="PATCH",
-        data=json.dumps({"draft": False, "prerelease": False}).encode("utf-8"),
+        data=json.dumps({"draft": False, "prerelease": prerelease.lower() == "true"}).encode("utf-8"),
     )
     print("published:", release.get("html_url"))
 

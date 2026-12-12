@@ -5,9 +5,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsPresetIds
@@ -40,7 +45,6 @@ import moe.ouom.neriplayer.data.model.playback.effects.updateProfileFor
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 import moe.ouom.neriplayer.R as AppR
 
 /** 所有音效修改都按当前输出设备写入对应配置，并由播放器统一防抖保存 */
@@ -100,7 +104,57 @@ internal val LocalAudioEffectsSectionEnabled = compositionLocalOf { true }
 
 @Composable
 internal fun AudioEffectsCardIntro(title: String, description: String) {
-    MiuixSettingsSectionIntro(title = title, description = description)
+    AudioEffectsCardHeader(title = title, description = description)
+}
+
+/**
+ * 卡片标题 + 说明，右侧可以带一个状态标签（如“当前：流行”）。
+ * 标题只占自己需要的宽度，剩余空间留给右侧标签，两者不会互相挤占
+ */
+@Composable
+internal fun AudioEffectsCardHeader(
+    title: String,
+    description: String,
+    trailing: (@Composable RowScope.() -> Unit)? = null
+) {
+    val clean = NeriDesign.isClean
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, top = if (clean) 12.dp else 10.dp, end = 16.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(if (clean) 3.dp else 2.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                style = if (clean) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                color = if (clean) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (trailing != null) {
+                Spacer(Modifier.width(8.dp))
+                trailing()
+            }
+        }
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (clean) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.76f)
+            }
+        )
+    }
+}
+
+/** 同一张卡片里分隔开关行与调节区的分隔线 */
+@Composable
+internal fun AudioEffectsSectionDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        color = MaterialTheme.colorScheme.outlineVariant
+    )
 }
 
 @Composable

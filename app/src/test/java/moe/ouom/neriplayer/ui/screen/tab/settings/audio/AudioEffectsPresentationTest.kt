@@ -2,10 +2,12 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.audio
 
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsBuiltInPresets
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsInactiveReason
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsPresetIds
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsProfile
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSound
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsUserPreset
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +24,37 @@ class AudioEffectsPresentationTest {
             assertNotNull(preset.id, audioEffectsPresetNameRes(preset.id))
         }
         assertEquals(5, AudioEffectsPresetTabs.size)
+    }
+
+    @Test
+    fun `every built in preset has a short description`() {
+        AudioEffectsBuiltInPresets.forEach { preset ->
+            assertNotNull(preset.id, audioEffectsPresetDescRes(preset.id))
+        }
+        assertNull(audioEffectsPresetDescRes(AudioEffectsPresetIds.CUSTOM))
+    }
+
+    @Test
+    fun `saved preset names resolve and unknown ids fall back`() {
+        val saved = AudioEffectsUserPreset(id = "user_7", name = "通勤耳机", sound = AudioEffectsSound())
+        val settings = AudioEffectsSettings(userPresets = listOf(saved))
+        assertEquals("通勤耳机", settings.userPresetName("user_7"))
+        assertNull(settings.userPresetName("user_8"))
+        assertNull(AudioEffectsSettings().userPresetName("pop"))
+    }
+
+    @Test
+    fun `compact labels drop trailing zeros so they fit narrow cells`() {
+        assertEquals("1×", formatSpeedShort(1f))
+        assertEquals("1.5×", formatSpeedShort(1.5f))
+        assertEquals("1.25×", formatSpeedShort(1.25f))
+        assertEquals("0.85×", formatSpeedShort(0.85f))
+        assertEquals("0.25×", formatSpeedShort(MIN_SPEED_SLIDER))
+        assertEquals("3×", formatSpeedShort(MAX_SPEED_SLIDER))
+        assertEquals("+3", formatSemitonesShort(3f))
+        assertEquals("+0.5", formatSemitonesShort(0.5f))
+        assertEquals("0", formatSemitonesShort(0f))
+        assertEquals("-1", formatSemitonesShort(-1f))
     }
 
     @Test

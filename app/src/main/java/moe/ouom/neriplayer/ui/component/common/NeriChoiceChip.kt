@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +28,8 @@ import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
+private val CompactChipShape = RoundedCornerShape(10.dp)
+
 /**
  * Choice chip. Clean style drops the outline entirely: an ink-tinted pill at rest and
  * a filled accent pill when chosen, with the fill easing between the two.
@@ -38,7 +41,11 @@ fun NeriChoiceChip(
     label: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    multiSelect: Boolean = false
+    multiSelect: Boolean = false,
+    /**
+     * 紧凑变体：给等宽网格用。内边距更小、圆角更短，短标签在窄格子里不会被截成省略号
+     */
+    compact: Boolean = false
 ) {
     val selectionSemantics = Modifier.semantics {
         role = if (multiSelect) Role.Checkbox else Role.RadioButton
@@ -85,16 +92,16 @@ fun NeriChoiceChip(
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 34.dp)
-            .clip(CircleShape)
+            .clip(if (compact) CompactChipShape else CircleShape)
             .background(fill)
             .then(selectionSemantics)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 8.dp else 7.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
             color = content,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

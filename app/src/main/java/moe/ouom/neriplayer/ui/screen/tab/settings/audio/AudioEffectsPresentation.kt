@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsPowerMode
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsPresetCategory
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsPresetIds
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsRuntimeStats
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.data.model.playback.effects.ParametricEqBandType
 import moe.ouom.neriplayer.data.model.playback.effects.SpeakerSize
@@ -56,6 +57,46 @@ private val PresetNameRes = mapOf(
 )
 
 internal fun audioEffectsPresetNameRes(id: String): Int? = PresetNameRes[id]
+
+private val PresetDescRes = mapOf(
+    AudioEffectsPresetIds.FLAT to AppR.string.audio_effects_preset_desc_flat,
+    "pop" to AppR.string.audio_effects_preset_desc_pop,
+    "rock" to AppR.string.audio_effects_preset_desc_rock,
+    "classical" to AppR.string.audio_effects_preset_desc_classical,
+    "jazz" to AppR.string.audio_effects_preset_desc_jazz,
+    "electronic" to AppR.string.audio_effects_preset_desc_electronic,
+    "hip_hop" to AppR.string.audio_effects_preset_desc_hip_hop,
+    "rnb" to AppR.string.audio_effects_preset_desc_rnb,
+    "folk" to AppR.string.audio_effects_preset_desc_folk,
+    "metal" to AppR.string.audio_effects_preset_desc_metal,
+    "acg" to AppR.string.audio_effects_preset_desc_acg,
+    "piano" to AppR.string.audio_effects_preset_desc_piano,
+    "vocal_boost" to AppR.string.audio_effects_preset_desc_vocal_boost,
+    "bass_boost" to AppR.string.audio_effects_preset_desc_bass_boost,
+    "deep_bass" to AppR.string.audio_effects_preset_desc_deep_bass,
+    "treble_boost" to AppR.string.audio_effects_preset_desc_treble_boost,
+    "warm" to AppR.string.audio_effects_preset_desc_warm,
+    "live" to AppR.string.audio_effects_preset_desc_live,
+    "concert_hall" to AppR.string.audio_effects_preset_desc_concert_hall,
+    "cinema" to AppR.string.audio_effects_preset_desc_cinema,
+    "surround_3d" to AppR.string.audio_effects_preset_desc_surround_3d,
+    "echo_room" to AppR.string.audio_effects_preset_desc_echo_room,
+    "karaoke" to AppR.string.audio_effects_preset_desc_karaoke,
+    "night" to AppR.string.audio_effects_preset_desc_night,
+    "spoken" to AppR.string.audio_effects_preset_desc_spoken,
+    "loudness_max" to AppR.string.audio_effects_preset_desc_loudness_max,
+    "headphone_hifi" to AppR.string.audio_effects_preset_desc_headphone_hifi,
+    "studio" to AppR.string.audio_effects_preset_desc_studio,
+    "car" to AppR.string.audio_effects_preset_desc_car,
+    "small_speaker" to AppR.string.audio_effects_preset_desc_small_speaker
+)
+
+/** 预设卡片里名字下方的一句说明；自定义与我的音效没有固定描述，返回 null */
+internal fun audioEffectsPresetDescRes(id: String): Int? = PresetDescRes[id]
+
+/** 当前生效预设的名字；总开关关闭、自定义或找不到对应预设时返回 null */
+internal fun AudioEffectsSettings.userPresetName(id: String): String? =
+    userPresets.firstOrNull { it.id == id }?.name
 
 internal fun AudioEffectsPresetCategory?.tabLabelRes(): Int = when (this) {
     AudioEffectsPresetCategory.STYLE -> AppR.string.audio_effects_preset_tab_style
@@ -170,6 +211,33 @@ internal fun formatRatio(value: Float): String = String.format(Locale.US, "%.1f:
 internal fun formatLufs(value: Float): String = "${value.roundToInt()} LUFS"
 
 internal fun formatMultiplier(value: Float): String = String.format(Locale.US, "%.2fx", value)
+
+/**
+ * 倍速的紧凑写法：去掉无意义的零（1.00x -> 1×，1.50x -> 1.5×），
+ * 五列快捷档位和大号读数都用它，窄格子里不会被截断
+ */
+internal fun formatSpeedShort(value: Float): String {
+    val rounded = (value * 100f).roundToInt() / 100f
+    val text = if (rounded == rounded.roundToInt().toFloat()) {
+        rounded.roundToInt().toString()
+    } else {
+        String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
+    }
+    return text + MULTIPLIER_SIGN
+}
+
+/** 半音的紧凑写法：整数不带小数位（+3.0 -> +3），仅一位小数时保留（+0.5） */
+internal fun formatSemitonesShort(value: Float): String {
+    val rounded = (value * 10f).roundToInt() / 10f
+    val text = if (rounded == rounded.roundToInt().toFloat()) {
+        rounded.roundToInt().toString()
+    } else {
+        String.format(Locale.US, "%.1f", rounded)
+    }
+    return if (rounded > 0f) "+$text" else text
+}
+
+internal const val MULTIPLIER_SIGN = "×"
 
 internal fun formatSemitones(value: Float): String {
     val rounded = (value * 10f).roundToInt() / 10f

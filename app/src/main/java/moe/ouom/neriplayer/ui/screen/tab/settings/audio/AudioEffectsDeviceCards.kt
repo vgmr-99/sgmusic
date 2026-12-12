@@ -1,24 +1,34 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.audio
 
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playback.MAX_PLAYBACK_PITCH
 import moe.ouom.neriplayer.data.model.playback.MIN_PLAYBACK_PITCH
@@ -39,13 +49,14 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsOutlinedButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSegmentedTabs
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.R as AppR
 
-private val SpeedQuickValues = listOf(0.5f, 0.75f, 0.85f, 0.95f, 1f, 1.05f, 1.1f, 1.25f, 1.5f, 2f)
-private val PitchQuickSemitones = listOf(-3f, -1f, 0f, 1f, 3f)
-private const val MIN_SPEED_SLIDER = 0.25f
-private const val MAX_SPEED_SLIDER = 3f
+internal val SpeedQuickValues = listOf(0.5f, 0.75f, 0.85f, 0.95f, 1f, 1.05f, 1.1f, 1.25f, 1.5f, 2f)
+internal val PitchQuickSemitones = listOf(-3f, -1f, 0f, 1f, 3f)
+internal const val MIN_SPEED_SLIDER = 0.25f
+internal const val MAX_SPEED_SLIDER = 3f
 
 @Composable
 internal fun AudioEffectsSpeakerCard(settings: AudioEffectsSettings, editor: AudioEffectsEditor) {
@@ -117,7 +128,148 @@ internal fun AudioEffectsSpeakerCard(settings: AudioEffectsSettings, editor: Aud
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private const val QUICK_GRID_COLUMNS = 5
+private val QuickCellSpacing = 6.dp
+
+/**
+ * 倍速与音调共用的调节块：标题、居中大号读数、滑杆、两端范围、五列快捷档位。
+ * 点读数可输入精确数值；拖动只在松手后提交一次，因为每次变化都会让音频管线重建
+ */
+@Composable
+private fun PlaybackDialBlock(
+    title: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    step: Float,
+    formatReadout: (Float) -> String,
+    formatLabel: (Float) -> String,
+    input: AudioEffectsValueInput,
+    enabled: Boolean,
+    quickValues: List<Float>,
+    isQuickSelected: (Float) -> Boolean,
+    onValueChange: (Float) -> Unit
+) {
+    var dragging by remember { mutableFloatStateOf(Float.NaN) }
+    var editing by remember { mutableStateOf(false) }
+    val shown = if (dragging.isNaN()) value else dragging
+    // 播放器状态追上松手值之后，读数重新跟随真实值
+    LaunchedEffect(value) { dragging = Float.NaN }
+    val colors = MaterialTheme.colorScheme
+    val editLabel = stringResource(AppR.string.audio_effects_input_edit)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onSurfaceVariant
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = formatReadout(shown),
+                style = MaterialTheme.typography.headlineMedium,
+                color = if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.38f),
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (enabled) colors.primary.copy(alpha = 0.1f) else Color.Transparent)
+                    .clickable(enabled = enabled, onClickLabel = editLabel, role = Role.Button) { editing = true }
+                    .padding(horizontal = 22.dp, vertical = 6.dp)
+            )
+        }
+        MiuixSettingsSlider(
+            value = shown.coerceIn(valueRange),
+            onValueChange = { raw -> dragging = if (step > 0f) snapToStep(raw, step) else raw },
+            valueRange = valueRange,
+            enabled = enabled,
+            onValueChangeFinished = {
+                val released = dragging
+                if (!released.isNaN()) onValueChange(released)
+            }
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                text = formatLabel(valueRange.start),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant
+            )
+            Text(
+                text = formatLabel(valueRange.endInclusive),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant
+            )
+        }
+        QuickGrid(
+            values = quickValues,
+            selected = isQuickSelected,
+            label = formatLabel,
+            enabled = enabled,
+            onClick = onValueChange
+        )
+    }
+    if (editing) {
+        AudioEffectsValueInputDialog(
+            title = title,
+            value = shown,
+            valueRange = valueRange,
+            input = input,
+            onDismiss = { editing = false },
+            onConfirm = { typed ->
+                editing = false
+                onValueChange(typed)
+            }
+        )
+    }
+}
+
+/**
+ * 快捷档位固定每行五个、全部等宽，不再按文字长度自动换行，
+ * 所以每一行的格子和上下行都对齐，行末不会长短不齐
+ */
+@Composable
+private fun QuickGrid(
+    values: List<Float>,
+    selected: (Float) -> Boolean,
+    label: (Float) -> String,
+    enabled: Boolean,
+    onClick: (Float) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(QuickCellSpacing)
+    ) {
+        values.chunked(QUICK_GRID_COLUMNS).forEach { rowValues ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(QuickCellSpacing)
+            ) {
+                rowValues.forEach { value ->
+                    NeriChoiceChip(
+                        selected = selected(value),
+                        onClick = { onClick(value) },
+                        enabled = enabled,
+                        label = label(value),
+                        modifier = Modifier.weight(1f),
+                        compact = true
+                    )
+                }
+                // 最后一行不满五个时补空位，已有格子仍与上面的列对齐
+                repeat(QUICK_GRID_COLUMNS - rowValues.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun AudioEffectsSpeedCard(
     soundState: PlaybackSoundState,
@@ -128,7 +280,6 @@ internal fun AudioEffectsSpeedCard(
     val linked = settings.speedPitchLinked
     val active = LocalAudioEffectsSectionEnabled.current
     val shownSpeed = if (settings.speedEnabled) soundState.speed else settings.storedSpeed
-    val shownPitch = if (settings.speedEnabled) soundState.pitch else settings.storedPitch
     val applySpeed: (Float) -> Unit = { speed ->
         if (linked) {
             PlayerManager.setPlaybackSpeedAndPitch(speed, speed.coerceIn(MIN_PLAYBACK_PITCH, MAX_PLAYBACK_PITCH))
@@ -136,50 +287,52 @@ internal fun AudioEffectsSpeedCard(
             PlayerManager.setPlaybackSpeed(speed)
         }
     }
-    AudioEffectsCardIntro(
-        title = stringResource(AppR.string.audio_effects_speed_title),
-        description = stringResource(AppR.string.audio_effects_speed_desc)
-    )
     if (usbExclusive) AudioEffectsNote(stringResource(AppR.string.audio_effects_speed_usb_note))
-    AudioEffectsSliderRow(
+    PlaybackDialBlock(
         title = stringResource(AppR.string.audio_effects_speed),
         value = shownSpeed,
         valueRange = MIN_SPEED_SLIDER..MAX_SPEED_SLIDER,
         step = 0.05f,
-        formatValue = ::formatMultiplier,
+        formatReadout = ::formatSpeedShort,
+        formatLabel = ::formatSpeedShort,
         input = AudioEffectsInputs.Multiplier,
-        commitOnRelease = true,
+        enabled = active,
+        quickValues = SpeedQuickValues,
+        isQuickSelected = { abs(it - shownSpeed) < 0.001f },
         onValueChange = applySpeed
     )
-    QuickChips(
-        values = SpeedQuickValues,
-        selected = { kotlin.math.abs(shownSpeed - it) < 0.001f },
-        label = ::formatMultiplier,
-        enabled = active,
-        onClick = applySpeed
-    )
+}
+
+/**
+ * 音调单独一张卡，和倍速用同一套读数布局。
+ * 变调跟随时只是变灰而不隐藏档位，开关切换时卡片高度不会跳变
+ */
+@Composable
+internal fun AudioEffectsPitchCard(
+    soundState: PlaybackSoundState,
+    settings: AudioEffectsSettings,
+    editor: AudioEffectsEditor
+) {
+    val linked = settings.speedPitchLinked
+    val active = LocalAudioEffectsSectionEnabled.current
+    val shownSpeed = if (settings.speedEnabled) soundState.speed else settings.storedSpeed
+    val shownPitch = if (settings.speedEnabled) soundState.pitch else settings.storedPitch
     val semitones = pitchToSemitoneOffset(shownPitch)
     val resources = LocalResources.current
-    AudioEffectsSliderRow(
+    PlaybackDialBlock(
         title = stringResource(AppR.string.audio_effects_pitch),
         value = semitones,
         valueRange = -12f..12f,
         step = 0.5f,
-        enabled = !linked,
-        formatValue = { resources.getString(AppR.string.audio_effects_pitch_semitones, formatSemitones(it)) },
+        formatReadout = { resources.getString(AppR.string.audio_effects_pitch_semitones, formatSemitonesShort(it)) },
+        formatLabel = ::formatSemitonesShort,
         input = AudioEffectsInputs.Semitones,
-        commitOnRelease = true,
+        enabled = active && !linked,
+        quickValues = PitchQuickSemitones,
+        isQuickSelected = { abs(it - semitones) < 0.25f },
         onValueChange = { value -> PlayerManager.setPlaybackPitch(semitoneOffsetToPitch(value)) }
     )
-    if (!linked) {
-        QuickChips(
-            values = PitchQuickSemitones,
-            selected = { kotlin.math.abs(semitones - it) < 0.25f },
-            label = ::formatSemitones,
-            enabled = active,
-            onClick = { PlayerManager.setPlaybackPitch(semitoneOffsetToPitch(it)) }
-        )
-    }
+    AudioEffectsSectionDivider()
     AudioEffectsSwitchRow(
         title = stringResource(AppR.string.audio_effects_speed_pitch_linked),
         description = stringResource(AppR.string.audio_effects_speed_pitch_linked_desc),
@@ -191,33 +344,6 @@ internal fun AudioEffectsSpeedCard(
         }
     )
     if (linked) AudioEffectsNote(stringResource(AppR.string.audio_effects_speed_pitch_linked_note))
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QuickChips(
-    values: List<Float>,
-    selected: (Float) -> Boolean,
-    label: (Float) -> String,
-    enabled: Boolean,
-    onClick: (Float) -> Unit
-) {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        values.forEach { value ->
-            NeriChoiceChip(
-                selected = selected(value),
-                onClick = { onClick(value) },
-                enabled = enabled,
-                label = label(value)
-            )
-        }
-    }
 }
 
 @Composable
