@@ -102,6 +102,8 @@ internal fun StartupPlatformAccounts(
             SettingsAccountPlatform.Bilibili -> loadBiliAccountProfile(biliAuthorization)
             SettingsAccountPlatform.YouTube -> loadYouTubeAccountProfile(youtubeAuthorization)
             SettingsAccountPlatform.QqMusic -> null
+            SettingsAccountPlatform.Kugou -> null
+            SettingsAccountPlatform.Kuwo -> null
         }
     }
     StartupPlatformAccountsContent(
@@ -129,7 +131,7 @@ internal fun StartupPlatformAccounts(
                 savedAtLabel = startupAccountSavedAtText(youTubeState.health.savedAt),
                 profile = profiles.youtube.profile,
                 profileLoading = profiles.youtube.loading
-            )
+            ),
         ),
         inlineMessage = inlineMessage,
         onInlineMessageChange = onInlineMessageChange,

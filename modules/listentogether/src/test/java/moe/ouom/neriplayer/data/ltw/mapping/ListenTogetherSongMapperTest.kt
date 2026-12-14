@@ -127,4 +127,23 @@ class ListenTogetherSongMapperTest {
         assertEquals("youtubeMusic:1", buildStableTrackKey("youtubeMusic", "1"))
         assertEquals("netease:1", buildStableTrackKey("netease", "1", "ignored"))
     }
+
+    @Test
+    fun `platform search tracks keep their channel instead of becoming netease songs`() = with(TestSongMapper) {
+        // 小写与大小写混用的频道都必须命中平台分支，不能落进网易云兜底
+        for (channel in listOf("qq", "kugou", "kw", "mg", "qishui", "QQ", "Kugou")) {
+            val song = testTrack("mid-1", channel).toSongItem()
+            assertEquals("平台频道必须原样保留: $channel", channel, song.channelId)
+            assertEquals("mid-1", song.audioId)
+            assertNull(song.streamUrl)
+            assertNull(song.mediaUri)
+            // 平台歌曲不能与同 audioId 的网易云歌曲互相匹配，否则房主/听众会被当成两首歌
+            assertFalse(song.sameTrackAs(testTrack("mid-1", "netease").toSongItem()))
+        }
+        // 出站映射同样保留平台身份
+        val outbound = requireNotNull(testSong("mid-1", "qq").toListenTogetherTrackOrNull())
+        assertEquals("qq", outbound.channelId)
+        assertEquals("mid-1", outbound.audioId)
+        assertEquals("qq:mid-1", outbound.stableKey)
+    }
 }

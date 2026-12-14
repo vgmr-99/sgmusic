@@ -40,7 +40,8 @@ class SearchFallbackTest {
 
     @Test
     fun `qq song search falls back to secondary cgi when primary returns empty`() = runTest {
-        // 主端点空结果，备用端点有歌
+        // 签名聚合接口空结果 -> 旧端点主路径空 -> 备用端点有歌
+        replies += """{"code":0,"music.search.SearchCgiService":{"code":0,"data":{"body":{"song":{"list":[]}}}}}"""
         replies += """{"code":0,"data":{"song":{"list":[]}}}"""
         replies += """
             {"code":0,"data":{"song":{"list":[
@@ -55,25 +56,27 @@ class SearchFallbackTest {
         assertEquals(1, results.size)
         assertEquals("mid-1", results.single().id)
         assertEquals("晴天", results.single().name)
-        assertEquals(2, requests.size)
-        assertEquals("/soso/fcgi-bin/client_search_cp", requests[0].url.encodedPath)
-        assertEquals("/soso/fcgi-bin/search_for_qq_cp", requests[1].url.encodedPath)
+        assertEquals(3, requests.size)
+        assertEquals("/cgi-bin/musics.fcg", requests[0].url.encodedPath)
+        assertEquals("/soso/fcgi-bin/client_search_cp", requests[1].url.encodedPath)
+        assertEquals("/soso/fcgi-bin/search_for_qq_cp", requests[2].url.encodedPath)
     }
 
     @Test
     fun `qq song search stops at primary when it has results`() = runTest {
-        replies += """
-            {"code":0,"data":{"song":{"list":[
-              {"songmid":"mid-1","songname":"\u6674\u5929","interval":269,
-               "albumname":"\u53f6\u60c0\u7f8e","albummid":"alb","singer":[]}
-            ]}}}
-        """.trimIndent()
+        // 签名聚合接口拿到结果后不再发后续请求
+        replies += """{"code":0,"music.search.SearchCgiService":{"code":0,"data":{"body":{"song":{"list":[
+              {"mid":"mid-1","name":"\u6674\u5929","interval":269,
+               "album":{"mid":"alb","name":"\u53f6\u60c0\u7f8e"},
+               "singer":[{"name":"\u5468\u6770\u4f26"}]}
+            ]}}}}}"""
 
         val results = QQPlatformSearchApi(client).search("晴天", PlatformSearchType.SONG, 1)
 
         assertEquals(1, results.size)
+        assertEquals("mid-1", results.single().id)
         assertEquals(1, requests.size)
-        assertEquals("/soso/fcgi-bin/client_search_cp", requests.single().url.encodedPath)
+        assertEquals("/cgi-bin/musics.fcg", requests.single().url.encodedPath)
     }
 
     @Test

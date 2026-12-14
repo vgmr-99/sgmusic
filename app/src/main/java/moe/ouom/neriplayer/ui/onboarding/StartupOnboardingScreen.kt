@@ -423,6 +423,10 @@ fun StartupOnboardingScreen(
         syncUpgradeVm.refreshTargets()
     }
 
+    val genericLoginLauncher = rememberLauncherForActivityResult(
+        moe.ouom.neriplayer.activity.auth.GenericWebLoginActivity.contract
+    ) { }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -805,7 +809,21 @@ fun StartupOnboardingScreen(
                                 youTubeSheetTab = 0
                                 showYouTubeSheet = true
                             }
-                            SettingsAccountPlatform.QqMusic -> Unit
+                            SettingsAccountPlatform.QqMusic -> {
+                                genericLoginLauncher.launch(
+                                    moe.ouom.neriplayer.activity.auth.GenericWebLoginActivity.Platform.QQ
+                                )
+                            }
+                            SettingsAccountPlatform.Kugou -> {
+                                genericLoginLauncher.launch(
+                                    moe.ouom.neriplayer.activity.auth.GenericWebLoginActivity.Platform.KUGOU
+                                )
+                            }
+                            SettingsAccountPlatform.Kuwo -> {
+                                genericLoginLauncher.launch(
+                                    moe.ouom.neriplayer.activity.auth.GenericWebLoginActivity.Platform.KUWO
+                                )
+                            }
                         }
                     },
                     onManageSaved = { platform ->
@@ -814,7 +832,21 @@ fun StartupOnboardingScreen(
                             SettingsAccountPlatform.Bilibili -> showBiliSavedCookieDialog = true
                             SettingsAccountPlatform.Netease -> showNeteaseSavedCookieDialog = true
                             SettingsAccountPlatform.YouTube -> showYouTubeSavedCookieDialog = true
-                            SettingsAccountPlatform.QqMusic -> Unit
+                            SettingsAccountPlatform.QqMusic -> {
+                                genericLoginLauncher.launch(
+                                    moe.ouom.neriplayer.activity.auth.GenericWebLoginActivity.Platform.QQ
+                                )
+                            }
+                            SettingsAccountPlatform.Kugou -> {
+                                genericLoginLauncher.launch(
+                                    moe.ouom.neriplayer.activity.auth.GenericWebLoginActivity.Platform.KUGOU
+                                )
+                            }
+                            SettingsAccountPlatform.Kuwo -> {
+                                genericLoginLauncher.launch(
+                                    moe.ouom.neriplayer.activity.auth.GenericWebLoginActivity.Platform.KUWO
+                                )
+                            }
                         }
                     }
                 )

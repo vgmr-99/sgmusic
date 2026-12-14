@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.di
 
+import moe.ouom.neriplayer.platform.auth.GenericCookieAuthRepository
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicResourceInterceptor
@@ -304,6 +305,33 @@ object AppContainer {
     val neteaseCookieRepo by lazy { NeteaseCookieRepository(application) }
     val biliCookieRepo by lazy { BiliCookieRepository(application) }
     val youtubeAuthRepo by lazy { YouTubeAuthRepository(application) }
+
+    // QQ / 酷狗 / 酷我：网页登录 cookie 仓库，登录态用于个人歌单与账号直连音源。
+    // 关键键任一命中即视为已登录（网页登录与客户端 cookie 键不同）
+    val qqCookieRepo by lazy {
+        GenericCookieAuthRepository(
+            application,
+            "neri_qq_auth",
+            listOf("uin", "qqmusic_key", "qm_keystore"),
+            "NERI-QQAuth"
+        )
+    }
+    val kugouCookieRepo by lazy {
+        GenericCookieAuthRepository(
+            application,
+            "neri_kugou_auth",
+            listOf("token", "userid"),
+            "NERI-KugouAuth"
+        )
+    }
+    val kuwoCookieRepo by lazy {
+        GenericCookieAuthRepository(
+            application,
+            "neri_kuwo_auth",
+            listOf("uid", "kuwo_id", "token"),
+            "NERI-KuwoAuth"
+        )
+    }
     internal val youtubeAuthAutoRefreshManager by lazy {
         YouTubeAuthAutoRefreshManager(
             httpClientProvider = { sharedOkHttpClient },
@@ -625,6 +653,13 @@ object AppContainer {
     // 在线导入脚本时用的 HTTP 客户端（复用共享 OkHttp）
     val lxScriptHttpClient by lazy {
         moe.ouom.neriplayer.platform.lxsource.LxHttpClient(sharedOkHttpClient)
+    }
+    // 账号个人歌单：QQ 音乐（酷狗/酷我后续接入）
+    val accountPlaylistApi by lazy {
+        moe.ouom.neriplayer.platform.account.AccountPlaylistApi(
+            client = sharedOkHttpClient,
+            qqCookieRepo = qqCookieRepo
+        )
     }
     // 音源音质检测：用独立 QuickJS 实例探测，不影响播放链路
     val lxSourceTester by lazy {        moe.ouom.neriplayer.platform.lxsource.LxSourceTester(

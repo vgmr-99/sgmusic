@@ -164,6 +164,11 @@
             android:process=":youtube_web_login"
             android:theme="@style/Theme.Material3.DayNight.NoActionBar"
             />
+        <activity
+            android:name=".activity.auth.GenericWebLoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Material3.DayNight.NoActionBar"
+            />
 
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"

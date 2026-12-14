@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
@@ -60,7 +62,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.activity.DisclaimerDetails
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.ui.feedback.AppFeedback
+import moe.ouom.neriplayer.ui.screen.tab.settings.about.SettingsAboutCardTapOwner
 import moe.ouom.neriplayer.ui.component.navigation.ReportBottomDockScroll
 import moe.ouom.neriplayer.ui.component.overlay.CleanAlertDialog
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
@@ -115,6 +121,9 @@ private val AboutHeaderCollapseDistance = 140.dp
 
 /** 大标志的原始尺寸。 */
 private val AboutLogoSize = 132.dp
+
+/** 「关于」卡片的测试标记，连击三次开开发者模式。 */
+internal const val ABOUT_CARD_TAG = "about_card_dev_tap"
 
 /** 折叠时大标志向上移动的行程占折叠距离的比例。 */
 private const val AboutHeroTravelRatio = 0.55f
@@ -194,6 +203,8 @@ internal fun resolveAboutTitleRevealProgress(progress: Float): Float =
 internal fun AboutScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
+    settingsRepo: moe.ouom.neriplayer.data.settings.SettingsRepository = AppContainer.settingsRepo,
+    onDevModeChanged: (Boolean) -> Unit = {}
 ) {
     val listState: LazyListState = rememberLazyListState()
     val density = LocalDensity.current
@@ -231,7 +242,22 @@ internal fun AboutScreen(
     val updateController = rememberAppUpdateController()
     val aboutScope = rememberCoroutineScope()
     val context = LocalContext.current
+    // 开发者模式：连击独立关于页的「关于」卡片三次。设置页那张卡片会跳转，不能用于连击
+    val devModeEnabled by settingsRepo.devModeEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
+    val tapCount = remember { mutableIntStateOf(0) }
+    val aboutCardTap = remember(devModeEnabled) {
+        SettingsAboutCardTapOwner(
+            tapCount = tapCount,
+            devModeEnabled = devModeEnabled,
+            onEnableDevMode = {
+                onDevModeChanged(true)
+                aboutScope.launch { settingsRepo.setDevModeEnabled(true) }
+            },
+            onMessage = { messageRes -> AppFeedback.showToast(context, context.getString(messageRes)) }
+        )
+    }
     val cardEntries = aboutContentCardEntries(
+        onAboutCardClick = { aboutCardTap.onAboutCardClick() },
         // 版本卡片点击 → 检查更新
         onCheckUpdate = { showUpdateDialog = true; updateController.check() },
         onOpenFeedback = {
@@ -290,10 +316,9 @@ internal fun AboutScreen(
                         title = entry.title,
                         subtitle = entry.subtitle,
                         onClick = entry.onClick,
-                        modifier = Modifier.padding(
-                            horizontal = 20.dp,
-                            vertical = 5.dp
-                        )
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp, vertical = 5.dp)
+                            .then(if (entry.key == "about") Modifier.testTag(ABOUT_CARD_TAG) else Modifier)
                     )
                 }
             }
@@ -341,6 +366,7 @@ private data class AboutCardEntry(
  */
 @Composable
 private fun aboutContentCardEntries(
+    onAboutCardClick: () -> Unit,
     onCheckUpdate: () -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenWebsite: () -> Unit,
@@ -350,7 +376,8 @@ private fun aboutContentCardEntries(
         AboutCardEntry(
             key = "about",
             title = stringResource(CoreCommonR.string.settings_about),
-            subtitle = stringResource(R.string.about_app_footer)
+            subtitle = stringResource(R.string.about_app_footer),
+            onClick = onAboutCardClick
         ),
         AboutCardEntry(
             key = "version",

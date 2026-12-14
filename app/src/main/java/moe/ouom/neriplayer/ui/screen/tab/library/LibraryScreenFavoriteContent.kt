@@ -115,6 +115,9 @@ import org.burnoutcrew.reorderable.detectReorder
 import org.burnoutcrew.reorderable.rememberReorderableLazyListState
 import org.burnoutcrew.reorderable.reorderable
 import moe.ouom.neriplayer.R as AppR
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.text.style.TextOverflow
+import moe.ouom.neriplayer.core.di.AppContainer
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun FavoritePlaylistList(
@@ -730,7 +733,7 @@ internal fun QqMusicPlaylistList(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // TODO: Implement QQ Music playlist list when type is available
+        // QQ/酷狗/酷我登录与个人歌单暂时下线（稳定性待验证），恢复时从此处接入 AccountPlaylistApi
         item {
             Card(
                 shape = cardShape,

@@ -134,7 +134,9 @@ internal fun SettingsLoginExpandedContent(
                     savedAtLabel = accountSavedAtText(youtube.health.savedAt),
                     profile = youtubeProfile.profile,
                     profileLoading = youtubeProfile.loading
-                )
+                ),
+                // QQ/酷狗/酷我登录入口暂时下线（稳定性待验证）；
+                // 登录态与账号直连代码保留，有 cookie 时直连仍生效
             ),
             onLogin = controller.actions::openPlatformLogin,
             onManageSaved = controller.actions::openPlatformSavedAuthorization,

@@ -300,6 +300,7 @@ fun LibraryHostScreen(
     onOpenRecent: () -> Unit,
     onOpenStats: () -> Unit = {},
     onOpenWrapped: () -> Unit = {},
+    onOpenAccountPlaylist: (playlistId: String, playlistName: String) -> Unit = { _, _ -> },
     offlineMode: Boolean = false,
     coherentFeedbackEnabled: Boolean = false,
     renderScene: @Composable (
@@ -715,6 +716,7 @@ fun LibraryHostScreen(
                                     )
                                 }
                             },
+                            onQQMusicPlaylistClick = onOpenAccountPlaylist,
                             onBiliPlaylistClick = { playlist ->
                                 skipDetailCloseAnimation = false
                                 captureLibraryScrollPosition(

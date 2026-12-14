@@ -97,6 +97,7 @@ internal fun nowPlayingSourceLabelRes(
         PlaybackAudioSource.LOCAL -> CoreCommonR.string.local_files
         PlaybackAudioSource.SUBSONIC -> CoreCommonR.string.server_source
         PlaybackAudioSource.LX -> CoreCommonR.string.settings_lx_source
+        PlaybackAudioSource.ACCOUNT_DIRECT -> CoreCommonR.string.settings_lx_source
         null -> null
     }
 }

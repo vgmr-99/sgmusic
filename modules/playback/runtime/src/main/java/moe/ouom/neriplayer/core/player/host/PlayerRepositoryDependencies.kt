@@ -51,6 +51,11 @@ interface PlayerRepositoryDependencies {
     val trafficStatsRepo: TrafficStatsRepository
     val sharedOkHttpClient: OkHttpClient
     val lxSourceRepository: LxSourceRepository? get() = null
+
+    /** QQ / 酷狗 / 酷我账号 cookie（账号直连音源用）；未注册时为 null */
+    val qqCookieRepo: moe.ouom.neriplayer.platform.auth.GenericCookieAuthRepository? get() = null
+    val kugouCookieRepo: moe.ouom.neriplayer.platform.auth.GenericCookieAuthRepository? get() = null
+    val kuwoCookieRepo: moe.ouom.neriplayer.platform.auth.GenericCookieAuthRepository? get() = null
 }
 
 internal val settingsRepo get() = PlayerDependencies.repositories.settingsRepo

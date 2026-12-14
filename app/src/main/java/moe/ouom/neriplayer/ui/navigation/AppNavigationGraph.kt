@@ -41,6 +41,7 @@ import moe.ouom.neriplayer.ui.screen.artist.YouTubeMusicCreatorNavigationScreen
 import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
+import moe.ouom.neriplayer.ui.screen.playlist.AccountPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.viewmodel.debug.LogViewerScreen
@@ -285,6 +286,40 @@ private fun NavGraphBuilder.registerNeteaseDetailRoutes(
                     )
                 },
                 offlineMode = offlineMode
+            )
+        }
+    }
+
+    composable(
+        route = Destinations.AccountPlaylistDetail.route,
+        arguments = listOf(
+            navArgument("channelId") { type = NavType.StringType },
+            navArgument("playlistId") { type = NavType.StringType },
+            navArgument("playlistName") { type = NavType.StringType }
+        ),
+        enterTransition = {
+            transparentDetailEnterTransition(coherentFeedbackEnabled)
+        },
+        exitTransition = {
+            transparentDetailExitTransition(coherentFeedbackEnabled)
+        },
+        popEnterTransition = {
+            transparentDetailPopEnterTransition(coherentFeedbackEnabled)
+        },
+        popExitTransition = {
+            transparentDetailPopExitTransition(coherentFeedbackEnabled)
+        }
+    ) { backStackEntry ->
+        val channelId = backStackEntry.arguments?.getString("channelId") ?: "qq"
+        val playlistId = backStackEntry.arguments?.getString("playlistId").orEmpty()
+        val playlistName = backStackEntry.arguments?.getString("playlistName").orEmpty()
+        renderScene(Destinations.AccountPlaylistDetail.route) {
+            AccountPlaylistDetailScreen(
+                channelId = channelId,
+                playlistId = playlistId,
+                playlistName = playlistName,
+                onBack = { navController.popBackStack() },
+                onSongClick = { songs, index -> playSongs(songs, index, null) }
             )
         }
     }

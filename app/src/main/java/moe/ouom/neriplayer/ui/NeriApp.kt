@@ -1574,6 +1574,15 @@ private fun NeriAppContent(
                         onSongClickWithSourceRoute = ::playSongsAndOpenNowPlaying,
                         onPlayBiliAudioWithSourceRoute = ::playBiliAudioAndOpenNowPlayingWithSource,
                         onPlayBiliPartsWithSourceRoute = ::playBiliPartsAndOpenNowPlayingWithSource,
+                        onOpenAccountPlaylist = { playlistId, playlistName ->
+                            val encoded = java.net.URLEncoder.encode(playlistName, "UTF-8")
+                            navController.navigate(
+                                Destinations.AccountPlaylistDetail.route
+                                    .replace("{channelId}", "qq")
+                                    .replace("{playlistId}", playlistId)
+                                    .replace("{playlistName}", encoded)
+                            )
+                        },
                         neteasePlaylistSourceRoute = ::neteasePlaylistSourceRoute,
                         neteaseAlbumSourceRoute = ::neteaseAlbumSourceRoute,
                         biliPlaylistSourceRoute = ::biliPlaylistSourceRoute,

@@ -251,6 +251,7 @@ fun LibraryScreen(
     onYouTubeMusicCreatorClick: (YouTubeMusicCreatorSummary) -> Unit = {},
     onYouTubeMusicPlaylistClick: (YouTubeMusicPlaylist) -> Unit = {},
     onBiliPlaylistClick: (BiliPlaylist) -> Unit = {},
+    onQQMusicPlaylistClick: (playlistId: String, playlistName: String) -> Unit = { _, _ -> },
     onOpenRecent: () -> Unit = {},
     onOpenStats: () -> Unit = {},
     onOpenWrapped: () -> Unit = {},

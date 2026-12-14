@@ -64,6 +64,7 @@ import moe.ouom.neriplayer.core.player.quality.effectiveYouTubeQuality
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
 import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseAutoBiliSource
 import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseMatchedLocalSource
+import moe.ouom.neriplayer.core.player.resolver.lxsource.tryResolveAccountDirectSource
 import moe.ouom.neriplayer.core.player.resolver.lxsource.tryResolveLxSource
 import moe.ouom.neriplayer.core.player.engine.datasource.PlatformStreamContext
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
@@ -75,6 +76,7 @@ import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
 import moe.ouom.neriplayer.data.model.bilibili.skip.BiliVideoSkipTarget
 import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
@@ -305,6 +307,19 @@ internal suspend fun PlayerManager.resolveSongUrl(
     // 探测放在重试之外：脚本解析失败重试没有意义（同样的输入同样的结果），
     // 只有网络抖动才值得重试，那由脚本自己处理。
     if (!isYouTubeTrack) {
+        // 账号直连：平台有登录 cookie 时优先走官方取流（不走 LX），失败回退 LX
+        val accountResult = tryResolveAccountDirectSource(song)
+        if (accountResult != null) {
+            NPLogger.w(
+                "NERI-PlayerManager",
+                "Account direct source selected: song=${song.name}, channel=${song.channelId}"
+            )
+            return mergeListenTogetherFallbackResult(
+                localResult = accountResult,
+                listenTogetherFallback = initialListenTogetherFallback,
+                preferredQualityKey = listenTogetherPreferredQualityKey(song)
+            )
+        }
         val lxResult = tryResolveLxSource(song)
         if (lxResult != null) {
             NPLogger.w(
@@ -433,6 +448,10 @@ internal suspend fun PlayerManager.resolveShareableListenTogetherStreamUrls(
     val resolution = when {
         isYouTubeMusicTrack(song) -> resolveYouTubeListenTogetherShareableStreams(song)
         isBiliTrack(song) -> resolveBiliListenTogetherShareableStreams(song)
+        // 平台搜索频道（QQ/酷狗/酷我等）的 id 在网易云没有意义，解析只会拿到空结果或错误地址；
+        // 这里直接返回空，由控制端回退到房主当前正在播放的流（LX / 账号直连已解析好的地址）
+        track.channelId.lowercase() in ListenTogetherChannels.PLATFORM_SEARCH_CHANNELS ->
+            ShareableListenTogetherStreamResolution(emptyList(), isPreviewOnly = false)
         else -> resolveNeteaseListenTogetherShareableStreams(song)
     }
     val trustedUrls = trustedListenTogetherStreamUrls(

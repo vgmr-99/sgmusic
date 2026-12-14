@@ -72,6 +72,12 @@ sealed class Destinations(val route: String, val labelResId: Int) {
     // 网易云歌单详情路由
     data object PlaylistDetail : Destinations("playlist_detail/{playlistJson}", moe.ouom.neriplayer.common.R.string.playlist_detail)
 
+    // 账号个人歌单详情（QQ/酷狗/酷我）：channelId + playlistId + playlistName
+    data object AccountPlaylistDetail : Destinations(
+        "account_playlist_detail/{channelId}/{playlistId}/{playlistName}",
+        moe.ouom.neriplayer.common.R.string.playlist_detail
+    )
+
     // 网易云专辑详情路由
     data object NeteaseAlbumDetail : Destinations("netease_album_detail/{playlistJson}", moe.ouom.neriplayer.common.R.string.common_album_detail)
 

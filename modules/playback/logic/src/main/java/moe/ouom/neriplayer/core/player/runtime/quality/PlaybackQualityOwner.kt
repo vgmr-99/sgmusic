@@ -41,6 +41,8 @@ class PlaybackQualityOwner(
             PlaybackAudioSource.YOUTUBE_MUSIC -> current.copy(youtube = key)
             PlaybackAudioSource.BILIBILI -> current.copy(bili = key)
             PlaybackAudioSource.LX -> current.copy(lx = key)
+            // 账号直连与 LX 共享偏好槽位（音质档位语义一致）
+            PlaybackAudioSource.ACCOUNT_DIRECT -> current.copy(lx = key)
             PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> current
         }
     }

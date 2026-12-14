@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.activity.auth.BiliQrLoginActivity
+import moe.ouom.neriplayer.activity.auth.GenericWebLoginActivity
 import moe.ouom.neriplayer.activity.auth.YouTubeWebLoginActivity
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetDragBlocker
@@ -429,4 +431,101 @@ internal fun LoginSuccessDialog(
             }
         }
     )
+}
+
+/**
+ * QQ 音乐 / 酷狗 / 酷我的登录与管理：登录 Sheet 与已有三平台样式一致，
+ * 双 tab（网页登录 / Cookie 导入）；管理已保存授权走确认对话框。
+ */
+@Composable
+internal fun SettingsGenericAccountAuthDialogs(
+    controller: SettingsAccountAuthController,
+    onInlineMessageChange: (UiText?) -> Unit
+) {
+    val context = LocalContext.current
+    val dialogs = controller.dialogs
+    var sheetInlineMsg by remember { mutableStateOf<String?>(null) }
+    var pendingPlatform by rememberSaveable { mutableStateOf<SettingsAccountPlatform?>(null) }
+    val launcher = rememberLauncherForActivityResult(
+        contract = GenericWebLoginActivity.contract
+    ) { success ->
+        val platform = pendingPlatform
+        pendingPlatform = null
+        if (success && platform != null) {
+            dialogs.showGenericSheet = false
+            dialogs.loginSuccessTitleRes = when (platform) {
+                SettingsAccountPlatform.QqMusic -> CoreCommonR.string.settings_qq_login_success
+                SettingsAccountPlatform.Kugou -> CoreCommonR.string.settings_kugou_login_success
+                else -> CoreCommonR.string.settings_kuwo_login_success
+            }
+        } else {
+            sheetInlineMsg = context.getString(CoreCommonR.string.settings_cookie_cancelled)
+        }
+    }
+
+    val sheetPlatform = dialogs.genericSheetPlatform
+    if (dialogs.showGenericSheet && sheetPlatform != null) {
+        val webPlatform = when (sheetPlatform) {
+            SettingsAccountPlatform.QqMusic -> GenericWebLoginActivity.Platform.QQ
+            SettingsAccountPlatform.Kugou -> GenericWebLoginActivity.Platform.KUGOU
+            else -> GenericWebLoginActivity.Platform.KUWO
+        }
+        val storage = rememberAuthLoginStorageStatus(sheetPlatform)
+        SettingsCookieLoginSheet(
+            title = stringResource(sheetPlatform.titleRes),
+            initialTab = 0,
+            inlineMsg = sheetInlineMsg,
+            onInlineMsgChange = { sheetInlineMsg = it },
+            onDismiss = {
+                sheetInlineMsg = null
+                controller.dismissGenericSheet()
+            },
+            browserTabLabel = stringResource(CoreCommonR.string.login_browser),
+            browserButtonLabel = stringResource(CoreCommonR.string.login_start_browser),
+            browserHintContent = {
+                Text(
+                    text = stringResource(webPlatform.hintRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            cookieLabel = stringResource(webPlatform.cookieHintRes),
+            onBrowserLogin = {
+                sheetInlineMsg = null
+                pendingPlatform = sheetPlatform
+                launcher.launch(webPlatform)
+            },
+            onSaveCookie = { raw ->
+                val saved = controller.importGenericCookies(sheetPlatform, raw)
+                if (saved) {
+                    sheetInlineMsg = null
+                    dialogs.showGenericSheet = false
+                    dialogs.loginSuccessTitleRes = when (sheetPlatform) {
+                        SettingsAccountPlatform.QqMusic -> CoreCommonR.string.settings_qq_login_success
+                        SettingsAccountPlatform.Kugou -> CoreCommonR.string.settings_kugou_login_success
+                        else -> CoreCommonR.string.settings_kuwo_login_success
+                    }
+                } else {
+                    sheetInlineMsg = context.getString(CoreCommonR.string.auth_cookie_empty)
+                }
+            },
+            requiresCompatibilityStorageWarning = storage?.requiresCompatibilityWarning ?: false,
+            isAuthStoragePersistent = storage?.isPersistent ?: true,
+            isAuthStorageReady = storage != null
+        )
+    }
+
+    val savedPlatform = dialogs.genericSavedPlatform
+    if (savedPlatform != null) {
+        SavedCookieActionDialog(
+            title = stringResource(savedPlatform.titleRes),
+            message = stringResource(CoreCommonR.string.settings_account_saved_generic_message),
+            onDismiss = { controller.dismissGenericSavedDialog() },
+            onContinueLogin = {
+                controller.dismissGenericSavedDialog()
+                controller.openGenericSheet(savedPlatform)
+            },
+            onLogout = { controller.logoutGeneric(savedPlatform) }
+        )
+    }
 }

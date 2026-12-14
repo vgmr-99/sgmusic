@@ -66,14 +66,12 @@ import moe.ouom.neriplayer.R as AppR
 
 internal fun LazyListScope.settingsAboutSection(
     devModeEnabled: Boolean,
-    onAboutCardClick: () -> Unit,
     onCopyValue: (String) -> Unit = {}
 ) {
     item {
         val disclaimerState = remember { mutableStateOf(false) }
         SettingsAboutContent(
             devModeEnabled = devModeEnabled,
-            onAboutCardClick = onAboutCardClick,
             onCopyValue = onCopyValue,
             onOpenDisclaimer = { disclaimerState.value = true }
         )
@@ -86,15 +84,11 @@ internal fun LazyListScope.settingsAboutSection(
 @Composable
 internal fun SettingsAboutContent(
     devModeEnabled: Boolean,
-    onAboutCardClick: () -> Unit,
     onCopyValue: (String) -> Unit,
     onOpenDisclaimer: () -> Unit = {},
     onOpenStandaloneAbout: (() -> Unit)? = null
 ) {
-    SettingsAboutIntroItem(
-        onOpenStandaloneAbout = onOpenStandaloneAbout,
-        onAboutCardClick = onAboutCardClick
-    )
+    SettingsAboutIntroItem(onOpenStandaloneAbout = onOpenStandaloneAbout)
     SettingsBuildUuidItem(onCopyValue)
     SettingsVersionItem(
         devModeEnabled = devModeEnabled,
@@ -107,12 +101,11 @@ internal fun SettingsAboutContent(
 
 @Composable
 private fun SettingsAboutIntroItem(
-    onAboutCardClick: () -> Unit,
     onOpenStandaloneAbout: (() -> Unit)? = null
 ) {
+    // 这张卡片点击只会跳转到独立关于页；开发者模式连击入口在独立关于页的「关于」卡片上
     ListItem(
         modifier = androidx.compose.ui.Modifier.settingsItemClickable {
-            onAboutCardClick()
             onOpenStandaloneAbout?.invoke()
         },
         leadingContent = {

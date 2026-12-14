@@ -1189,7 +1189,6 @@ internal fun SettingsScreen(
                             miuixSettingsSectionCardItem("${selectedPage.name}:content") {
                                 SettingsAboutPageContent(
                                     devModeEnabled = appearanceState.theme.devModeEnabled,
-                                    onDevModeChange = appearanceActions.onDevModeChange,
                                     onInlineMessageChange = { inlineMsg = UiText.Literal(it) },
                                     onShowMessage = ::showSettingsMessage,
                                     onOpenStandaloneAbout = openStandaloneAboutPage

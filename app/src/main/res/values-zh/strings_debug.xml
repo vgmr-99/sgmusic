@@ -33,7 +33,7 @@
     <string name="debug_bili_probe_title">哔哩哔哩接口探针</string>
     <string name="debug_bili_api_desc">搜索 / 取封面简介 / 统计 / 取流 / 收藏夹</string>
     <string name="debug_netease_api_desc">账户 / 歌单 / 歌曲 URL / 歌词</string>
-    <string name="debug_search_api_desc">QQ / 网易云</string>
+    <string name="debug_search_api_desc">网易云 / QQ / 酷狗 / 酷我 / 汽水</string>
     <string name="debug_youtube_probe_title">YouTube 接口调试</string>
     <string name="debug_youtube_probe_desc_short">支持 Home / Library / Browse / Player / Lyrics 与原始 JSON</string>
     <string name="debug_youtube_probe_section_inputs">参数</string>
@@ -85,7 +85,7 @@
     <string name="debug_test_exception_native_sigabrt_desc">主动调用 abort，验证 native 崩溃拦截与系统终止链路。</string>
     <string name="debug_anr_test_unavailable">ANR 测试仅在 Debug 构建中可用。</string>
     <string name="debug_native_crash_unavailable">Native 崩溃测试暂不可用，请先确认 native 崩溃拦截器已成功初始化。</string>
-    <string name="debug_hide_hint">隐藏后底部栏将移除"调试",可在设置页点击版本号 7 次再次开启</string>
+    <string name="debug_hide_hint">隐藏后底部栏将移除"调试",可在关于页连击"关于"卡片 3 次再次开启</string>
     <string name="debug_search_keyword">关键词</string>
     <string name="debug_search_copy_json">搜索</string>
     <string name="debug_bvid_hint">BV 号</string>
@@ -165,4 +165,16 @@
     <string name="debug_probe_autocopy">结果会自动复制到剪贴板</string>
     <string name="debug_probe_idle">空闲</string>
     <string name="debug_search_section_platforms">平台</string>
+    <string name="debug_search_section_platform_search">平台搜索（歌曲 / 歌单 / 歌手）</string>
+    <string name="debug_search_section_netease">网易云搜索接口</string>
+    <string name="debug_lt_shared_section">当前共享曲目与音源</string>
+    <string name="debug_lt_shared_room_track">房间曲目</string>
+    <string name="debug_lt_shared_channel">房间频道</string>
+    <string name="debug_lt_shared_audio_id">audioId</string>
+    <string name="debug_lt_shared_stream_urls">共享流地址</string>
+    <string name="debug_lt_shared_local_track">本机播放</string>
+    <string name="debug_lt_shared_local_channel">本机频道</string>
+    <string name="debug_lt_shared_source">音源</string>
+    <string name="debug_lt_shared_media_url">媒体地址</string>
+    <string name="debug_lt_shared_none">暂无</string>
 </resources>

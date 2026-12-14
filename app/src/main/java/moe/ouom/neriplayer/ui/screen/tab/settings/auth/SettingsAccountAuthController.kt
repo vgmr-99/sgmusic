@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.ui.viewmodel.auth.BiliAuthEvent
 import moe.ouom.neriplayer.ui.viewmodel.auth.BiliAuthViewModel
 import moe.ouom.neriplayer.ui.viewmodel.auth.YouTubeAuthEvent
@@ -37,6 +38,13 @@ internal class SettingsAuthDialogState(
     var showYouTubeSheet by mutableStateOf(false)
     var showYouTubeSavedCookieDialog by mutableStateOf(false)
     var loginSuccessTitleRes by mutableStateOf<Int?>(null)
+
+    /** QQ / 酷狗 / 酷我共用的"管理已保存授权"确认对话框；null 表示关闭 */
+    var genericSavedPlatform by mutableStateOf<SettingsAccountPlatform?>(null)
+
+    /** QQ / 酷狗 / 酷我共用的登录 Sheet（网页登录 + Cookie 导入双 tab） */
+    var showGenericSheet by mutableStateOf(false)
+    var genericSheetPlatform by mutableStateOf<SettingsAccountPlatform?>(null)
 }
 
 internal class SettingsAccountAuthController(
@@ -128,6 +136,78 @@ internal class SettingsAccountAuthController(
     fun openBiliSheet() = openBiliAtTab(0)
     fun openYouTubeSheet() = openYouTubeAtTab(0)
 
+    /** QQ / 酷狗 / 酷我：由 UI 层注入的通用网页登录入口（拉起 GenericWebLoginActivity） */
+    var genericLoginLauncher: ((SettingsAccountPlatform) -> Unit)? = null
+
+    fun launchGenericLogin(platform: SettingsAccountPlatform) {
+        genericLoginLauncher?.invoke(platform)
+    }
+
+    fun openGenericSheet(platform: SettingsAccountPlatform) {
+        onInlineMessageChange.value(null)
+        dialogs.genericSheetPlatform = platform
+        dialogs.showGenericSheet = true
+    }
+
+    fun dismissGenericSheet() {
+        dialogs.showGenericSheet = false
+    }
+
+    /** 解析粘贴的 cookie（支持 JSON 与 k=v; 分号格式），解析失败返回空 map */
+    fun parseGenericCookie(raw: String): Map<String, String> {
+        val text = raw.trim()
+        if (text.isEmpty()) return emptyMap()
+        if (text.startsWith("{")) {
+            return runCatching {
+                val obj = org.json.JSONObject(text)
+                buildMap { for (key in obj.keys()) put(key, obj.optString(key)) }
+            }.getOrDefault(emptyMap())
+        }
+        return buildMap {
+            for (pair in text.split(";")) {
+                val idx = pair.indexOf('=')
+                if (idx <= 0) continue
+                val key = pair.substring(0, idx).trim()
+                val value = pair.substring(idx + 1).trim()
+                if (key.isNotEmpty() && value.isNotEmpty()) put(key, value)
+            }
+        }
+    }
+
+    /** Cookie 导入：写库并返回是否成功（有有效键值才算成功） */
+    fun importGenericCookies(platform: SettingsAccountPlatform, raw: String): Boolean {
+        val cookies = parseGenericCookie(raw)
+        if (cookies.isEmpty()) return false
+        val repo = when (platform) {
+            SettingsAccountPlatform.QqMusic -> AppContainer.qqCookieRepo
+            SettingsAccountPlatform.Kugou -> AppContainer.kugouCookieRepo
+            SettingsAccountPlatform.Kuwo -> AppContainer.kuwoCookieRepo
+            else -> null
+        } ?: return false
+        repo.mergeCookies(cookies)
+        return true
+    }
+
+    fun openGenericSavedDialog(platform: SettingsAccountPlatform) {
+        onInlineMessageChange.value(null)
+        dialogs.genericSavedPlatform = platform
+    }
+
+    fun dismissGenericSavedDialog() {
+        dialogs.genericSavedPlatform = null
+    }
+
+    fun logoutGeneric(platform: SettingsAccountPlatform) {
+        dialogs.genericSavedPlatform = null
+        val repo = when (platform) {
+            SettingsAccountPlatform.QqMusic -> AppContainer.qqCookieRepo
+            SettingsAccountPlatform.Kugou -> AppContainer.kugouCookieRepo
+            SettingsAccountPlatform.Kuwo -> AppContainer.kuwoCookieRepo
+            else -> null
+        }
+        repo?.clear()
+    }
+
     fun dismissNeteaseSheet() { dialogs.showNeteaseSheet = false }
     fun dismissBiliSheet() { dialogs.showBiliSheet = false }
     fun dismissYouTubeSheet() { dialogs.showYouTubeSheet = false }
@@ -153,13 +233,15 @@ internal class SettingsAccountAuthController(
     }
 }
 
-internal class SettingsAccountAuthActions(controller: SettingsAccountAuthController) {
+internal class SettingsAccountAuthActions(private val controller: SettingsAccountAuthController) {
     fun openPlatformLogin(platform: SettingsAccountPlatform) {
         when (platform) {
             SettingsAccountPlatform.Netease -> openNeteaseSheet()
             SettingsAccountPlatform.Bilibili -> openBiliSheet()
             SettingsAccountPlatform.YouTube -> openYouTubeSheet()
-            SettingsAccountPlatform.QqMusic -> Unit
+            SettingsAccountPlatform.QqMusic -> controller.openGenericSheet(platform)
+            SettingsAccountPlatform.Kugou -> controller.openGenericSheet(platform)
+            SettingsAccountPlatform.Kuwo -> controller.openGenericSheet(platform)
         }
     }
 
@@ -168,7 +250,9 @@ internal class SettingsAccountAuthActions(controller: SettingsAccountAuthControl
             SettingsAccountPlatform.Netease -> openNeteaseSavedCookieDialog()
             SettingsAccountPlatform.Bilibili -> openBiliSavedCookieDialog()
             SettingsAccountPlatform.YouTube -> openYouTubeSavedCookieDialog()
-            SettingsAccountPlatform.QqMusic -> Unit
+            SettingsAccountPlatform.QqMusic -> controller.openGenericSavedDialog(platform)
+            SettingsAccountPlatform.Kugou -> controller.openGenericSavedDialog(platform)
+            SettingsAccountPlatform.Kuwo -> controller.openGenericSavedDialog(platform)
         }
     }
 
@@ -241,6 +325,7 @@ internal fun SettingsAccountAuthDialogs(
     SettingsNeteaseAccountAuthDialogs(controller, inlineMessage, onInlineMessageChange)
     SettingsBiliAccountAuthDialogs(controller, inlineMessage, onInlineMessageChange)
     SettingsYouTubeAccountAuthDialogs(controller, inlineMessage, onInlineMessageChange)
+    SettingsGenericAccountAuthDialogs(controller, onInlineMessageChange)
     SettingsAccountLoginSuccessDialog(controller)
 }
 

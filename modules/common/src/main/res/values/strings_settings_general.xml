@@ -413,4 +413,6 @@
     <string name="settings_github_upstream_title">上游仓库（Timbre）</string>
     <string name="settings_github_fork_title">本项目仓库（拾光音乐）</string>
     <string name="settings_about_repo_address">仓库地址</string>
+    <string name="platform_kugou">酷狗音乐</string>
+    <string name="platform_kuwo">酷我音乐</string>
 </resources>

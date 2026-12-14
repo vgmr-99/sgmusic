@@ -102,6 +102,8 @@ import moe.ouom.neriplayer.data.ltw.validation.validateListenTogetherRoomCreatio
 import moe.ouom.neriplayer.data.ltw.validation.validateListenTogetherUserUuid
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
+import moe.ouom.neriplayer.data.ltw.playback.currentTrack
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
@@ -168,6 +170,9 @@ fun ListenTogetherRoomPanel(
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
     val isPlaying by PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
     val positionMs by PlayerManager.playbackPositionFlow.collectAsStateWithLifecycle()
+    // 排查跨平台播放问题要看的就是这三项：实际播放地址、当前音源与音质、房间共享的曲目
+    val currentMediaUrl by PlayerManager.currentMediaUrlFlow.collectAsStateWithLifecycle()
+    val currentAudioInfo by PlayerManager.currentPlaybackAudioInfoFlow.collectAsStateWithLifecycle()
 
     var baseUrl by rememberSaveable { mutableStateOf("") }
     var roomIdInput by rememberSaveable { mutableStateOf("") }
@@ -273,6 +278,12 @@ fun ListenTogetherRoomPanel(
                     roomStatus = roomState?.roomStatus,
                     roomVersion = roomState?.version,
                     roomId = sessionState.roomId
+                )
+                SharedTrackDebugSection(
+                    roomTrack = roomState?.currentTrack(),
+                    currentSong = currentSong,
+                    currentMediaUrl = currentMediaUrl,
+                    audioInfo = currentAudioInfo
                 )
                 if (showBaseUrlEditor) {
                     OutlinedTextField(
@@ -1624,4 +1635,88 @@ private fun formatDurationDebug(value: Long): String {
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "%d:%02d (%d ms)".format(minutes, seconds, value)
+}
+
+/**
+ * 只读展示「房间共享的曲目」与「本机实际播放」的频道、音源与地址。
+ *
+ * 跨平台一起听出问题时（例如房主用 QQ/酷我建房后听众端跳到网易云、或者播不了），
+ * 这里能直接看出频道有没有被改写、音源判定是否正确、共享流地址是否为空，
+ * 不用再靠日志猜。
+ */
+@Composable
+private fun SharedTrackDebugSection(
+    roomTrack: ListenTogetherTrack?,
+    currentSong: SongItem?,
+    currentMediaUrl: String?,
+    audioInfo: PlaybackAudioInfo?
+) {
+    val none = stringResource(AppR.string.debug_lt_shared_none)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = stringResource(AppR.string.debug_lt_shared_section),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SharedTrackDebugLine(
+            label = stringResource(AppR.string.debug_lt_shared_room_track),
+            value = roomTrack?.let { "${it.name} - ${it.artist}" } ?: none
+        )
+        SharedTrackDebugLine(
+            label = stringResource(AppR.string.debug_lt_shared_channel),
+            value = roomTrack?.channelId ?: none
+        )
+        SharedTrackDebugLine(
+            label = stringResource(AppR.string.debug_lt_shared_audio_id),
+            value = roomTrack?.audioId ?: none
+        )
+        SharedTrackDebugLine(
+            label = stringResource(AppR.string.debug_lt_shared_stream_urls),
+            value = roomTrack?.streamUrls?.takeIf { it.isNotEmpty() }?.joinToString("\n") ?: none
+        )
+        SharedTrackDebugLine(
+            label = stringResource(AppR.string.debug_lt_shared_local_track),
+            value = currentSong?.let { "${it.name} - ${it.artist}" } ?: none
+        )
+        SharedTrackDebugLine(
+            label = stringResource(AppR.string.debug_lt_shared_local_channel),
+            value = currentSong?.channelId ?: none
+        )
+        SharedTrackDebugLine(
+            label = stringResource(AppR.string.debug_lt_shared_source),
+            value = audioInfo?.let { info ->
+                listOfNotNull(info.source.name, info.qualityLabel ?: info.qualityKey)
+                    .joinToString(" · ")
+                    .ifBlank { none }
+            } ?: none
+        )
+        SharedTrackDebugLine(
+            label = stringResource(AppR.string.debug_lt_shared_media_url),
+            value = currentMediaUrl ?: none
+        )
+    }
+}
+
+@Composable
+private fun SharedTrackDebugLine(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }

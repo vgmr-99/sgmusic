@@ -109,6 +109,9 @@ internal fun PlayerManager.listenTogetherPlaybackSource(song: SongItem): Playbac
             PlaybackAudioSource.YOUTUBE_MUSIC
         song.channelId == ListenTogetherChannels.BILIBILI || isBiliTrack(song) ->
             PlaybackAudioSource.BILIBILI
+        // QQ/酷狗/酷我等平台歌曲的流来自 LX 音源或账号直连，音质键语义与 LX 一致
+        song.channelId?.lowercase() in ListenTogetherChannels.PLATFORM_SEARCH_CHANNELS ->
+            PlaybackAudioSource.LX
         else -> PlaybackAudioSource.NETEASE
     }
 }
@@ -202,6 +205,7 @@ internal fun listenTogetherQualityRank(
         PlaybackAudioSource.BILIBILI -> BILI_LISTEN_TOGETHER_QUALITY_ORDER
         PlaybackAudioSource.YOUTUBE_MUSIC -> YOUTUBE_LISTEN_TOGETHER_QUALITY_ORDER
         PlaybackAudioSource.LX -> LX_LISTEN_TOGETHER_QUALITY_ORDER
+        PlaybackAudioSource.ACCOUNT_DIRECT -> LX_LISTEN_TOGETHER_QUALITY_ORDER
         PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> emptyList()
     }.indexOf(normalized).takeIf { it >= 0 }
 }
@@ -234,6 +238,9 @@ private fun normalizeListenTogetherQualityKey(
         PlaybackAudioSource.LX -> normalized.takeIf {
             it in LX_LISTEN_TOGETHER_QUALITY_ORDER
         }
+        PlaybackAudioSource.ACCOUNT_DIRECT -> normalized.takeIf {
+            it in LX_LISTEN_TOGETHER_QUALITY_ORDER
+        }
         PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> null
     }
 }
@@ -246,6 +253,7 @@ private fun listenTogetherSourceKey(source: PlaybackAudioSource): String {
         PlaybackAudioSource.SUBSONIC -> "subsonic"
         PlaybackAudioSource.LOCAL -> "local"
         PlaybackAudioSource.LX -> "lx"
+        PlaybackAudioSource.ACCOUNT_DIRECT -> "account_direct"
     }
 }
 
@@ -361,6 +369,7 @@ internal fun PlayerManager.listenTogetherFallbackResult(song: SongItem): SongUrl
         PlaybackAudioSource.BILIBILI -> effectiveBiliQuality()
         PlaybackAudioSource.YOUTUBE_MUSIC -> effectiveYouTubeQuality()
         PlaybackAudioSource.LX -> ""
+        PlaybackAudioSource.ACCOUNT_DIRECT -> ""
         PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> ""
     }
     val legacyAudioInfo = listenTogetherFallbackAudioInfo(song)
@@ -397,6 +406,7 @@ internal fun PlayerManager.listenTogetherPreferredQualityKey(song: SongItem): St
         PlaybackAudioSource.BILIBILI -> effectiveBiliQuality()
         PlaybackAudioSource.YOUTUBE_MUSIC -> effectiveYouTubeQuality()
         PlaybackAudioSource.LX -> null
+        PlaybackAudioSource.ACCOUNT_DIRECT -> null
         PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> null
     }
 }
@@ -418,6 +428,14 @@ private fun PlayerManager.listenTogetherFallbackAudioInfo(song: SongItem): Playb
             preferredQualityKey = effectiveBiliQuality(),
             getLocalizedString = { getLocalizedString(it) }
         )
+        // 平台搜索频道的流来自 LX 音源或账号直连，音质语义同 LX；
+        // 落进 else 会被标成网易云档位，听众端显示的音质就是错的
+        song.channelId?.lowercase() in ListenTogetherChannels.PLATFORM_SEARCH_CHANNELS ->
+            buildListenTogetherFallbackAudioInfo(
+                source = PlaybackAudioSource.LX,
+                preferredQualityKey = lxSourceQuality,
+                getLocalizedString = { getLocalizedString(it) }
+            )
         else -> buildListenTogetherFallbackAudioInfo(
             source = PlaybackAudioSource.NETEASE,
             preferredQualityKey = effectiveNeteaseQuality(),
@@ -453,6 +471,11 @@ internal fun buildListenTogetherFallbackAudioInfo(
         }
         PlaybackAudioSource.LX -> PlaybackAudioInfo(
             source = PlaybackAudioSource.LX,
+            qualityKey = preferredQualityKey.trim().lowercase().ifBlank { "320k" },
+            qualityLabel = preferredQualityKey.trim().lowercase().ifBlank { "320k" }
+        )
+        PlaybackAudioSource.ACCOUNT_DIRECT -> PlaybackAudioInfo(
+            source = PlaybackAudioSource.ACCOUNT_DIRECT,
             qualityKey = preferredQualityKey.trim().lowercase().ifBlank { "320k" },
             qualityLabel = preferredQualityKey.trim().lowercase().ifBlank { "320k" }
         )

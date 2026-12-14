@@ -62,15 +62,81 @@ class PlatformSearchApiTest {
             song.coverUrl
         )
         assertEquals("https://y.qq.com/n/ryqq/songDetail/003OUlho2HcRHC", song.webUrl)
-        assertEquals("/soso/fcgi-bin/client_search_cp", requests.single().url.encodedPath)
+        // 歌曲优先走签名聚合接口，失败回退旧 soso 端点：mock 只认旧端点结构，
+        // 所以最后命中的请求是 client_search_cp
+        assertEquals(
+            "/soso/fcgi-bin/client_search_cp",
+            requests.last().url.encodedPath
+        )
     }
 
     @Test
-    fun `qq only exposes the song category`() {
+    fun `qq exposes song playlist and artist categories`() {
         assertEquals(
-            setOf(PlatformSearchType.SONG),
+            setOf(
+                PlatformSearchType.SONG,
+                PlatformSearchType.PLAYLIST,
+                PlatformSearchType.ARTIST
+            ),
             QQPlatformSearchApi(client).supportedTypes
         )
+    }
+
+    @Test
+    fun `qq playlist search reads diss id name owner and count`() = runTest {
+        responseBody = """
+            {"code":0,"music.search.SearchCgiService":{"code":0,"data":{"body":{"songlist":[
+              {"dissid":"7039749142","dissname":"百听不厌的周杰伦","songnum":128,
+               "imgurl":"http://qpic.y.qq.com/cover.jpg","creator":{"name":"今晚月色很美"}}
+            ]}}}}
+        """.trimIndent()
+
+        val results = QQPlatformSearchApi(client).search("周杰伦", PlatformSearchType.PLAYLIST, 1)
+
+        assertEquals(1, results.size)
+        val playlist = results.single()
+        assertEquals(PlatformSearchType.PLAYLIST, playlist.type)
+        assertEquals("7039749142", playlist.id)
+        assertEquals("百听不厌的周杰伦", playlist.name)
+        assertEquals("今晚月色很美", playlist.subtitle)
+        assertEquals(128L, playlist.extraCount)
+        assertEquals("https://qpic.y.qq.com/cover.jpg", playlist.coverUrl)
+        assertEquals("https://y.qq.com/n/ryqq/playlist/7039749142", playlist.webUrl)
+        assertEquals("/cgi-bin/musics.fcg", requests.single().url.encodedPath)
+    }
+
+    @Test
+    fun `qq artist search reads singer mid name and counts`() = runTest {
+        responseBody = """
+            {"code":0,"music.search.SearchCgiService":{"code":0,"data":{"body":{"singer":[
+              {"singerMID":"0025NhlN2yWrP4","singerName":"周杰伦","songNum":1012,"albumNum":43,
+               "singerPic":"http://y.gtimg.cn/photo.jpg"}
+            ]}}}}
+        """.trimIndent()
+
+        val results = QQPlatformSearchApi(client).search("周杰伦", PlatformSearchType.ARTIST, 1)
+
+        assertEquals(1, results.size)
+        val artist = results.single()
+        assertEquals(PlatformSearchType.ARTIST, artist.type)
+        assertEquals("0025NhlN2yWrP4", artist.id)
+        assertEquals("周杰伦", artist.name)
+        assertEquals("1012 首歌曲 · 43 张专辑", artist.subtitle)
+        assertEquals("https://y.gtimg.cn/photo.jpg", artist.coverUrl)
+        assertEquals("https://y.qq.com/n/ryqq/singer/0025NhlN2yWrP4", artist.webUrl)
+    }
+
+    @Test
+    fun `zzc signature matches the reference vector`() {
+        // 参考值由实测可用的签名实现生成，确保 Base64 + 异或 + 字符抽取没有偏差
+        assertEquals(
+            "zzcf67a85bjizk48l4jg8r1xefyh9b6o3048f3db619",
+            qqZzcSign("""{"test":"payload"}""")
+        )
+        val sign = qqZzcSign("test-payload")
+        assertTrue(sign.startsWith("zzc"))
+        assertEquals(sign, sign.lowercase())
+        assertEquals(sign, qqZzcSign("test-payload"))
     }
 
     @Test

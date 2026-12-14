@@ -67,8 +67,26 @@ class DefaultListenTogetherSongMapper(
         channelId == ListenTogetherChannels.YOUTUBE_MUSIC -> toYouTubeSong()
         channelId == ListenTogetherChannels.BILIBILI -> toBilibiliSong()
         channelId == ListenTogetherChannels.LOCAL -> toLocalSong(localAlbumIdentity)
+        // QQ/酷狗/酷我等平台歌曲：保留原频道与 audioId，
+        // 听众侧 resolveSongUrl 会按频道走 LX 音源或账号直连，绝不能按网易云解析。
+        // 频道比较统一忽略大小写，与白名单/音源判定保持一致；channelId 本身原样保留，
+        // 否则房主与听众的 sameTrackAs 会因为大小写不同而对不上。
+        channelId.lowercase() in ListenTogetherChannels.PLATFORM_SEARCH_CHANNELS -> toPlatformSong()
         else -> toNeteaseSong()
     }
+
+    /** 平台歌曲（QQ/酷狗/酷我等）：频道与 audioId 原样保留，交给播放端自行解析取流 */
+    private fun ListenTogetherTrack.toPlatformSong(): SongItem = SongItem(
+        id = audioId.hashCode().toLong().takeIf { it != 0L } ?: 1L,
+        name = name.orEmpty(),
+        artist = artist.orEmpty(),
+        album = album.orEmpty(),
+        albumId = 0L,
+        durationMs = durationMs,
+        coverUrl = coverUrl,
+        channelId = channelId,
+        audioId = audioId
+    )
 
     override fun SongItem.toListenTogetherTrackOrNull(includeLocal: Boolean): ListenTogetherTrack? {
         if (isServerSong()) return null

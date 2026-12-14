@@ -8,7 +8,9 @@ enum class PlaybackAudioSource {
     BILIBILI,
     YOUTUBE_MUSIC,
     SUBSONIC,
-    LX
+    LX,
+    /** QQ/酷狗/酷我账号直连（登录 cookie 取流），失败回退 LX */
+    ACCOUNT_DIRECT
 }
 
 data class PlaybackQualityOption(
@@ -119,6 +121,8 @@ fun PreferredQualityKeys.forSource(source: PlaybackAudioSource): String? {
         PlaybackAudioSource.YOUTUBE_MUSIC -> youtube
         PlaybackAudioSource.BILIBILI -> bili
         PlaybackAudioSource.LX -> lx
+        // 账号直连的音质由各平台接口决定，复用 LX 偏好做上限参考
+        PlaybackAudioSource.ACCOUNT_DIRECT -> lx
         PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> null
     }
 }

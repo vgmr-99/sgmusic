@@ -145,4 +145,6 @@
     <string name="link_playlist_import_unsupported">Playlist links from this platform are not supported yet</string>
     <string name="link_playlist_import_failed">Import failed: %1$s</string>
     <string name="link_playlist_import_default_name">%1$s Imported Playlist</string>
+    <string name="library_account_login_required">Sign in to view your playlists: Settings > Platform sign-in</string>
+    <string name="library_load_failed">Load failed, pull to retry</string>
 </resources>

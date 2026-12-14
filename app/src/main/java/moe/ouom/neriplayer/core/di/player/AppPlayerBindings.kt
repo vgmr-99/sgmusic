@@ -46,6 +46,9 @@ private object AppPlayerRepositories : PlayerRepositoryDependencies {
     override val trafficStatsRepo get() = AppContainer.trafficStatsRepo
     override val sharedOkHttpClient get() = AppContainer.sharedOkHttpClient
     override val lxSourceRepository get() = runCatching { AppContainer.lxSourceRepository }.getOrNull()
+    override val qqCookieRepo get() = AppContainer.qqCookieRepo
+    override val kugouCookieRepo get() = AppContainer.kugouCookieRepo
+    override val kuwoCookieRepo get() = AppContainer.kuwoCookieRepo
 }
 
 private object AppPlayerListenTogether : PlayerListenTogetherAccess {

@@ -174,6 +174,7 @@ private fun qualityLabelForCachedSource(
         PlaybackAudioSource.YOUTUBE_MUSIC -> qualityLabelForYouTube(key, getLocalizedString)
         PlaybackAudioSource.SUBSONIC -> getLocalizedString(moe.ouom.neriplayer.common.R.string.server_quality_original)
         PlaybackAudioSource.LX -> key
+        PlaybackAudioSource.ACCOUNT_DIRECT -> key
         PlaybackAudioSource.LOCAL -> key
     }
 }

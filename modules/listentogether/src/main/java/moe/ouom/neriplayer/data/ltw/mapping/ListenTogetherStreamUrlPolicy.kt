@@ -24,6 +24,11 @@ fun trustedListenTogetherStreamUrl(
     val url = parsedStreamUrlOrNull(candidate) ?: return null
     val host = url.host.lowercase()
     if (!isTrustedStreamHost(channelId, host)) {
+        // 平台搜索频道（QQ/酷狗/酷我等）的流来自 LX 音源或账号直连，
+        // CDN 域随脚本/平台而异无法枚举；房主侧已解析，这里只要求 http(s)。
+        if (channelId.lowercase() in ListenTogetherChannels.PLATFORM_SEARCH_CHANNELS) {
+            return candidate
+        }
         NPLogger.w(
             "NERI-ListenTogether",
             "Blocked non-whitelisted streamUrl for listen together: channelId=$channelId, host=$host"

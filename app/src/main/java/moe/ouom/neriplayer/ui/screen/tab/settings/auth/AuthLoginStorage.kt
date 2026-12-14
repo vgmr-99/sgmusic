@@ -35,7 +35,15 @@ internal fun rememberAuthLoginStorageStatus(platform: SettingsAccountPlatform): 
                     SettingsAccountPlatform.YouTube -> AppContainer.youtubeAuthRepo.let {
                         AuthLoginStorageStatus(it.requiresCompatibilityStorageWarning, it.isAuthStoragePersistent)
                     }
-                    SettingsAccountPlatform.QqMusic -> AuthLoginStorageStatus(false, false)
+                    SettingsAccountPlatform.QqMusic -> AppContainer.qqCookieRepo.let {
+                        AuthLoginStorageStatus(it.requiresCompatibilityStorageWarning, it.isAuthStoragePersistent)
+                    }
+                    SettingsAccountPlatform.Kugou -> AppContainer.kugouCookieRepo.let {
+                        AuthLoginStorageStatus(it.requiresCompatibilityStorageWarning, it.isAuthStoragePersistent)
+                    }
+                    SettingsAccountPlatform.Kuwo -> AppContainer.kuwoCookieRepo.let {
+                        AuthLoginStorageStatus(it.requiresCompatibilityStorageWarning, it.isAuthStoragePersistent)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

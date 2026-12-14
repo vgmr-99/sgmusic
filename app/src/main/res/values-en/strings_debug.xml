@@ -33,7 +33,7 @@
     <string name="debug_bili_probe_title">Bilibili API Probe</string>
     <string name="debug_bili_api_desc">Search / Info / Stats / Stream / Favorites</string>
     <string name="debug_netease_api_desc">Account / Playlists / Song URL / Lyrics</string>
-    <string name="debug_search_api_desc">QQ / NetEase Cloud</string>
+    <string name="debug_search_api_desc">NetEase / QQ / Kugou / Kuwo / Qishui</string>
     <string name="debug_youtube_probe_title">YouTube Music API Debug</string>
     <string name="debug_youtube_probe_desc_short">Supports Home / Library / Browse / Player / Lyrics with raw JSON</string>
     <string name="debug_youtube_probe_section_inputs">Parameters</string>
@@ -85,7 +85,7 @@
     <string name="debug_test_exception_native_sigabrt_desc">Calls abort to verify the native crash interceptor and system termination chain.</string>
     <string name="debug_anr_test_unavailable">ANR testing is only available in debug builds.</string>
     <string name="debug_native_crash_unavailable">Native crash testing is currently unavailable. Please make sure the native crash interceptor initialized successfully.</string>
-    <string name="debug_hide_hint">After hiding, \"Debug\" will be removed from bottom bar. Tap version 7 times in settings to re-enable</string>
+    <string name="debug_hide_hint">After hiding, \"Debug\" will be removed from bottom bar. Tap the \"About\" card 3 times on the About page to re-enable</string>
     <string name="debug_search_keyword">Keyword</string>
     <string name="debug_search_copy_json">Search</string>
     <string name="debug_bvid_hint">BV ID</string>
@@ -165,4 +165,16 @@
     <string name="debug_probe_autocopy">Results are copied to the clipboard</string>
     <string name="debug_probe_idle">Idle</string>
     <string name="debug_search_section_platforms">Platforms</string>
+    <string name="debug_search_section_platform_search">Platform search (songs / playlists / artists)</string>
+    <string name="debug_search_section_netease">NetEase search API</string>
+    <string name="debug_lt_shared_section">Shared track and source</string>
+    <string name="debug_lt_shared_room_track">Room track</string>
+    <string name="debug_lt_shared_channel">Room channel</string>
+    <string name="debug_lt_shared_audio_id">audioId</string>
+    <string name="debug_lt_shared_stream_urls">Shared stream URLs</string>
+    <string name="debug_lt_shared_local_track">Local playback</string>
+    <string name="debug_lt_shared_local_channel">Local channel</string>
+    <string name="debug_lt_shared_source">Source</string>
+    <string name="debug_lt_shared_media_url">Media URL</string>
+    <string name="debug_lt_shared_none">none</string>
 </resources>

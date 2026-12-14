@@ -269,6 +269,7 @@ internal fun resolveNowPlayingPlaybackSourceType(
         PlaybackAudioSource.BILIBILI -> return PlaybackSourceType.BILIBILI
         PlaybackAudioSource.YOUTUBE_MUSIC -> return PlaybackSourceType.YOUTUBE_MUSIC
         PlaybackAudioSource.LX -> return PlaybackSourceType.LX
+        PlaybackAudioSource.ACCOUNT_DIRECT -> return PlaybackSourceType.LX
         PlaybackAudioSource.LOCAL,
         null -> Unit
     }

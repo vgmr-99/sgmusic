@@ -71,6 +71,57 @@ internal suspend fun PlayerManager.tryResolveLxSource(
     }
 }
 
+/**
+ * 账号直连：QQ/酷狗/酷我有登录 cookie 时优先走官方取流接口（音质更好、不依赖 LX 脚本）。
+ * 没有登录态、平台未实现直链或接口失败时返回 null，调用方回退 LX。
+ */
+internal suspend fun PlayerManager.tryResolveAccountDirectSource(
+    song: SongItem,
+): SongUrlResult? {
+    val resolver = accountDirectResolver() ?: return null
+    return try {
+        val resolved = resolver.resolve(song.channelId, song.audioId, song.name) ?: return null
+        SongUrlResult.Success(
+            url = resolved.url,
+            headers = emptyMap(),
+            durationMs = song.durationMs.takeIf { it > 0 },
+            mimeType = resolved.mimeType,
+            audioInfo = moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo(
+                source = moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource.ACCOUNT_DIRECT,
+                qualityKey = resolved.qualityKey,
+                qualityLabel = resolved.qualityKey,
+                qualityOptions = listOf(
+                    moe.ouom.neriplayer.data.model.playback.PlaybackQualityOption(
+                        resolved.qualityKey, resolved.qualityKey
+                    )
+                ),
+                mimeType = resolved.mimeType,
+                codecLabel = moe.ouom.neriplayer.data.model.playback.deriveCodecLabel(resolved.mimeType),
+                bitrateKbps = resolved.bitrateKbps,
+            ),
+            cacheKeyOverride = "account-direct-${song.channelId}-${song.audioId}-${resolved.qualityKey}",
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        NPLogger.w("NERI-PlayerManager", "Account direct resolve failed: ${e.message}")
+        null
+    }
+}
+
+private fun PlayerManager.accountDirectResolver(): moe.ouom.neriplayer.platform.account.AccountDirectSourceResolver? {
+    return try {
+        moe.ouom.neriplayer.platform.account.AccountDirectSourceResolver(
+            client = PlayerDependencies.repositories.sharedOkHttpClient,
+            qqCookieRepo = PlayerDependencies.repositories.qqCookieRepo,
+            kugouCookieRepo = PlayerDependencies.repositories.kugouCookieRepo,
+            kuwoCookieRepo = PlayerDependencies.repositories.kuwoCookieRepo,
+        )
+    } catch (_: Exception) {
+        null
+    }
+}
+
 /** channelId -> LX 平台代码；无匹配回退 WY（与原写死行为一致）。 */
 private fun platformFor(channelId: String?): LxPlatform = when (channelId?.trim()?.lowercase()) {
     "netease", "wy", "cloud", "cloudmusic", "neteasecloudmusic" -> LxPlatform.WY
