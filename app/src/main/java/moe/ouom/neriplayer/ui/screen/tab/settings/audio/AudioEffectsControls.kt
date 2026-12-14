@@ -1,5 +1,9 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.audio
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsPresetIds
@@ -115,7 +120,9 @@ internal fun AudioEffectsCardIntro(title: String, description: String) {
 internal fun AudioEffectsCardHeader(
     title: String,
     description: String,
-    trailing: (@Composable RowScope.() -> Unit)? = null
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    /** 描述变化时用它触发淡入淡出；null 表示静态描述，不做动画 */
+    descriptionKey: Any? = null
 ) {
     val clean = NeriDesign.isClean
     Column(
@@ -136,15 +143,35 @@ internal fun AudioEffectsCardHeader(
                 trailing()
             }
         }
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (clean) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.76f)
+        val descriptionColor = if (clean) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.76f)
+        }
+        if (descriptionKey != null) {
+            AnimatedContent(
+                targetState = descriptionKey,
+                transitionSpec = {
+                    fadeIn(animationSpec = NeriMotion.smooth()) togetherWith
+                        fadeOut(animationSpec = NeriMotion.smooth())
+                },
+                label = "audio_effects_description"
+            ) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = descriptionColor,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
             }
-        )
+        } else {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = descriptionColor
+            )
+        }
     }
 }
 

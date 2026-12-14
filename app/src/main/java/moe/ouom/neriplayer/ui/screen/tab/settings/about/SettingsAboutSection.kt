@@ -66,14 +66,14 @@ import moe.ouom.neriplayer.R as AppR
 
 internal fun LazyListScope.settingsAboutSection(
     devModeEnabled: Boolean,
-    onVersionClick: () -> Unit,
+    onAboutCardClick: () -> Unit,
     onCopyValue: (String) -> Unit = {}
 ) {
     item {
         val disclaimerState = remember { mutableStateOf(false) }
         SettingsAboutContent(
             devModeEnabled = devModeEnabled,
-            onVersionClick = onVersionClick,
+            onAboutCardClick = onAboutCardClick,
             onCopyValue = onCopyValue,
             onOpenDisclaimer = { disclaimerState.value = true }
         )
@@ -86,16 +86,18 @@ internal fun LazyListScope.settingsAboutSection(
 @Composable
 internal fun SettingsAboutContent(
     devModeEnabled: Boolean,
-    onVersionClick: () -> Unit,
+    onAboutCardClick: () -> Unit,
     onCopyValue: (String) -> Unit,
     onOpenDisclaimer: () -> Unit = {},
     onOpenStandaloneAbout: (() -> Unit)? = null
 ) {
-    SettingsAboutIntroItem(onOpenStandaloneAbout)
+    SettingsAboutIntroItem(
+        onOpenStandaloneAbout = onOpenStandaloneAbout,
+        onAboutCardClick = onAboutCardClick
+    )
     SettingsBuildUuidItem(onCopyValue)
     SettingsVersionItem(
         devModeEnabled = devModeEnabled,
-        onVersionClick = onVersionClick,
         onCopyValue = onCopyValue
     )
     SettingsBuildTimeItem(onCopyValue)
@@ -104,9 +106,13 @@ internal fun SettingsAboutContent(
 }
 
 @Composable
-private fun SettingsAboutIntroItem(onOpenStandaloneAbout: (() -> Unit)? = null) {
+private fun SettingsAboutIntroItem(
+    onAboutCardClick: () -> Unit,
+    onOpenStandaloneAbout: (() -> Unit)? = null
+) {
     ListItem(
         modifier = androidx.compose.ui.Modifier.settingsItemClickable {
+            onAboutCardClick()
             onOpenStandaloneAbout?.invoke()
         },
         leadingContent = {
@@ -170,7 +176,6 @@ private fun SettingsBuildUuidItem(onCopyValue: (String) -> Unit) {
 @Composable
 private fun SettingsVersionItem(
     devModeEnabled: Boolean,
-    onVersionClick: () -> Unit,
     onCopyValue: (String) -> Unit
 ) {
     val suffix = if (devModeEnabled) {
@@ -199,7 +204,6 @@ private fun SettingsVersionItem(
         supportingContent = { Text(versionText) },
         modifier = androidx.compose.ui.Modifier.settingsItemClickable {
             onCopyValue(versionText)
-            onVersionClick()
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )

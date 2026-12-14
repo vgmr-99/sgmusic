@@ -292,4 +292,8 @@
     <string name="audio_effects_section_switch_speed_desc">When off, playback runs at normal speed. Turning it back on restores your speed and pitch.</string>
     <string name="audio_effects_status_limiter_idle">Clipping guard standing by</string>
     <string name="audio_effects_status_limiter_off">Clipping guard is off</string>
+    <string name="audio_effects_section_picker">Section</string>
+    <string name="audio_effects_section_picker_title">Choose a section</string>
+    <string name="audio_effects_section_picker_hint">Current: %1$s</string>
+    <string name="audio_effects_section_picker_action">Change section</string>
 </resources>

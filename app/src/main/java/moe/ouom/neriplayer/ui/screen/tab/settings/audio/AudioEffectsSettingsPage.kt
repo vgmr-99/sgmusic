@@ -32,8 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,7 +80,6 @@ import moe.ouom.neriplayer.data.model.playback.effects.deleteUserPreset
 import moe.ouom.neriplayer.data.model.playback.effects.effective
 import moe.ouom.neriplayer.data.model.playback.effects.profileFor
 import moe.ouom.neriplayer.data.model.playback.effects.saveUserPreset
-import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
@@ -95,7 +92,6 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
-import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
@@ -110,16 +106,23 @@ internal fun AudioEffectsSettingsPage(usbExclusive: Boolean, modifier: Modifier 
     val profile = settings.profileFor(route)
     var section by rememberSaveable { mutableStateOf(AudioEffectsSection.PRESETS) }
     var confirmReset by remember(route) { mutableStateOf<AudioEffectsSection?>(null) }
+    val pickerState = rememberSectionPickerState()
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         MiuixSettingsSectionCard { AudioEffectsOverview(settings, profile, route, stats, editor) }
-        AudioEffectsSectionTabs(
-            selected = section,
-            isModified = { it.isModified(profile, settings, soundState) },
-            onSelect = { section = it }
-        )
         val sectionEnabled = section.isEnabled(profile, settings)
         CompositionLocalProvider(LocalAudioEffectsSectionEnabled provides sectionEnabled) {
-            AudioEffectsSectionContent(section, settings, profile, route, soundState, usbExclusive, sectionEnabled, editor)
+            AudioEffectsSectionContent(
+                section = section,
+                settings = settings,
+                profile = profile,
+                route = route,
+                soundState = soundState,
+                usbExclusive = usbExclusive,
+                sectionEnabled = sectionEnabled,
+                editor = editor,
+                pickerState = pickerState,
+                onSectionSelected = { section = it }
+            )
         }
         if (section.resettable) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
@@ -130,6 +133,12 @@ internal fun AudioEffectsSettingsPage(usbExclusive: Boolean, modifier: Modifier 
             }
         }
     }
+    // 弹层挂在页面顶层，不进卡片裁剪区域
+    SectionPickerSheet(
+        state = pickerState,
+        selected = section,
+        onSelect = { section = it }
+    )
     confirmReset?.let { target ->
         val name = stringResource(target.labelRes)
         MiuixSettingsDialog(
@@ -154,9 +163,9 @@ internal fun AudioEffectsSettingsPage(usbExclusive: Boolean, modifier: Modifier 
 }
 
 /**
- * 每个分区至少一张卡片，且第一张卡片总是紧贴在分区标签下方：
- * 分区开关放在第一张卡片的首行（用分隔线隔开），不再单独占一张卡片，
- * 这样切换分区时内容不会因为“有没有开关卡片”而上下跳动
+ * 每个分区至少一张卡片。分区选择器作为第一张卡片的首行，与内容用分隔线隔开；
+ * 有分区开关时开关行跟在选择器之后，同样用分隔线隔开。
+ * 这样切换分区时内容不会因为“有没有开关卡片”而上下跳动。
  */
 @Composable
 private fun AudioEffectsSectionContent(
@@ -167,7 +176,9 @@ private fun AudioEffectsSectionContent(
     soundState: PlaybackSoundState,
     usbExclusive: Boolean,
     sectionEnabled: Boolean,
-    editor: AudioEffectsEditor
+    editor: AudioEffectsEditor,
+    pickerState: SectionPickerState,
+    onSectionSelected: (AudioEffectsSection) -> Unit
 ) {
     val sound = profile.sound
     val bodies: List<@Composable () -> Unit> = when (section) {
@@ -191,16 +202,24 @@ private fun AudioEffectsSectionContent(
     }
     bodies.forEachIndexed { index, body ->
         MiuixSettingsSectionCard {
-            if (index == 0 && section.switchable) {
+            if (index == 0) {
                 Column {
-                    AudioEffectsSectionSwitch(
-                        section = section,
-                        checked = sectionEnabled,
-                        route = route,
-                        speakerBlockedByMaster = settings.isSpeakerOptimizerBlockedByMaster(),
-                        onCheckedChange = { enabled -> editor.setSectionEnabled(section, enabled, settings, soundState) }
+                    SectionPickerHeader(
+                        state = pickerState,
+                        selected = section,
+                        onSelect = onSectionSelected
                     )
                     AudioEffectsSectionDivider()
+                    if (section.switchable) {
+                        AudioEffectsSectionSwitch(
+                            section = section,
+                            checked = sectionEnabled,
+                            route = route,
+                            speakerBlockedByMaster = settings.isSpeakerOptimizerBlockedByMaster(),
+                            onCheckedChange = { enabled -> editor.setSectionEnabled(section, enabled, settings, soundState) }
+                        )
+                        AudioEffectsSectionDivider()
+                    }
                     body()
                 }
             } else {
@@ -236,68 +255,7 @@ private fun AudioEffectsSectionSwitch(
     )
 }
 
-private val SectionTabShape = RoundedCornerShape(24.dp)
 private val GlassButtonShape = RoundedCornerShape(999.dp)
-
-/** 分区标签接入高级模糊，样式与媒体库等页面的顶部标签一致 */
-@Composable
-private fun AudioEffectsSectionTabs(
-    selected: AudioEffectsSection,
-    isModified: (AudioEffectsSection) -> Boolean,
-    onSelect: (AudioEffectsSection) -> Unit
-) {
-    if (NeriDesign.isClean) {
-        val sections = AudioEffectsSection.entries
-        CleanSegmentedTabs(
-            labels = sections.map { stringResource(it.labelRes) },
-            selectedIndex = selected.ordinal,
-            onSelected = { index -> onSelect(sections[index]) },
-            badged = { index -> isModified(sections[index]) }
-        )
-        return
-    }
-    val dotColor = MaterialTheme.colorScheme.primary
-    AdvancedGlassSurface(
-        role = AdvancedGlassRole.ScreenTopTab,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(SectionTabShape),
-        shape = SectionTabShape,
-        fallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-        tintColor = MaterialTheme.colorScheme.surfaceVariant
-    ) {
-        PrimaryScrollableTabRow(
-            selectedTabIndex = selected.ordinal,
-            edgePadding = 8.dp,
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.primary,
-            divider = {},
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            AudioEffectsSection.entries.forEach { item ->
-                Tab(
-                    selected = item == selected,
-                    onClick = { onSelect(item) },
-                    selectedContentColor = MaterialTheme.colorScheme.primary,
-                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(item.labelRes))
-                            if (isModified(item)) {
-                                Box(
-                                    Modifier
-                                        .padding(start = 4.dp)
-                                        .size(6.dp)
-                                        .background(dotColor, CircleShape)
-                                )
-                            }
-                        }
-                    }
-                )
-            }
-        }
-    }
-}
 
 /** 胶囊按钮同样走高级模糊与进阶模糊；未开启模糊时退回半透明底色 */
 @Composable
@@ -414,9 +372,14 @@ internal fun AudioEffectsPresetCard(
         else -> settings.userPresetName(profile.presetId)
             ?: stringResource(audioEffectsPresetNameRes(profile.presetId) ?: AppR.string.audio_effects_preset_custom)
     }
+    // 说明行显示当前预设的一句话描述；关闭、自定义或我的音效没有固定描述时回退到通用说明
+    val currentDescription = audioEffectsPresetDescRes(profile.presetId)?.let { stringResource(it) }
+        ?.takeIf { profile.enabled }
+        ?: stringResource(AppR.string.audio_effects_presets_desc)
     AudioEffectsCardHeader(
         title = stringResource(AppR.string.audio_effects_presets_title),
-        description = stringResource(AppR.string.audio_effects_presets_desc),
+        description = currentDescription,
+        descriptionKey = currentDescription,
         trailing = {
             Text(
                 text = stringResource(AppR.string.audio_effects_current_preset, currentName),
@@ -518,11 +481,7 @@ internal fun AudioEffectsPresetCard(
 internal const val PRESET_GRID_COLUMNS = 3
 private val PresetGridSpacing = 8.dp
 private val PresetTileShape = RoundedCornerShape(14.dp)
-/** 描述固定占三行（12sp 正文，每行 16sp）：每块磁贴等高，文字多的不会把整行撑高 */
-private const val PRESET_DESCRIPTION_LINES = 3
-private val PresetDescriptionLineHeight = 16.sp
-private val PresetDescriptionSlot = PresetDescriptionLineHeight * PRESET_DESCRIPTION_LINES
-/** 名称槽位略高于标签行高，给中文字形留出余量 */
+/** 名称槽位略高于标签行高，给中文字形留出余量；描述已移到卡片说明行，磁贴只留名称 */
 private val PresetNameSlot = 21.sp
 
 /**
@@ -549,7 +508,6 @@ private fun PresetGrid(
                 rowPresets.forEach { preset ->
                     PresetTile(
                         name = stringResource(audioEffectsPresetNameRes(preset.id) ?: AppR.string.audio_effects_preset_custom),
-                        description = audioEffectsPresetDescRes(preset.id)?.let { stringResource(it) }.orEmpty(),
                         selected = preset.id == selectedId,
                         onClick = { onApply(preset) },
                         modifier = Modifier
@@ -563,21 +521,18 @@ private fun PresetGrid(
     }
 }
 
-/** 名称 + 一句描述 + 右上角勾选标记；选中时描边主题色并轻微着色 */
+/** 名称 + 右上角勾选标记；描述已移到卡片说明行，选中时描边主题色并轻微着色 */
 @Composable
 private fun PresetTile(
     name: String,
-    description: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    // 名称行与描述区各占一个固定高度的槽位（随系统字号缩放）。
-    // 不同文字会用到来路不同的字体，单行高度可能差几个像素；槽位固定后磁贴高度不再受文字影响
+    // 名称占一个固定高度的槽位（随系统字号缩放），不同字体的行高差异不再影响磁贴高度
     val nameSlot = with(density) { PresetNameSlot.toDp() }
-    val descriptionSlot = with(density) { PresetDescriptionSlot.toDp() }
     val restFill = if (LocalHasCustomBackground.current) {
         colors.surfaceContainerHighest.copy(alpha = 0.55f)
     } else {
@@ -604,7 +559,7 @@ private fun PresetTile(
         animationSpec = NeriMotion.snappy(),
         label = "audio_effects_preset_tile_check"
     )
-    Column(
+    Row(
         modifier = modifier
             .clip(PresetTileShape)
             .background(fill)
@@ -614,48 +569,33 @@ private fun PresetTile(
                 this.selected = selected
             }
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.labelLarge,
-                color = nameColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(nameSlot)
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge,
+            color = nameColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .height(nameSlot)
+        )
+        Box(
+            modifier = Modifier
+                .padding(start = 4.dp)
+                .size(16.dp)
+                .graphicsLayer { alpha = checkAlpha }
+                .background(colors.primary, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = colors.onPrimary,
+                modifier = Modifier.size(12.dp)
             )
-            Box(
-                modifier = Modifier
-                    .padding(start = 4.dp)
-                    .size(16.dp)
-                    .graphicsLayer { alpha = checkAlpha }
-                    .background(colors.primary, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = colors.onPrimary,
-                    modifier = Modifier.size(12.dp)
-                )
-            }
-        }
-        if (description.isNotEmpty()) {
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                minLines = PRESET_DESCRIPTION_LINES,
-                maxLines = PRESET_DESCRIPTION_LINES,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.height(descriptionSlot)
-            )
-        } else {
-            Spacer(Modifier.height(descriptionSlot))
         }
     }
 }

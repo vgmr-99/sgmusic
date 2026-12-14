@@ -14,19 +14,24 @@ import androidx.compose.ui.platform.LocalResources
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
 
-internal class SettingsAboutVersionTapOwner(
+/** 连击「关于」卡片三次开启开发者模式（原版本号连击 7 次入口已移除） */
+internal class SettingsAboutCardTapOwner(
     private val tapCount: MutableIntState,
     private val devModeEnabled: Boolean,
     private val onEnableDevMode: () -> Unit,
     private val onMessage: (Int) -> Unit
 ) {
-    fun onVersionClick() {
+    companion object {
+        const val REQUIRED_TAPS = 3
+    }
+
+    fun onAboutCardClick() {
         if (devModeEnabled) {
             onMessage(AppR.string.debug_mode_enabled)
             return
         }
         val nextCount = tapCount.intValue + 1
-        if (nextCount < 7) {
+        if (nextCount < REQUIRED_TAPS) {
             tapCount.intValue = nextCount
             return
         }
@@ -45,14 +50,14 @@ private class SettingsAboutPageActions(
     private val onInlineMessageChange: (String) -> Unit,
     private val onShowMessage: (String) -> Unit
 ) {
-    private val versionTap = SettingsAboutVersionTapOwner(
+    private val cardTap = SettingsAboutCardTapOwner(
         tapCount = tapCount,
         devModeEnabled = devModeEnabled,
         onEnableDevMode = { onDevModeChange(true) },
         onMessage = { messageRes -> onInlineMessageChange(resources.getString(messageRes)) }
     )
 
-    fun onVersionClick() = versionTap.onVersionClick()
+    fun onAboutCardClick() = cardTap.onAboutCardClick()
 
     fun onCopyValue(value: String) {
         context.getSystemService(ClipboardManager::class.java)
@@ -87,7 +92,7 @@ internal fun SettingsAboutPageContent(
     val disclaimerState = remember { mutableStateOf(false) }
     SettingsAboutContent(
         devModeEnabled = devModeEnabled,
-        onVersionClick = actions::onVersionClick,
+        onAboutCardClick = actions::onAboutCardClick,
         onCopyValue = actions::onCopyValue,
         onOpenDisclaimer = { disclaimerState.value = true },
         onOpenStandaloneAbout = onOpenStandaloneAbout
