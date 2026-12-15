@@ -61,6 +61,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
+import moe.ouom.neriplayer.platform.search.api.PlatformCollectionKind
 import moe.ouom.neriplayer.ui.navigation.animateMainTabDetailCloseRootRevealFraction
 import moe.ouom.neriplayer.ui.navigation.clipMainTabDetailCloseRoot
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSceneMotion
@@ -68,11 +69,13 @@ import moe.ouom.neriplayer.ui.effect.glass.advancedGlassHostNavigationTransition
 import moe.ouom.neriplayer.ui.effect.glass.animateAdvancedGlassSceneMotion
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabSceneRestoredEntry
 import moe.ouom.neriplayer.ui.screen.artist.NeteaseArtistDetailScreen
+import moe.ouom.neriplayer.ui.screen.artist.PlatformArtistDetailScreen
 import moe.ouom.neriplayer.ui.screen.artist.YouTubeMusicCreatorDetailScreen
 import moe.ouom.neriplayer.ui.screen.artist.YouTubeMusicCreatorItemsScreen
 import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.playlist.PlatformCollectionDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreScreen
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressRestoredMainTabHostEntry
@@ -104,6 +107,27 @@ internal sealed class ExploreSelectedItem {
         val creator: YouTubeMusicCreatorSummary,
         val section: YouTubeMusicCreatorSection
     ) : ExploreSelectedItem()
+
+    /** 平台歌手页（QQ音乐 / 酷狗 / 酷我） */
+    data class PlatformArtist(
+        val sourceTag: String,
+        val rawId: String,
+        val artistName: String,
+        val coverUrl: String? = null,
+        val webUrl: String? = null
+    ) : ExploreSelectedItem()
+
+    /** 平台歌单 / 专辑详情页；[parentArtist] 非空时返回键回到歌手页 */
+    data class PlatformCollection(
+        val sourceTag: String,
+        val kind: PlatformCollectionKind,
+        val rawId: String,
+        val title: String,
+        val subtitle: String = "",
+        val coverUrl: String? = null,
+        val webUrl: String? = null,
+        val parentArtist: PlatformArtist? = null
+    ) : ExploreSelectedItem()
 }
 
 internal fun youtubeMusicCreatorDetailStateKey(
@@ -119,6 +143,7 @@ private val ExploreSelectedItem?.navigationDepth: Int
         is ExploreSelectedItem.YouTubeMusicCreatorItems -> 2
         is ExploreSelectedItem.YouTubeMusic -> if (parentCreator == null) 1 else 2
         is ExploreSelectedItem.YouTubeMusicCreator -> if (parentCreator == null) 1 else 2
+        is ExploreSelectedItem.PlatformCollection -> if (parentArtist == null) 1 else 2
         else -> 1
     }
 
@@ -142,6 +167,7 @@ internal fun resolveExploreSelectedDetailBackTarget(
                 ExploreSelectedItem.YouTubeMusicCreator(creator)
             }
         }
+        is ExploreSelectedItem.PlatformCollection -> selected.parentArtist
         else -> null
     }
 }
@@ -293,6 +319,10 @@ fun ExploreHostScreen(
                 when (item) {
                     is ExploreSelectedItem.NeteaseArtist -> "netease_artist_${item.artist.id}"
                     is ExploreSelectedItem.YouTubeMusicCreator -> youtubeMusicCreatorDetailStateKey(item.creator)
+                    is ExploreSelectedItem.PlatformArtist ->
+                        "platform_artist_${item.sourceTag}_${item.rawId}"
+                    is ExploreSelectedItem.PlatformCollection ->
+                        "platform_collection_${item.sourceTag}_${item.kind}_${item.rawId}"
                     else -> item
                 }
             },
@@ -418,6 +448,32 @@ fun ExploreHostScreen(
                                     captureExploreScrollPosition()
                                     openExploreSelectedItem(ExploreSelectedItem.NeteaseArtist(artist))
                                 },
+                                onPlatformArtistClick = { sourceTag, rawId, artistName, coverUrl, webUrl ->
+                                    captureExploreScrollPosition()
+                                    openExploreSelectedItem(
+                                        ExploreSelectedItem.PlatformArtist(
+                                            sourceTag = sourceTag,
+                                            rawId = rawId,
+                                            artistName = artistName,
+                                            coverUrl = coverUrl,
+                                            webUrl = webUrl
+                                        )
+                                    )
+                                },
+                                onPlatformCollectionClick = { sourceTag, rawId, title, subtitle, coverUrl, webUrl ->
+                                    captureExploreScrollPosition()
+                                    openExploreSelectedItem(
+                                        ExploreSelectedItem.PlatformCollection(
+                                            sourceTag = sourceTag,
+                                            kind = PlatformCollectionKind.PLAYLIST,
+                                            rawId = rawId,
+                                            title = title,
+                                            subtitle = subtitle,
+                                            coverUrl = coverUrl,
+                                            webUrl = webUrl
+                                        )
+                                    )
+                                },
                                 onSongClick = onSongClick,
                                 onSongPlayPreservingQueue = onSongPlayPreservingQueue,
                                 onSongPlayNext = onSongPlayNext,
@@ -468,6 +524,53 @@ fun ExploreHostScreen(
                                     album = current.album,
                                     onBack = ::closeSelectedDetail,
                                     onSongClick = onSongClick,
+                                    offlineMode = offlineMode
+                                )
+                            }
+
+                            is ExploreSelectedItem.PlatformArtist -> {
+                                detailStateHolder.SaveableStateProvider(
+                                    "platform_artist_${current.sourceTag}_${current.rawId}"
+                                ) {
+                                    PlatformArtistDetailScreen(
+                                        sourceTag = current.sourceTag,
+                                        rawId = current.rawId,
+                                        artistName = current.artistName,
+                                        coverUrl = current.coverUrl,
+                                        onBack = ::closeSelectedDetail,
+                                        onSongClick = onSongClick,
+                                        onSongPlayPreservingQueue = onSongPlayPreservingQueue,
+                                        onAlbumClick = { album ->
+                                            openExploreSelectedItem(
+                                                ExploreSelectedItem.PlatformCollection(
+                                                    sourceTag = current.sourceTag,
+                                                    kind = PlatformCollectionKind.ALBUM,
+                                                    rawId = album.id,
+                                                    title = album.name,
+                                                    subtitle = album.subtitle,
+                                                    coverUrl = album.coverUrl,
+                                                    webUrl = album.webUrl,
+                                                    parentArtist = current
+                                                )
+                                            )
+                                        },
+                                        offlineMode = offlineMode
+                                    )
+                                }
+                            }
+
+                            is ExploreSelectedItem.PlatformCollection -> {
+                                PlatformCollectionDetailScreen(
+                                    sourceTag = current.sourceTag,
+                                    kind = current.kind,
+                                    rawId = current.rawId,
+                                    title = current.title,
+                                    subtitle = current.subtitle,
+                                    coverUrl = current.coverUrl,
+                                    webUrl = current.webUrl,
+                                    onBack = ::closeSelectedDetail,
+                                    onSongClick = onSongClick,
+                                    onSongPlayPreservingQueue = onSongPlayPreservingQueue,
                                     offlineMode = offlineMode
                                 )
                             }

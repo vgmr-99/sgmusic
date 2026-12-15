@@ -123,6 +123,9 @@ internal class AndroidPlaybackServicePresentationPort(
         mediaSession = MediaSession(context, "TimbreSession").apply {
             setCallback(callback)
             setPlaybackToLocal(audioAttributes)
+            // 会话自带「点播控卡片回到应用」的入口；只有通知的 contentIntent 时，
+            // 部分系统的媒体卡片 / 容器桥接拿不到启动入口
+            setSessionActivity(mainActivityPendingIntent())
             isActive = true
         }
     }

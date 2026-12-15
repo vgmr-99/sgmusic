@@ -286,7 +286,14 @@ sealed class ExploreSearchResult {
     data class Artist(
         val result: NeteaseSearchArtistResult,
         val sourceTag: String = "netease",
-        val webUrl: String? = null
+        val webUrl: String? = null,
+        /**
+         * 平台内的原始歌手 id。
+         *
+         * [result.artist.id] 是给列表 key 用的哈希值，反推不出平台 id；
+         * 站内展开歌手歌曲要靠它去拉曲目，所以得单独留一份。
+         */
+        val rawId: String? = null
     ) : ExploreSearchResult() {
         override val stableKey: String = "$sourceTag|artist|${result.artist.id}"
     }
@@ -1287,6 +1294,15 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
+    /**
+     * 该平台的搜索结果能否用原生详情页打开（QQ音乐 / 酷狗 / 酷我）。
+     *
+     * 歌手进平台歌手页（歌曲 / 专辑两个 Tab），歌单 / 专辑进平台详情页；
+     * 不支持的平台（汽水）继续走浏览接口或官方页面。
+     */
+    fun supportsPlatformDetailPage(sourceTag: String): Boolean =
+        AppContainer.platformSearchDetailApi(sourceTag) != null
+
     private fun platformBrowseApiFor(source: SearchSource): PlatformBrowseApi? = when (source) {
         SearchSource.NETEASE -> AppContainer.mintNeteaseBrowseApi
         SearchSource.KUGOU -> AppContainer.mintKugouBrowseApi
@@ -2035,7 +2051,8 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     albumSize = 0
                 ),
                 sourceTag = providerCode,
-                webUrl = webUrl
+                webUrl = webUrl,
+                rawId = id
             )
             PlatformSearchType.SONG -> ExploreSearchResult.Song(toSongItem())
         }

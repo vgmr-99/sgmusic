@@ -64,14 +64,19 @@ import moe.ouom.neriplayer.platform.lyrics.api.client.KugouLyricsClient
 import moe.ouom.neriplayer.platform.lyrics.api.client.LrcLibClient
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.BuildConfig
+import moe.ouom.neriplayer.platform.search.api.PlatformSearchDetailApi
+import moe.ouom.neriplayer.platform.search.api.PlatformSearchProvider
 import moe.ouom.neriplayer.platform.search.api.client.CloudMusicChartApi
 import moe.ouom.neriplayer.platform.search.api.client.CloudMusicSearchApi
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.platform.search.api.client.QQMusicChartApi
 import moe.ouom.neriplayer.platform.search.api.client.QQMusicSearchApi
 import moe.ouom.neriplayer.platform.search.api.client.QQPlatformSearchApi
+import moe.ouom.neriplayer.platform.search.api.client.QqSearchDetailApi
 import moe.ouom.neriplayer.platform.search.api.client.KugouSearchApi
+import moe.ouom.neriplayer.platform.search.api.client.KugouSearchDetailApi
 import moe.ouom.neriplayer.platform.search.api.client.KuwoSearchApi
+import moe.ouom.neriplayer.platform.search.api.client.KuwoSearchDetailApi
 import moe.ouom.neriplayer.platform.search.api.client.QishuiSearchApi
 import moe.ouom.neriplayer.platform.search.api.client.KugouChartApi
 import moe.ouom.neriplayer.platform.search.api.client.KugouBrowseApi
@@ -601,6 +606,19 @@ object AppContainer {
     val kugouSearchApi by lazy { KugouSearchApi(sharedOkHttpClient) }
     val qishuiSearchApi by lazy { QishuiSearchApi(sharedOkHttpClient) }
     val kuwoSearchApi by lazy { KuwoSearchApi(sharedOkHttpClient) }
+    // 搜索结果详情：把歌单/专辑/歌手在站内展开成曲目（没有匿名接口的平台返回 null，界面退回网页）
+    val qqSearchDetailApi by lazy { QqSearchDetailApi(sharedOkHttpClient) }
+    val kugouSearchDetailApi by lazy { KugouSearchDetailApi(sharedOkHttpClient) }
+    val kuwoSearchDetailApi by lazy { KuwoSearchDetailApi(sharedOkHttpClient) }
+
+    /** 搜索结果详情 API（QQ/酷狗/酷我）；其它平台返回 null，界面退回官方页面 */
+    fun platformSearchDetailApi(sourceTag: String): PlatformSearchDetailApi? =
+        when (PlatformSearchProvider.fromChannel(sourceTag)) {
+            PlatformSearchProvider.QQ -> qqSearchDetailApi
+            PlatformSearchProvider.KUGOU -> kugouSearchDetailApi
+            PlatformSearchProvider.KUWO -> kuwoSearchDetailApi
+            else -> null
+        }
     // 平台浏览页（默认页）：酷狗/QQ/汽水/酷我/咪咕的歌单与榜单网格
     val kugouBrowseApi by lazy { KugouBrowseApi(sharedOkHttpClient) }
     val qqBrowseApi by lazy {

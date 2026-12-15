@@ -69,6 +69,14 @@
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+                <!-- 声明自己是音乐类应用：系统与桌面音乐组件按这个分类识别音乐应用 -->
+                <category android:name="android.intent.category.APP_MUSIC" />
+            </intent-filter>
+            <!-- 语音助手 / 系统「播放音乐」入口 -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"

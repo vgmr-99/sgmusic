@@ -409,6 +409,21 @@ fun ExploreScreen(
     onYouTubeMusicPlaylistClick: (YouTubeMusicPlaylist) -> Unit = {},
     onYouTubeCreatorClick: (YouTubeMusicCreatorSummary) -> Unit = {},
     onNeteaseArtistClick: (NeteaseArtistSummary) -> Unit = {},
+    onPlatformArtistClick: (
+        sourceTag: String,
+        rawId: String,
+        artistName: String,
+        coverUrl: String?,
+        webUrl: String?
+    ) -> Unit = { _, _, _, _, _ -> },
+    onPlatformCollectionClick: (
+        sourceTag: String,
+        rawId: String,
+        title: String,
+        subtitle: String,
+        coverUrl: String?,
+        webUrl: String?
+    ) -> Unit = { _, _, _, _, _, _ -> },
     onSongClick: (List<SongItem>, Int) -> Unit = { _, _ -> },
     onSongPlayPreservingQueue: (SongItem) -> Unit = {},
     onSongPlayNext: (SongItem) -> Unit = {},
@@ -1172,25 +1187,37 @@ fun ExploreScreen(
                                                     owner = item.owner,
                                                     offlineMode = offlineMode,
                                                     onClick = {
-                                                        // 免登录平台（汽水等）也能读歌单曲目，
-                                                        // 先在站内展开；读不到才退回官方页面
-                                                        val card = vm.searchPlaylistToBrowseCard(
-                                                            sourceTag = item.sourceTag,
-                                                            rawId = item.rawId,
-                                                            title = item.playlist.name,
-                                                            coverUrl = item.playlist.picUrl,
-                                                            trackCount = item.playlist.trackCount,
-                                                            webUrl = item.webUrl
-                                                        )
-                                                        if (card != null) {
-                                                            vm.loadPlatformBrowseTracks(
-                                                                card,
-                                                                PlatformBrowseTrackScope.SEARCH
+                                                        if (vm.supportsPlatformDetailPage(item.sourceTag)) {
+                                                            // QQ/酷狗/酷我：打开平台原生详情页
+                                                            // （酷我专辑没有按 id 取曲目的接口，页面里走「专辑名 + 歌手」站内搜索兜底）
+                                                            onPlatformCollectionClick(
+                                                                item.sourceTag,
+                                                                item.rawId.orEmpty(),
+                                                                item.playlist.name,
+                                                                item.owner,
+                                                                item.playlist.picUrl,
+                                                                item.webUrl
                                                             )
                                                         } else {
-                                                            val webUrl = item.webUrl
-                                                            if (webUrl != null) {
-                                                                openPlatformWebPage(context, webUrl)
+                                                            // 汽水：走浏览接口；读不到才退回官方页面
+                                                            val card = vm.searchPlaylistToBrowseCard(
+                                                                sourceTag = item.sourceTag,
+                                                                rawId = item.rawId,
+                                                                title = item.playlist.name,
+                                                                coverUrl = item.playlist.picUrl,
+                                                                trackCount = item.playlist.trackCount,
+                                                                webUrl = item.webUrl
+                                                            )
+                                                            if (card != null) {
+                                                                vm.loadPlatformBrowseTracks(
+                                                                    card,
+                                                                    PlatformBrowseTrackScope.SEARCH
+                                                                )
+                                                            } else {
+                                                                val webUrl = item.webUrl
+                                                                if (webUrl != null) {
+                                                                    openPlatformWebPage(context, webUrl)
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -1224,10 +1251,21 @@ fun ExploreScreen(
                                                     platformLabel = searchSourceLabel(currentSource),
                                                     offlineMode = offlineMode,
                                                     onClick = {
-                                                        // 免登录平台的歌手没有取流接口，改成打开官方页面
-                                                        val webUrl = item.webUrl
-                                                        if (webUrl != null) {
-                                                            openPlatformWebPage(context, webUrl)
+                                                        if (vm.supportsPlatformDetailPage(item.sourceTag)) {
+                                                            // QQ/酷狗/酷我：打开平台原生歌手页（歌曲 / 专辑两个 Tab）
+                                                            onPlatformArtistClick(
+                                                                item.sourceTag,
+                                                                item.rawId.orEmpty(),
+                                                                item.result.artist.name,
+                                                                item.result.picUrl,
+                                                                item.webUrl
+                                                            )
+                                                        } else {
+                                                            // 没有详情接口的平台（汽水）退回官方页面
+                                                            val webUrl = item.webUrl
+                                                            if (webUrl != null) {
+                                                                openPlatformWebPage(context, webUrl)
+                                                            }
                                                         }
                                                     }
                                                 )

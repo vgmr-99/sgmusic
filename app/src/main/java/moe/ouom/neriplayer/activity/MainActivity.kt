@@ -33,6 +33,7 @@ import android.content.res.Resources
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -172,6 +173,7 @@ import moe.ouom.neriplayer.data.ltw.validation.normalizeListenTogetherRoomId
 import moe.ouom.neriplayer.data.ltw.invite.parseListenTogetherInvite
 import moe.ouom.neriplayer.data.ltw.invite.resolveListenTogetherInviteJoinBaseUrl
 import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutRequest
+import moe.ouom.neriplayer.navigation.ACTION_LAUNCHER_SHORTCUT_EXPLORE
 import moe.ouom.neriplayer.navigation.launcherShortcutActionFromIntentAction
 import moe.ouom.neriplayer.ui.dialog.MobileDataDownloadInterruptionDialog
 import moe.ouom.neriplayer.ui.dialog.startupDebugBuildWarningPrompt
@@ -1486,9 +1488,21 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (handleLauncherShortcutIntent(intent)) return
+        if (handlePlayFromSearchIntent(intent)) return
         if (handleListenTogetherInviteIntent(intent)) return
         if (handleLxScriptIntent(intent)) return
         handleExternalAudioIntent(intent)
+    }
+
+    /**
+     * 系统「播放音乐 / 播放某首歌」入口（语音助手、桌面音乐组件）。
+     *
+     * 只把应用带到探索页（搜索页），不做自动搜索与播放：
+     * 跨平台搜索加换源播放要先定音源，自动播放容易播到不想要的结果。
+     */
+    private fun handlePlayFromSearchIntent(intent: Intent?): Boolean {
+        if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return false
+        return handleLauncherShortcutIntent(Intent(ACTION_LAUNCHER_SHORTCUT_EXPLORE))
     }
 
     /**
