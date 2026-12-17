@@ -8,7 +8,7 @@
 
 <p>
   <img alt="Android 9+" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
-  <img alt="Version" src="https://img.shields.io/badge/version-1.4.9-orange" />
+  <img alt="Version" src="https://img.shields.io/github/v/release/vgmr-99/sgmusic?color=orange&label=version" />
   <img alt="License" src="https://img.shields.io/badge/License-GPL%20v3-blue" />
 </p>
 
@@ -142,10 +142,10 @@ $env:GRADLE_USER_HOME='D:\path\to\gradle-cache'
 .\gradlew.bat :app:assembleDebug --console=plain
 ```
 
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`；Release APK：`Timbre-1.4.9.apk`（默认仅 `arm64-v8a`）。
+- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`；Release APK：`Timbre-<version>.apk`（默认仅 `arm64-v8a`）。
 - 多 ABI：`./gradlew :app:assembleRelease -PbuildAllReleaseAbis=true`。
 - Release 签名：通过 `KEYSTORE_FILE`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` 提供；PR / IDE 构建可用 `-PallowUnsignedRelease=true` 打未签名包。**不要把签名材料提交进仓库。**
-- 版本名唯一来源是 `gradle.properties` 的 `appVersion`（当前 `1.4.9`）；构建身份由 `BuildConfig.BUILD_UUID` / `BUILD_TIMESTAMP` 追溯。
+- 版本名唯一来源是 `gradle.properties` 的 `appVersion`（以该文件为准）；构建身份由 `BuildConfig.BUILD_UUID` / `BUILD_TIMESTAMP` 追溯。
 - 质量门禁：`./gradlew verifyModularization`（模块边界 + JVM 测试 + 合并 CRAP + 域依赖 + lint）；Native host 测试与四 ABI 编译见 [质量工具](tools_pub/quality/README.md) 与 `android_native_ci.yml`。
 
 ## 项目结构

@@ -8,7 +8,7 @@
 
 <p>
   <img alt="Android 9+" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
-  <img alt="Version" src="https://img.shields.io/badge/version-1.4.9-orange" />
+  <img alt="Version" src="https://img.shields.io/github/v/release/vgmr-99/sgmusic?color=orange&label=version" />
   <img alt="License" src="https://img.shields.io/badge/License-GPL%20v3-blue" />
 </p>
 
@@ -140,10 +140,10 @@ $env:GRADLE_USER_HOME='D:\path\to\gradle-cache'
 .\gradlew.bat :app:assembleDebug --console=plain
 ```
 
-- Debug APK: `app/build/outputs/apk/debug/app-debug.apk`; release APK: `Timbre-1.4.9.apk` (`arm64-v8a` by default).
+- Debug APK: `app/build/outputs/apk/debug/app-debug.apk`; release APK: `Timbre-<version>.apk` (`arm64-v8a` by default).
 - All ABIs: `./gradlew :app:assembleRelease -PbuildAllReleaseAbis=true`.
 - Release signing uses `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`; `-PallowUnsignedRelease=true` allows unsigned builds for PR / IDE. **Never commit signing material.**
-- The single source of truth for the version name is `appVersion` in `gradle.properties` (currently `1.4.9`); build identity is tracked via `BuildConfig.BUILD_UUID` / `BUILD_TIMESTAMP`.
+- The single source of truth for the version name is `appVersion` in `gradle.properties` (see that file for the current value); build identity is tracked via `BuildConfig.BUILD_UUID` / `BUILD_TIMESTAMP`.
 - Quality gate: `./gradlew verifyModularization` (module boundaries, JVM tests, merged CRAP, domain dependencies and lint). Native host tests and four-ABI builds run in `android_native_ci.yml`.
 
 ## Project structure
