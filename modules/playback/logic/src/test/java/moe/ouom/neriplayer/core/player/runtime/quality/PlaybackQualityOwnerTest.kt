@@ -68,6 +68,25 @@ class PlaybackQualityOwnerTest {
         assertEquals("high", owner.preferredKeys.value.bili)
     }
 
+    @Test
+    fun `every source maps to its preferred quality slot`() = runTest {
+        val owner = PlaybackQualityOwner(backgroundScope, RecordingPort(null))
+
+        owner.setPreferredQuality(PlaybackAudioSource.BILIBILI, "dolby")
+        owner.setPreferredQuality(PlaybackAudioSource.LX, "flac")
+        assertEquals("dolby", owner.biliPreferredQuality)
+        assertEquals("flac", owner.lxPreferredQuality)
+
+        // 账号直连与 LX 共享偏好槽位
+        owner.setPreferredQuality(PlaybackAudioSource.ACCOUNT_DIRECT, "320k")
+        assertEquals("320k", owner.lxPreferredQuality)
+
+        val before = owner.preferredKeys.value
+        owner.setPreferredQuality(PlaybackAudioSource.LOCAL, "ignored")
+        owner.setPreferredQuality(PlaybackAudioSource.SUBSONIC, "ignored")
+        assertEquals(before, owner.preferredKeys.value)
+    }
+
     private class RecordingPort(private val source: PlaybackAudioSource?) : PlaybackQualityPort {
         val persisted = mutableListOf<Pair<PlaybackAudioSource, String>>()
         val refreshed = mutableListOf<Pair<PlaybackAudioSource, String>>()
