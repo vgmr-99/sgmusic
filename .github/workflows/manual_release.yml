@@ -1,6 +1,11 @@
 name: Timbre Manual Release
 
 on:
+  # 推送 v<版本号> tag（如 v1.5.9）自动发布正式版；
+  # tag 必须与 gradle.properties 的 appVersion 一致（校验见 Prepare release metadata）
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       target_ref:
@@ -21,7 +26,7 @@ env:
   GRADLE_OPTS: -Dorg.gradle.caching=true
 
 concurrency:
-  group: manual-release-${{ github.repository }}-${{ inputs.target_ref }}
+  group: manual-release-${{ github.repository }}-${{ inputs.target_ref || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -33,7 +38,7 @@ jobs:
     steps:
       - name: Guard release destination
         env:
-          TEST_RELEASE: ${{ inputs.test_release }}
+          TEST_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.test_release || false }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REPOSITORY" != "cwuom/NeriPlayer" && "$GITHUB_REPOSITORY" != "vgmr-99/sgmusic" && "$TEST_RELEASE" != "true" ]]; then
@@ -70,20 +75,51 @@ jobs:
         id: meta
         env:
           BUILD_VERSION_TIMESTAMP: ${{ steps.identity.outputs.build_version_timestamp }}
-          TEST_RELEASE: ${{ inputs.test_release }}
+          TEST_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.test_release || false }}
+          EVENT_NAME: ${{ github.event_name }}
+          PUSHED_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+
+          # 版本号唯一事实来源：gradle.properties 的 appVersion
+          app_version="$(sed -n 's/^appVersion=//p' gradle.properties | head -n 1 | tr -d '[:space:]')"
+          if [[ -z "$app_version" ]]; then
+            echo "::error::appVersion not found in gradle.properties"
+            exit 1
+          fi
+
           short_sha="$(git rev-parse --short HEAD)"
           target_sha="$(git rev-parse HEAD)"
-          tag_name="Timbre-${short_sha}.${BUILD_VERSION_TIMESTAMP}"
+          is_test=false
           if [[ "$TEST_RELEASE" == "true" ]]; then
-            tag_name="${tag_name}-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            is_test=true
           fi
-          previous_tag="$(git for-each-ref --merged HEAD --sort=-creatordate --format='%(refname:short)' 'refs/tags/Timbre-*' | head -n 1 || true)"
+
+          if [[ "$is_test" == "true" ]]; then
+            # 测试草稿：沿用带 SHA/时间戳的唯一 tag，避免与正式 tag 冲突
+            tag_name="Timbre-${short_sha}.${BUILD_VERSION_TIMESTAMP}-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          else
+            # 正式版：v<appVersion>，与手工发布命名一致
+            tag_name="v${app_version}"
+            # push tag 触发时，校验 tag 与源码版本号一致，防止 tag 名与 APK 版本对不上
+            if [[ "$EVENT_NAME" == "push" && "$PUSHED_TAG" != "$tag_name" ]]; then
+              echo "::error::Pushed tag '$PUSHED_TAG' does not match appVersion '$app_version' (expected '$tag_name'). Update gradle.properties appVersion before tagging."
+              exit 1
+            fi
+            # 手动触发时防止覆盖已有正式版；push tag 触发时 tag 本身已在远端（是触发条件），跳过
+            if [[ "$EVENT_NAME" != "push" ]] && \
+               git ls-remote --exit-code --tags origin "refs/tags/${tag_name}" >/dev/null 2>&1; then
+              echo "::error::Tag ${tag_name} already exists on remote. Bump appVersion in gradle.properties before releasing again."
+              exit 1
+            fi
+          fi
+
+          previous_tag="$(git for-each-ref --merged HEAD --sort=-creatordate --format='%(refname:short)' 'refs/tags/v*' | grep -v "^${tag_name}$" | head -n 1 || true)"
           {
             echo "tag_name=${tag_name}"
             echo "target_sha=${target_sha}"
             echo "previous_tag=${previous_tag}"
+            echo "is_test=${is_test}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Share build identity with Gradle
@@ -110,7 +146,7 @@ jobs:
           cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - name: Decode keystore
-        if: ${{ !inputs.test_release }}
+        if: ${{ steps.meta.outputs.is_test != 'true' }}
         run: |
           set -euo pipefail
           test -n "$KEYSTORE_B64"
@@ -156,7 +192,7 @@ jobs:
           fi
 
       - name: Build signed Release APKs
-        if: ${{ !inputs.test_release }}
+        if: ${{ steps.meta.outputs.is_test != 'true' }}
         env:
           ORG_GRADLE_PROJECT_KEYSTORE_FILE: neri.jks
           ORG_GRADLE_PROJECT_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -168,14 +204,14 @@ jobs:
             --warning-mode all --stacktrace
 
       - name: Build unsigned test Release APKs
-        if: ${{ inputs.test_release }}
+        if: ${{ steps.meta.outputs.is_test == 'true' }}
         run: |
           ./gradlew :app:assembleRelease \
             -PbuildAllReleaseAbis=true -PallowUnsignedRelease=true \
             --warning-mode all --stacktrace
 
       - name: Remove temporary signing keystore
-        if: ${{ always() && !inputs.test_release }}
+        if: ${{ always() && steps.meta.outputs.is_test != 'true' }}
         run: rm -f app/neri.jks
 
       - name: Stage and verify release artifacts
@@ -183,7 +219,7 @@ jobs:
           NERI_BUILD_UUID: ${{ steps.identity.outputs.build_uuid }}
           NERI_BUILD_TIMESTAMP: ${{ steps.identity.outputs.build_timestamp }}
           NERI_BUILD_VERSION_TIMESTAMP: ${{ steps.identity.outputs.build_version_timestamp }}
-          NERI_SIGNING_MODE: ${{ inputs.test_release && 'unsigned' || 'signed' }}
+          NERI_SIGNING_MODE: ${{ steps.meta.outputs.is_test == 'true' && 'unsigned' || 'signed' }}
         run: |
           python3 -B .release-tooling/.github/scripts/release_artifacts.py stage \
             --apk-dir app/build/outputs/apk/release --output-dir release-assets \
@@ -256,7 +292,7 @@ jobs:
           REPO: ${{ github.repository }}
           TAG_NAME: ${{ steps.meta.outputs.tag_name }}
           TARGET_SHA: ${{ steps.meta.outputs.target_sha }}
-          TEST_RELEASE: ${{ inputs.test_release }}
+          TEST_RELEASE: ${{ steps.meta.outputs.is_test == 'true' }}
         run: |
           set -euo pipefail
           shopt -s nullglob
