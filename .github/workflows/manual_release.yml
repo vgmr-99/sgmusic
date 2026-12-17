@@ -36,8 +36,8 @@ jobs:
           TEST_RELEASE: ${{ inputs.test_release }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REPOSITORY" != "cwuom/NeriPlayer" && "$TEST_RELEASE" != "true" ]]; then
-            echo "::error::Only unsigned test releases are allowed outside cwuom/NeriPlayer."
+          if [[ "$GITHUB_REPOSITORY" != "cwuom/NeriPlayer" && "$GITHUB_REPOSITORY" != "vgmr-99/sgmusic" && "$TEST_RELEASE" != "true" ]]; then
+            echo "::error::Only unsigned test releases are allowed outside cwuom/NeriPlayer and vgmr-99/sgmusic."
             exit 1
           fi
 
@@ -160,7 +160,7 @@ jobs:
         env:
           ORG_GRADLE_PROJECT_KEYSTORE_FILE: neri.jks
           ORG_GRADLE_PROJECT_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          ORG_GRADLE_PROJECT_KEY_ALIAS: key0
+          ORG_GRADLE_PROJECT_KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'key0' }}
           ORG_GRADLE_PROJECT_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           ./gradlew :app:assembleRelease \
