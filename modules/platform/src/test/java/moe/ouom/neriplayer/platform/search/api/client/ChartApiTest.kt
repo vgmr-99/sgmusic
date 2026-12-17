@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.platform.search.api.client
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.platform.search.api.ChartProvider
+import moe.ouom.neriplayer.platform.search.api.client.chart.CloudMusicChartApi
+import moe.ouom.neriplayer.platform.search.api.client.chart.QQMusicChartApi
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
