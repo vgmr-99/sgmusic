@@ -66,10 +66,10 @@ import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.platform.search.api.PlatformSearchDetailApi
 import moe.ouom.neriplayer.platform.search.api.PlatformSearchProvider
-import moe.ouom.neriplayer.platform.search.api.client.CloudMusicChartApi
+import moe.ouom.neriplayer.platform.search.api.client.chart.CloudMusicChartApi
 import moe.ouom.neriplayer.platform.search.api.client.CloudMusicSearchApi
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
-import moe.ouom.neriplayer.platform.search.api.client.QQMusicChartApi
+import moe.ouom.neriplayer.platform.search.api.client.chart.QQMusicChartApi
 import moe.ouom.neriplayer.platform.search.api.client.QQMusicSearchApi
 import moe.ouom.neriplayer.platform.search.api.client.QQPlatformSearchApi
 import moe.ouom.neriplayer.platform.search.api.client.QqSearchDetailApi
@@ -78,7 +78,7 @@ import moe.ouom.neriplayer.platform.search.api.client.KugouSearchDetailApi
 import moe.ouom.neriplayer.platform.search.api.client.KuwoSearchApi
 import moe.ouom.neriplayer.platform.search.api.client.KuwoSearchDetailApi
 import moe.ouom.neriplayer.platform.search.api.client.QishuiSearchApi
-import moe.ouom.neriplayer.platform.search.api.client.KugouChartApi
+import moe.ouom.neriplayer.platform.search.api.client.chart.KugouChartApi
 import moe.ouom.neriplayer.platform.search.api.client.KugouBrowseApi
 import moe.ouom.neriplayer.platform.search.api.client.KuwoBrowseApi
 import moe.ouom.neriplayer.platform.search.api.client.MiguBrowseApi
