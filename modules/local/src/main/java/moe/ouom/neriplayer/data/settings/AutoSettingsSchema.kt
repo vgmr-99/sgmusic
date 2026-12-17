@@ -736,6 +736,24 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Layers
         )
 
+        @AutoSetting(order = 46)
+        val nowPlayingBackgroundFlowEnabled = autoSwitchSetting(
+            key = "nowplaying_background_flow_enabled",
+            defaultValue = true,
+            titleRes = CoreCommonR.string.settings_nowplaying_background_flow,
+            descriptionRes = CoreCommonR.string.settings_nowplaying_background_flow_desc,
+            icon = AutoSettingIcon.BlurOn
+        )
+
+        @AutoSetting(order = 49)
+        val nowPlayingLandscape3dEnabled = autoSwitchSetting(
+            key = "nowplaying_landscape_3d_enabled",
+            defaultValue = true,
+            titleRes = CoreCommonR.string.settings_nowplaying_landscape_3d,
+            descriptionRes = CoreCommonR.string.settings_nowplaying_landscape_3d_desc,
+            icon = AutoSettingIcon.AutoAwesome
+        )
+
         @AutoSetting(order = 45)
         val nowPlayingCoverLyricsEnabled = autoSwitchSetting(
             key = "nowplaying_cover_lyrics_enabled",

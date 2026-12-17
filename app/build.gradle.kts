@@ -510,7 +510,8 @@ dependencies {
     implementation(libs.zxing.core)
 
     implementation(project(":accompanist-lyrics-core"))
-    implementation(project(":accompanist-lyrics-ui"))
+    // 卡拉OK 歌词渲染：仓库内维护的分支（原 accompanist-lyrics-ui，见 modules/lyrics/karaoke-ui/README.md）
+    implementation(project(":lyrics:karaoke-ui"))
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.serialization.protobuf)

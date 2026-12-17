@@ -175,6 +175,8 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "nowplaying_keep_screen_on" -> g(Icons.Rounded.LightMode, Orange)
     "nowplaying_toolbar_dock_enabled" -> g(Icons.Rounded.CallToAction, Slate)
     "nowplaying_immersive_mode" -> g(Icons.Rounded.Fullscreen, Indigo)
+    "nowplaying_background_flow_enabled" -> g(Icons.Rounded.BlurOn, Blue)
+    "nowplaying_landscape_3d_enabled" -> g(Icons.Rounded.AutoAwesome, Violet)
     "nowplaying_cover_lyrics_enabled" -> g(Icons.Rounded.Lyrics, Violet)
     "nowplaying_progress_show_quality_switch" -> g(Icons.Rounded.HighQuality, Orange)
     "nowplaying_progress_show_audio_codec" -> g(Icons.Rounded.AudioFile, Teal)

@@ -19,16 +19,24 @@ import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 internal val LocalNowPlayingCoverPaletteColor = staticCompositionLocalOf { null as Int? }
 
 /**
- * 用封面平均色包裹内容。
+ * 当前封面的已解码位图，供播放页生成封面流动背景的低清帧。
+ */
+internal val LocalNowPlayingCoverArtwork = staticCompositionLocalOf { null as ImageBitmap? }
+
+/**
+ * 用封面平均色与封面位图包裹内容。
  */
 @Composable
 internal fun ProvideNowPlayingCoverPaletteColor(
     coverAverageColor: Int?,
+    artwork: ImageBitmap? = null,
     content: @Composable () -> Unit
 ) {
-    CompositionLocalProvider(LocalNowPlayingCoverPaletteColor provides coverAverageColor) {
-        content()
-    }
+    CompositionLocalProvider(
+        LocalNowPlayingCoverPaletteColor provides coverAverageColor,
+        LocalNowPlayingCoverArtwork provides artwork,
+        content = content
+    )
 }
 
 /**

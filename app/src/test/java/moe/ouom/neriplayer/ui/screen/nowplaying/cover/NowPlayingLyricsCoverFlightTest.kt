@@ -2,7 +2,7 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
-import androidx.compose.animation.core.Spring
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.Transition
@@ -148,7 +148,8 @@ class NowPlayingLyricsCoverFlightTest {
         val target = flight.targetBounds(false)
         val reference = TargetBasedAnimation(
             animationSpec = spring<Rect>(
-                stiffness = Spring.StiffnessMediumLow,
+                dampingRatio = NeriMotion.SmoothDamping,
+                stiffness = NeriMotion.SmoothStiffness,
                 visibilityThreshold = Rect.VisibilityThreshold
             ),
             typeConverter = Rect.VectorConverter,

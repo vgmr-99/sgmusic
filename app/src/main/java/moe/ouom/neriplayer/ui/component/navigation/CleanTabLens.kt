@@ -8,7 +8,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -39,7 +38,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val RestInset = 4.dp
-private const val PressedScale = 1.34f
+private const val PressedScale = 1.46f
 private const val PressedMagnification = 1.2f
 private val LensEdgeBand = 12.dp
 private val LensRefraction = 4.dp
@@ -141,13 +142,19 @@ internal fun CleanTabIndicator(
     val refraction = remember(liquidGlassEnabled) {
         if (liquidGlassEnabled) LensRefractionEffect() else null
     }
-    val accentPaint = remember(accent) {
-        Paint().apply { colorFilter = ColorFilter.tint(accent, BlendMode.SrcIn) }
-    }
+    // 镜片里按标签自身配色显示（不再整体染成主题色），贴近系统级放大镜观感
+    val lensLayerPaint = remember { Paint() }
+    val frameLeft = (barOffset.x + rect.left).roundToInt()
+    val frameTop = (barOffset.y + rect.top).roundToInt()
+    val frameWidth = rect.width.roundToInt()
+    val frameHeight = rect.height.roundToInt()
     Box(
         modifier = Modifier
-            .offset { IntOffset((barOffset.x + rect.left).roundToInt(), (barOffset.y + rect.top).roundToInt()) }
-            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() })
+            .offset { IntOffset(frameLeft, frameTop) }
+            // 放大后的镜片（约 82dp）比 64dp 的底栏高：不能走 Modifier.size —— 它会向父容器
+            // 报告被钳到 64dp 的高度，而偏移仍按完整高度算，镜片就被整体顶到上面去。
+            // 这里按整块像素尺寸测量并允许越出底栏容器绘制，镜片才能以上下对称的位置鼓出来。
+            .lensFrame(frameWidth, frameHeight)
             .graphicsLayer {
                 this.alpha = alpha
                 shape = CircleShape
@@ -196,7 +203,7 @@ internal fun CleanTabIndicator(
                     translate(-center.x, -center.y)
                 }) {
                     drawIntoCanvas { canvas ->
-                        canvas.saveLayer(Rect(center.x - size.width, center.y - size.height, center.x + size.width, center.y + size.height), accentPaint)
+                        canvas.saveLayer(Rect(center.x - size.width, center.y - size.height, center.x + size.width, center.y + size.height), lensLayerPaint)
                         drawLayer(barLayer)
                         canvas.restore()
                     }
@@ -208,6 +215,18 @@ internal fun CleanTabIndicator(
             Canvas(Modifier.fillMaxSize()) { drawSpecularRim(rim, glassProgress, dark) }
         }
     }
+}
+
+/**
+ * Measures the lens at exactly [widthPx] × [heightPx] regardless of the incoming constraints
+ * and reports a zero-size slot to the parent, so the overhang above and below the 64dp bar is
+ * laid out in full instead of being squashed to the bar height and pushed upward.
+ */
+private fun Modifier.lensFrame(widthPx: Int, heightPx: Int): Modifier = layout { measurable, _ ->
+    val placeable = measurable.measure(
+        Constraints.fixed(widthPx.coerceAtLeast(1), heightPx.coerceAtLeast(1))
+    )
+    layout(0, 0) { placeable.place(0, 0) }
 }
 
 /** Soft dark falloff just inside the rim, so the lens reads as thick glass rather than a sticker. */

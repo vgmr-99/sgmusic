@@ -410,7 +410,9 @@ private fun AppScaffoldBottomBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clipToBounds()
+            // 底栏可见时不裁剪：按下标签时选中药丸会鼓成探出胶囊上下的放大镜镜片；
+            // 只有隐藏 / 让位输入法时才裁剪，避免滑出动画或空槽位把底栏内容画到页面上
+            .then(if (barVisible) Modifier else Modifier.clipToBounds())
             .collapseBottomBarSlot(yieldsToIme)
             .onGloballyPositioned { coordinates ->
                 if (!yieldsToIme) {

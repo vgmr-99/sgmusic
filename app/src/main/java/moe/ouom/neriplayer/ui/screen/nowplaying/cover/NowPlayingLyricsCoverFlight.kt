@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
@@ -38,16 +37,20 @@ import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.animation.CoverFlightFrame
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.theme.addSmoothedRoundRect
 import moe.ouom.neriplayer.ui.theme.supportsContinuousCornerOutline
 import kotlin.math.roundToInt
 
+// 封面飞行与共享元素、页面透明度共用统一弹簧，落位时间一致
 private val CoverBoundsSpring = spring<Rect>(
-    stiffness = Spring.StiffnessMediumLow,
+    dampingRatio = NeriMotion.SmoothDamping,
+    stiffness = NeriMotion.SmoothStiffness,
     visibilityThreshold = Rect.VisibilityThreshold
 )
 private val CoverCornerSpring = spring<Float>(
-    stiffness = Spring.StiffnessMediumLow
+    dampingRatio = NeriMotion.SmoothDamping,
+    stiffness = NeriMotion.SmoothStiffness
 )
 
 private class CoverFlightAnimationSpecs(

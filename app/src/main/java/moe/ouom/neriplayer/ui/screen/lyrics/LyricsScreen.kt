@@ -46,6 +46,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -163,6 +164,7 @@ import moe.ouom.neriplayer.ui.component.lyrics.LyricVisualSpec
 import moe.ouom.neriplayer.ui.component.playback.PlaybackControlIndicator
 import moe.ouom.neriplayer.ui.component.playback.NowPlayingSongTitle
 import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.component.playback.scaleButtonSize
 import moe.ouom.neriplayer.ui.component.playback.scaleIconSize
 import moe.ouom.neriplayer.ui.component.playback.rememberDelayedPlaybackWaiting
@@ -188,6 +190,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.ui.component.playback.SleepTimerDialog
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
+import moe.ouom.neriplayer.ui.screen.nowplaying.LyricsStaggerDurationMs
+import moe.ouom.neriplayer.ui.screen.nowplaying.LyricsStaggerLyricsDelayMs
+import moe.ouom.neriplayer.ui.screen.nowplaying.LyricsStaggerTitleDelayMs
+import moe.ouom.neriplayer.ui.screen.nowplaying.LyricsStaggerToolbarDelayMs
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsEnterTransition
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsExitTransition
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingLyricsSharedTransitionElement
@@ -386,6 +392,10 @@ fun LyricsScreen(
     val configuration = LocalConfiguration.current
     val windowInfo = LocalWindowInfo.current
     val density = LocalDensity.current
+    // 错峰进入的上移距离：标题 8dp / 歌词 6dp / 工具栏 8dp
+    val staggerTitleSlidePx = with(density) { 8.dp.roundToPx() }
+    val staggerLyricsSlidePx = with(density) { 6.dp.roundToPx() }
+    val staggerToolbarSlidePx = with(density) { 8.dp.roundToPx() }
     val isTabletLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
         with(density) { windowInfo.containerSize.width.toDp() } >= 720.dp
     val isTabletPortrait = isLyricsTabletPortrait(
@@ -597,7 +607,14 @@ fun LyricsScreen(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.Start
             ) {
-                BoxWithConstraints {
+                BoxWithConstraints(
+                    modifier = Modifier.lyricsStaggerEnter(
+                        scope = animatedContentScope,
+                        delayMs = LyricsStaggerTitleDelayMs,
+                        slidePx = staggerTitleSlidePx,
+                        label = "lyrics_title_stagger"
+                    )
+                ) {
                     NowPlayingSongTitle(
                         text = currentSong?.displayName() ?: stringResource(CoreCommonR.string.lyrics_unknown_song),
                         marqueeEnabled = nowPlayingSongTitleMarqueeEnabled,
@@ -803,6 +820,14 @@ fun LyricsScreen(
                 .then(if (isTabletPortrait) Modifier.width(portraitWidths.lyrics) else Modifier)
                 .fillMaxWidth(lyricsWidthFraction)
                 .widthIn(max = 860.dp)
+                .then(
+                    Modifier.lyricsStaggerEnter(
+                        scope = animatedContentScope,
+                        delayMs = LyricsStaggerLyricsDelayMs,
+                        slidePx = staggerLyricsSlidePx,
+                        label = "lyrics_pane_stagger"
+                    )
+                )
                 .testTag("lyricsScreenReadingPane")
         ) {
             LyricsContentPane(
@@ -1099,6 +1124,15 @@ fun LyricsScreen(
                 .fillMaxWidth(toolbarWidthFraction)
                 .widthIn(max = 720.dp)
                 .windowInsetsPadding(WindowInsets.navigationBars)
+                .then(
+                    Modifier.lyricsStaggerEnter(
+                        scope = animatedContentScope,
+                        delayMs = LyricsStaggerToolbarDelayMs,
+                        // 底座 / 玻璃形态的功能键是共享元素，工具栏整体位移会让包围盒抖动，只淡入
+                        slidePx = if (lyricsActionBarShape.usesLabels()) staggerToolbarSlidePx else 0,
+                        label = "lyrics_toolbar_stagger"
+                    )
+                )
                 .testTag("lyricsScreenActionToolbar")
         ) {
             val toolbarLayout = resolvePlaybackActionToolbarLayout(
@@ -1162,7 +1196,9 @@ fun LyricsScreen(
             // 播放队列按钮
             var showQueueSheet by remember { mutableStateOf(false) }
             HapticIconButton(onClick = { showQueueSheet = true },  modifier = toolbarActionModifier.then(
-                if (sharedTransitionScope != null && animatedContentScope != null) {
+                if (sharedTransitionScope != null && animatedContentScope != null &&
+                    !lyricsActionBarShape.usesLabels()
+                ) {
                     with(sharedTransitionScope) {
                         Modifier.sharedBounds(
                             rememberSharedContentState(key = "btn_queue"),
@@ -1191,7 +1227,9 @@ fun LyricsScreen(
             var showSleepTimerDialog by remember { mutableStateOf(false) }
             HapticIconButton(onClick = { showSleepTimerDialog = true },
                 modifier = toolbarActionModifier.then(
-                    if (sharedTransitionScope != null && animatedContentScope != null) {
+                    if (sharedTransitionScope != null && animatedContentScope != null &&
+                        !lyricsActionBarShape.usesLabels()
+                    ) {
                         with(sharedTransitionScope) {
                             Modifier.sharedBounds(
                                 rememberSharedContentState(key = "btn_timer"),
@@ -1234,7 +1272,9 @@ fun LyricsScreen(
             var showVolumeSheet by remember { mutableStateOf(false) }
             HapticIconButton(onClick = { showVolumeSheet = true },
                 modifier = toolbarActionModifier.then(
-                    if (sharedTransitionScope != null && animatedContentScope != null) {
+                    if (sharedTransitionScope != null && animatedContentScope != null &&
+                        !lyricsActionBarShape.usesLabels()
+                    ) {
                         with(sharedTransitionScope) {
                             Modifier.sharedBounds(
                                 rememberSharedContentState(key = "btn_volume"),
@@ -1270,7 +1310,9 @@ fun LyricsScreen(
                     onSwitchPage = onNavigateBack
                 ),
                 modifier = toolbarActionModifier.testTag("nowPlayingLyricsAction").then(
-                if (sharedTransitionScope != null && animatedContentScope != null) {
+                if (sharedTransitionScope != null && animatedContentScope != null &&
+                    !lyricsActionBarShape.usesLabels()
+                ) {
                     with(sharedTransitionScope) {
                         Modifier.sharedBounds(
                             rememberSharedContentState(key = "btn_lyrics"),
@@ -1312,7 +1354,9 @@ fun LyricsScreen(
             )
             HapticIconButton(onClick = { showAddSheet = true },
                 modifier = toolbarActionModifier.then(
-                if (sharedTransitionScope != null && animatedContentScope != null) {
+                if (sharedTransitionScope != null && animatedContentScope != null &&
+                    !lyricsActionBarShape.usesLabels()
+                ) {
                     with(sharedTransitionScope) {
                         Modifier.sharedBounds(
                             rememberSharedContentState(key = "btn_add"),
@@ -1750,6 +1794,46 @@ private fun LyricsToolbarContent(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
+        )
+    }
+}
+
+/**
+ * 歌词页分组的错峰进入：按 [delayMs] 延后淡入，并从下方 [slidePx] 像素处上移到位。
+ *
+ * 退出不做反向错峰，整页跟外层的一次快速淡出走。
+ * [slidePx] 为 0 时只淡入、不位移——工具栏里挂着共享元素时不能整体位移，
+ * 否则共享元素的包围盒会跟着抖。
+ */
+private fun Modifier.lyricsStaggerEnter(
+    scope: AnimatedContentScope?,
+    delayMs: Int,
+    slidePx: Int,
+    label: String
+): Modifier {
+    if (scope == null) return this
+    val spec = tween<Float>(
+        durationMillis = LyricsStaggerDurationMs,
+        delayMillis = delayMs,
+        easing = NeriMotion.EmphasizedDecelerate
+    )
+    val enter = fadeIn(animationSpec = spec)
+    val enterWithSlide = if (slidePx > 0) {
+        enter + slideInVertically(
+            animationSpec = tween(
+                durationMillis = LyricsStaggerDurationMs,
+                delayMillis = delayMs,
+                easing = NeriMotion.EmphasizedDecelerate
+            )
+        ) { slidePx }
+    } else {
+        enter
+    }
+    return with(scope) {
+        this@lyricsStaggerEnter.animateEnterExit(
+            enter = enterWithSlide,
+            exit = ExitTransition.None,
+            label = label
         )
     }
 }
