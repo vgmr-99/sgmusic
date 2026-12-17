@@ -181,6 +181,7 @@ jobs:
             fi
           done
           if [[ -n "${native_manifest}" ]]; then
+            chmod +x tools_pub/usb-async-lab
             tools_pub/usb-async-lab host-test \
               --manifest "${native_manifest}" \
               --profile release-werror-asserts
