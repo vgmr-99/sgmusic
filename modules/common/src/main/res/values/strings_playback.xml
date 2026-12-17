@@ -16,6 +16,12 @@
     <string name="widget_playback_2x2_label">迷你播放器</string>
     <string name="widget_playback_4x2_description">跟随封面取色，显示歌曲、进度、播放控制和桌面歌词入口</string>
     <string name="widget_playback_2x2_description">以封面为主视觉，保留歌曲信息和三项播放控制</string>
+    <string name="widget_playback_transparent_4x1_label">透明横条播放器</string>
+    <string name="widget_playback_transparent_4x1_description">背景全透明，使用白色文字和图标，一行容纳歌曲信息和播放控制</string>
+    <string name="widget_playback_transparent_4x2_label">透明播放器</string>
+    <string name="widget_playback_transparent_4x2_description">背景全透明，使用白色文字和图标，显示歌曲、进度和播放控制</string>
+    <string name="widget_playback_transparent_2x2_label">透明迷你播放器</string>
+    <string name="widget_playback_transparent_2x2_description">背景全透明，使用白色文字和图标，保留歌曲信息和三项播放控制</string>
     <string name="widget_playback_idle_subtitle">把你的歌单放到桌面</string>
     <string name="widget_playback_ready">准备就绪</string>
     <string name="widget_playback_playing">正在播放</string>
@@ -80,6 +86,8 @@
     <string name="nowplaying_favorited">已收藏</string>
     <string name="nowplaying_favorite">收藏</string>
     <string name="nowplaying_more_options">更多选项</string>
+    <string name="nowplaying_cover_carousel">3D 封面轮播</string>
+    <string name="nowplaying_cover_carousel_hint">左右滑动，点居中封面播放</string>
     <string name="nowplaying_netease_cloud">网易云</string>
     <string name="nowplaying_bilibili">哔哩哔哩</string>
     <string name="nowplaying_bluetooth_device">蓝牙设备</string>

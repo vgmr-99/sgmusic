@@ -409,25 +409,34 @@ private fun NowPlayingCoverToolbarButton(
     decoration: NowPlayingToolbarItemDecoration
 ) {
     with(sharedTransitionScope) {
-        val button: @Composable () -> Unit = {
-            HapticIconButton(
-                onClick = onClick,
-                modifier = modifier
-                    .then(
-                        if (decoration.shape != null) {
-                            Modifier.background(decoration.color, decoration.shape)
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .sharedBounds(
-                        rememberSharedContentState(key = sharedKey),
-                        boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        enter = EnterTransition.None,
-                        exit = ExitTransition.None
-                    ).zIndex(1f)
-            ) {
+        // 带文字形态整项含中文标签，不进共享过渡图层：文字在共享图层里按动画包围盒逐帧缩放重绘会明显卡顿；
+        // 无标签形态（悬浮底座 / 液态玻璃）继续让图标飞行。
+        val sharedModifier = if (decoration.label == null) {
+            Modifier.sharedBounds(
+                rememberSharedContentState(key = sharedKey),
+                boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
+                animatedVisibilityScope = animatedVisibilityScope,
+                enter = EnterTransition.None,
+                exit = ExitTransition.None
+            ).zIndex(1f)
+        } else {
+            Modifier
+        }
+        HapticIconButton(
+            onClick = onClick,
+            modifier = modifier
+                .then(
+                    if (decoration.shape != null) {
+                        Modifier.background(decoration.color, decoration.shape)
+                    } else {
+                        Modifier
+                    }
+                )
+                .then(sharedModifier)
+        ) {
+            // 标签放在按钮内容里（与歌词页工具栏同一套结构）：槽位权重作用在按钮上。
+            // 之前标签在按钮外，权重会落进 Column 里的按钮，按钮被拉高、标签被挤到最底部。
+            NowPlayingCoverToolbarItemContent(label = decoration.label) {
                 Icon(
                     icon,
                     contentDescription = contentDescription,
@@ -436,21 +445,28 @@ private fun NowPlayingCoverToolbarButton(
                 )
             }
         }
-        val label = decoration.label
-        if (label != null) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                button()
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-        } else {
-            button()
-        }
+    }
+}
+
+/** 功能键内容：需要时在图标下方补一行小字标签。 */
+@Composable
+private fun NowPlayingCoverToolbarItemContent(
+    label: String?,
+    icon: @Composable () -> Unit
+) {
+    if (label == null) {
+        icon()
+        return
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        icon()
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp)
+        )
     }
 }
 
@@ -474,26 +490,33 @@ private fun NowPlayingCoverLyricsButton(
             barStyle, stringResource(CoreCommonR.string.nowplaying_action_label_lyrics),
             active, accentColor, neutralSurfaceColor
         )
-        val button: @Composable () -> Unit = {
-            HapticIconButton(
-                onClick = onClick,
-                enabled = status.lyricsAvailable,
-                modifier = modifier
-                    .then(
-                        if (decoration.shape != null) {
-                            Modifier.background(decoration.color, decoration.shape)
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .testTag("nowPlayingLyricsAction").sharedBounds(
-                        rememberSharedContentState(key = "btn_lyrics"),
-                        boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        enter = EnterTransition.None,
-                        exit = ExitTransition.None
-                    ).zIndex(1f)
-            ) {
+        // 带文字形态不进共享过渡图层（原因同 NowPlayingCoverToolbarButton）
+        val sharedModifier = if (decoration.label == null) {
+            Modifier.sharedBounds(
+                rememberSharedContentState(key = "btn_lyrics"),
+                boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
+                animatedVisibilityScope = animatedVisibilityScope,
+                enter = EnterTransition.None,
+                exit = ExitTransition.None
+            ).zIndex(1f)
+        } else {
+            Modifier
+        }
+        HapticIconButton(
+            onClick = onClick,
+            enabled = status.lyricsAvailable,
+            modifier = modifier
+                .then(
+                    if (decoration.shape != null) {
+                        Modifier.background(decoration.color, decoration.shape)
+                    } else {
+                        Modifier
+                    }
+                )
+                .testTag("nowPlayingLyricsAction")
+                .then(sharedModifier)
+        ) {
+            NowPlayingCoverToolbarItemContent(label = decoration.label) {
                 AnimatedContent(targetState = status.lyricsShowing, label = "lyrics_icon") { showing ->
                     Icon(
                         imageVector = nowPlayingLyricsToolbarIcon(lyricsAdjustBehavior),
@@ -505,21 +528,6 @@ private fun NowPlayingCoverLyricsButton(
                     )
                 }
             }
-        }
-        val label = decoration.label
-        if (label != null) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                button()
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-        } else {
-            button()
         }
     }
 }

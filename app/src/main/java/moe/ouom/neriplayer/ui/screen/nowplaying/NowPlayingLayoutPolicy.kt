@@ -39,6 +39,16 @@ import moe.ouom.neriplayer.ui.component.playback.PlaybackSourceType
  */
 
 internal const val LyricsPageTransitionDurationMs = 300
+/** 页面退出统一走一次快速淡出，不反向错峰 */
+internal const val LyricsPageExitDurationMs = 180
+/**
+ * 歌词页分组错峰进入：封面与共享元素 0ms 起飞，标题 → 歌词 → 工具栏依次跟上。
+ * 单项时长与各组延迟集中在这里，组件只按角色取值。
+ */
+internal const val LyricsStaggerDurationMs = 220
+internal const val LyricsStaggerTitleDelayMs = 60
+internal const val LyricsStaggerLyricsDelayMs = 120
+internal const val LyricsStaggerToolbarDelayMs = 160
 internal const val CoverSourceBadgeRevealBufferMs = 120
 internal const val LyricsBackCancelMinimumDurationMs = 160
 internal const val CoverSourceBadgeRevealDelayMs =

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -64,13 +65,13 @@ internal fun resolveNowPlayingTopBarButtonSize(
     availableWidth: Dp,
     preferredSize: Dp,
     commentAvailable: Boolean
-): Dp = minOf(preferredSize, availableWidth / if (commentAvailable) 4 else 3)
+): Dp = minOf(preferredSize, availableWidth / if (commentAvailable) 5 else 4)
 
 internal fun resolveNowPlayingPhoneTopActionButtonSize(
     availableWidth: Dp,
     preferredSize: Dp,
     commentAvailable: Boolean
-): Dp = minOf(preferredSize, availableWidth * 0.5f / if (commentAvailable) 3 else 2)
+): Dp = minOf(preferredSize, availableWidth * 0.5f / if (commentAvailable) 4 else 3)
 
 internal fun nowPlayingBackIcon(phoneLandscape: Boolean): ImageVector =
     if (phoneLandscape) Icons.AutoMirrored.Outlined.ArrowBack else Icons.Outlined.KeyboardArrowDown
@@ -90,6 +91,7 @@ internal fun NowPlayingCoverTopBar(
     onFavorite: () -> Unit,
     onComment: () -> Unit,
     onMoreOptions: () -> Unit,
+    onCarousel: () -> Unit,
     phoneLandscape: Boolean = false
 ) {
     with(sharedTransitionScope) {
@@ -116,6 +118,7 @@ internal fun NowPlayingCoverTopBar(
                 animatedVisibilityScope = animatedVisibilityScope,
                 onFavorite = onFavorite,
                 onComment = onComment,
+                onCarousel = onCarousel,
                 onMoreOptions = onMoreOptions,
                 modifier = Modifier.align(Alignment.CenterEnd)
             )
@@ -167,6 +170,7 @@ internal fun NowPlayingCoverTopActions(
     animatedVisibilityScope: AnimatedVisibilityScope,
     onFavorite: () -> Unit,
     onComment: () -> Unit,
+    onCarousel: () -> Unit,
     onMoreOptions: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -189,6 +193,16 @@ internal fun NowPlayingCoverTopActions(
                 animatedVisibilityScope = animatedVisibilityScope,
                 onClick = onComment
             )
+            HapticIconButton(
+                onClick = onCarousel,
+                modifier = Modifier.size(buttonSize).testTag("nowPlayingCarouselButton")
+            ) {
+                Icon(
+                    Icons.Rounded.ViewCarousel,
+                    contentDescription = stringResource(CoreCommonR.string.nowplaying_cover_carousel),
+                    modifier = Modifier.size(iconSize)
+                )
+            }
             HapticIconButton(
                 onClick = onMoreOptions,
                 modifier = Modifier.size(buttonSize)

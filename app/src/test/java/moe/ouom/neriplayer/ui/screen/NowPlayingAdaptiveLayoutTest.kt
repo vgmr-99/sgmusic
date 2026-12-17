@@ -231,16 +231,16 @@ class NowPlayingAdaptiveLayoutTest {
 
     @Test
     fun `top bar actions fit a narrow player pane without changing roomy panes`() {
-        assertEquals(40.dp, resolveNowPlayingTopBarButtonSize(160.dp, 58.dp, commentAvailable = true))
-        assertEquals(48.dp, resolveNowPlayingTopBarButtonSize(160.dp, 48.dp, commentAvailable = false))
+        assertEquals(32.dp, resolveNowPlayingTopBarButtonSize(160.dp, 58.dp, commentAvailable = true))
+        assertEquals(40.dp, resolveNowPlayingTopBarButtonSize(160.dp, 48.dp, commentAvailable = false))
         assertEquals(58.dp, resolveNowPlayingTopBarButtonSize(340.dp, 58.dp, commentAvailable = true))
     }
 
     @Test
     fun `phone header actions leave room for the track identity`() {
-        assertEquals(40.dp, resolveNowPlayingPhoneTopActionButtonSize(240.dp, 58.dp, commentAvailable = true))
-        assertEquals(48.dp, resolveNowPlayingPhoneTopActionButtonSize(240.dp, 48.dp, commentAvailable = false))
-        assertEquals(58.dp, resolveNowPlayingPhoneTopActionButtonSize(400.dp, 58.dp, commentAvailable = true))
+        assertEquals(30.dp, resolveNowPlayingPhoneTopActionButtonSize(240.dp, 58.dp, commentAvailable = true))
+        assertEquals(40.dp, resolveNowPlayingPhoneTopActionButtonSize(240.dp, 48.dp, commentAvailable = false))
+        assertEquals(50.dp, resolveNowPlayingPhoneTopActionButtonSize(400.dp, 58.dp, commentAvailable = true))
     }
 
     @Test

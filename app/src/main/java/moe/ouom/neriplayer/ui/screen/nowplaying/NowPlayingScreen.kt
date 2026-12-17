@@ -33,6 +33,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.LinearEasing
@@ -449,6 +450,7 @@ fun NowPlayingScreen(
 
     var showAddSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
+    var showCoverCarousel by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showCoverPageSourceBadge by remember { mutableStateOf(false) }
     var animateCoverPageSourceBadge by remember { mutableStateOf(true) }
@@ -751,7 +753,7 @@ fun NowPlayingScreen(
     var lyricShareInitialLine by remember(currentSong?.stableKey()) {
         mutableStateOf<LyricEntry?>(null)
     }
-    val queueDisplayState = if (showQueueSheet || showMoreOptions || lyricShareInitialLine != null) {
+    val queueDisplayState = if (showQueueSheet || showMoreOptions || showCoverCarousel || lyricShareInitialLine != null) {
         remember(queue, currentSong, shuffleEnabled, queueDisplayRevision) {
             PlayerManager.currentQueueDisplaySnapshot()
         }
@@ -962,20 +964,24 @@ fun NowPlayingScreen(
                     ProvideNowPlayingCoverPaletteColor(
                         coverAverageColor = coverOwner.displayedFrame
                             ?.decodedBitmap
-                            ?.let { bitmap -> bitmap.toArgbPaletteColor() }
+                            ?.let { bitmap -> bitmap.toArgbPaletteColor() },
+                        artwork = coverOwner.displayedFrame?.decodedBitmap
                     ) {
                     NowPlayingStyleShell(style = nowPlayingStyle) {
                     lyricsTransition.AnimatedContent(
                         transitionSpec = {
-                            (fadeIn(
+                            // 进歌词页：整页不做淡入，由标题 / 歌词 / 工具栏按编排错峰出现；
+                            // 回播放页：不反向错峰，整页跟统一弹簧淡入。
+                            // 两个方向的退出都只走一次快速淡出，避免拖沓。
+                            val enter = if (targetState) {
+                                EnterTransition.None
+                            } else {
+                                fadeIn(animationSpec = nowPlayingUnifiedSpring())
+                            }
+                            (enter togetherWith fadeOut(
                                 animationSpec = tween(
-                                    durationMillis = LyricsPageTransitionDurationMs,
-                                    easing = NeriMotion.Emphasized
-                                )
-                            ) togetherWith fadeOut(
-                                animationSpec = tween(
-                                    durationMillis = LyricsPageTransitionDurationMs,
-                                    easing = NeriMotion.Emphasized
+                                    durationMillis = LyricsPageExitDurationMs,
+                                    easing = NeriMotion.EmphasizedAccelerate
                                 )
                             )).using(nowPlayingLyricsSizeTransform(lyricsPredictiveBackPreviewActive))
                         }
@@ -1359,6 +1365,7 @@ fun NowPlayingScreen(
                                     onFavorite = onFavoriteCover,
                                     onComment = onCoverComment,
                                     onMoreOptions = onCoverMoreOptions,
+                                    onCarousel = { showCoverCarousel = true },
                                     phoneLandscape = phoneLandscape
                                 )
                             }
@@ -1394,6 +1401,7 @@ fun NowPlayingScreen(
                                         animatedVisibilityScope = this@AnimatedContent,
                                         onFavorite = onFavoriteCover,
                                         onComment = onCoverComment,
+                                        onCarousel = { showCoverCarousel = true },
                                         onMoreOptions = onCoverMoreOptions,
                                         modifier = Modifier.align(Alignment.CenterEnd)
                                     )
@@ -1889,6 +1897,15 @@ fun NowPlayingScreen(
                         NowPlayingLyricsCoverFlightLayer(coverFlight) { modifier ->
                             PassiveNowPlayingCoverImage(coverOwner, coverSource, modifier)
                         }
+                    }
+                    if (showCoverCarousel) {
+                        NowPlayingCoverCarousel(
+                            items = displayedQueueItems,
+                            currentIndex = currentIndexInDisplay,
+                            offlineMode = offlineMode,
+                            onPlay = { queueIndex -> PlayerManager.playFromQueue(queueIndex) },
+                            onDismiss = { showCoverCarousel = false }
+                        )
                     }
                 }
             }

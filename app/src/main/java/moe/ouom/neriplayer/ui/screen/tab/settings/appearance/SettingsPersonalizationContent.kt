@@ -451,6 +451,10 @@ internal fun SettingsPersonalizationControlsCard(
         .collectAsState(initial = true)
     val nowPlayingToolbarDockEnabled by autoSettingsRepository.nowPlayingToolbarDockEnabledFlow
         .collectAsState(initial = true)
+    val nowPlayingBackgroundFlowEnabled by autoSettingsRepository.nowPlayingBackgroundFlowEnabledFlow
+        .collectAsState(initial = true)
+    val nowPlayingLandscape3dEnabled by autoSettingsRepository.nowPlayingLandscape3dEnabledFlow
+        .collectAsState(initial = true)
     val playbackControlLayoutPreferences by settingsRepository
         .playbackControlLayoutPreferencesFlow.collectAsState(
             initial = settingsRepository.defaultPlaybackControlLayoutPreferences
@@ -482,6 +486,30 @@ internal fun SettingsPersonalizationControlsCard(
             autoSettingsRepository = autoSettingsRepository,
             scope = scope,
             state = toolbarDockState,
+            highlightTargetId = highlightTargetId,
+            highlightPulse = highlightPulse,
+            onHighlightFinished = onHighlightFinished
+        )
+        PersonalizationSwitchItem(
+            setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.NOW_PLAYING_BACKGROUND_FLOW_ENABLED),
+            checked = nowPlayingBackgroundFlowEnabled,
+            onCheckedChange = { enabled ->
+                scope.launch { autoSettingsRepository.setNowPlayingBackgroundFlowEnabled(enabled) }
+            },
+            enabled = true,
+            supportingContent = null,
+            highlightTargetId = highlightTargetId,
+            highlightPulse = highlightPulse,
+            onHighlightFinished = onHighlightFinished
+        )
+        PersonalizationSwitchItem(
+            setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.NOW_PLAYING_LANDSCAPE3D_ENABLED),
+            checked = nowPlayingLandscape3dEnabled,
+            onCheckedChange = { enabled ->
+                scope.launch { autoSettingsRepository.setNowPlayingLandscape3dEnabled(enabled) }
+            },
+            enabled = true,
+            supportingContent = null,
             highlightTargetId = highlightTargetId,
             highlightPulse = highlightPulse,
             onHighlightFinished = onHighlightFinished

@@ -14,6 +14,10 @@
     <string name="settings_liquid_glass_requires_clean">需切换到简洁风格</string>
     <string name="settings_nowplaying_immersive_mode">沉浸模式</string>
     <string name="settings_nowplaying_immersive_mode_desc">大封面布局：封面撑满宽度、标题左对齐，隐藏封面页歌词；在播放页长按播放键也可切换</string>
+    <string name="settings_nowplaying_background_flow">封面流动背景</string>
+    <string name="settings_nowplaying_background_flow_desc">播放页用封面生成缓慢流动的模糊背景；关闭后使用静态渐变底</string>
+    <string name="settings_nowplaying_landscape_3d">横屏 3D 效果</string>
+    <string name="settings_nowplaying_landscape_3d_desc">横屏播放页的歌词栏带 3D 透视倾斜，封面四边羽化融入背景；关闭后恢复平面歌词与方形封面</string>
     <string name="settings_nowplaying_style">播放页样式</string>
     <string name="settings_nowplaying_style_desc">切换播放页视觉：布局、进度条形状与播放按钮图标风格</string>
     <string name="nowplaying_style_classic">传统</string>

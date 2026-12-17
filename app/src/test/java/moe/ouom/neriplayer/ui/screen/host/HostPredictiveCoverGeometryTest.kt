@@ -7,7 +7,6 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VisibilityThreshold
@@ -67,6 +66,7 @@ import kotlin.math.abs
 import kotlin.math.E
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -538,9 +538,13 @@ class HostPredictiveCoverGeometryTest {
         composeRule.runOnIdle { dispatcher.onBackPressed() }
         assertRect(before.bounds, requireNotNull(flight.bounds), 1f)
         val frames = listOf(before) + advanceUntil("预备阶段提交仍需连续抵达封面") { atRest(false) }
-        val peakSpringSpeed = sqrt(Spring.StiffnessMediumLow) / E.toFloat()
+        val peakSpringSpeed = peakStepResponseSpeed(
+            stiffness = NeriMotion.SmoothStiffness,
+            dampingRatio = NeriMotion.SmoothDamping
+        )
+        // 提交时承接预览阶段的非零速度，阶跃响应的峰值速度只是近似上界，留 15% 余量
         assertSmooth(frames, growing = true,
-            speedPerMillis = peakSpringSpeed * rectDistance(Header, Cover) / 1_000f)
+            speedPerMillis = peakSpringSpeed * rectDistance(Header, Cover) / 1_000f * 1.15f)
         assertTrue("快速松手不能直接瞬切到封面: $frames",
             frames.any { it.bounds.width > before.bounds.width + 1f && it.bounds.width < Cover.width - 1f })
         assertEquals(listOf(true), backs)
@@ -596,9 +600,22 @@ class HostPredictiveCoverGeometryTest {
         assertTrue(flight.shouldDraw)
     }
 
+    /** 弹簧阶跃响应的峰值速度系数：临界阻尼为 ω/e，欠阻尼更高 */
+    private fun peakStepResponseSpeed(stiffness: Float, dampingRatio: Float): Float {
+        val omega = sqrt(stiffness)
+        val zeta = dampingRatio.coerceAtMost(1f)
+        if (zeta >= 1f - 1e-4f) return omega / E.toFloat()
+        val sqrtTerm = sqrt(1f - zeta * zeta)
+        val factor = kotlin.math.exp(-zeta * kotlin.math.atan(sqrtTerm / zeta) / sqrtTerm)
+        return omega * factor.toFloat()
+    }
+
     private fun originalSpringPreviewBounds(raw: Float): Rect = TargetBasedAnimation(
-        spring<Rect>(stiffness = Spring.StiffnessMediumLow,
-            visibilityThreshold = Rect.VisibilityThreshold),
+        spring<Rect>(
+            dampingRatio = NeriMotion.SmoothDamping,
+            stiffness = NeriMotion.SmoothStiffness,
+            visibilityThreshold = Rect.VisibilityThreshold
+        ),
         Rect.VectorConverter, Header, Cover
     ).getValueFromNanos((raw.toDouble() * transition.totalDurationNanos).roundToLong())
 

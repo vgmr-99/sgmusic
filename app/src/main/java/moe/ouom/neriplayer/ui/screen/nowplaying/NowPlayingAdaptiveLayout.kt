@@ -16,11 +16,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScalePage
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPreferences
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlSize
@@ -548,8 +552,16 @@ private fun NowPlayingWideLyricPane(
     lyrics: @Composable (Boolean) -> Unit,
     modifier: Modifier
 ) {
+    val settingsRepo = remember { AppContainer.settingsRepo }
+    val perspectiveEnabled by settingsRepo.nowPlayingLandscape3dEnabledFlow
+        .collectAsStateWithLifecycle(initialValue = true)
     Box(modifier = modifier.testTag("nowPlayingLyricPane")) {
-        Box(Modifier.fillMaxSize().padding(horizontal = if (compactHeight) 8.dp else 20.dp)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = if (compactHeight) 8.dp else 20.dp)
+                .wideLyricsPerspective(perspectiveEnabled)
+        ) {
             lyrics(compactHeight)
         }
     }
