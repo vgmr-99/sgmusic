@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.platform.search.api.client
+package moe.ouom.neriplayer.platform.search.api.client.chart
 
 /*
  * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
