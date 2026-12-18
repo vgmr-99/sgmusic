@@ -103,6 +103,8 @@ ALLOWED_DEPENDENCIES = {
     ":playback:logic": {":common", MODEL_MODULE},
     ":download:logic": {":common", MODEL_MODULE},
     ":lyrics": {":common", MODEL_MODULE, ":accompanist-lyrics-core"},
+    # 仓库内维护的上游分支（见 modules/lyrics/karaoke-ui/README.md），只依赖歌词核心
+    ":lyrics:karaoke-ui": {":accompanist-lyrics-core"},
     ":platform": {":common", ":database", ":lyrics", MODEL_MODULE, ":network"},
     ":sync": {":platform", ":common", MODEL_MODULE},
     ":listentogether": {":platform", ":common", MODEL_MODULE},
@@ -320,15 +322,16 @@ def reference_matches(reference, prefix):
 def production_package_owners(root, modules):
     packages = defaultdict(set)
     for module in modules:
-        directory = root / "modules" / module[1:].replace(":", "/") / "src/main"
-        for language in ("java", "kotlin"):
-            for source in source_files(directory / language):
-                text = source.read_text()
-                package = PACKAGE.search(text)
-                if package:
-                    packages[package[1]].add(module)
-                    for symbol in SOURCE_SYMBOL.findall(text):
-                        packages[f"{package[1]}.{symbol}"].add(module)
+        directory = root / "modules" / module[1:].replace(":", "/") / "src"
+        for source_set in ("main", "commonMain"):
+            for language in ("java", "kotlin"):
+                for source in source_files(directory / source_set / language):
+                    text = source.read_text()
+                    package = PACKAGE.search(text)
+                    if package:
+                        packages[package[1]].add(module)
+                        for symbol in SOURCE_SYMBOL.findall(text):
+                            packages[f"{package[1]}.{symbol}"].add(module)
     return {package: next(iter(owners)) for package, owners in packages.items() if len(owners) == 1}
 
 
@@ -479,13 +482,15 @@ def verify(root):
                 errors.append(f"{name}: undeclared dependency {dependency}")
             if name != MODEL_MODULE and dependency in unapproved:
                 errors.append(f"{name}: forbidden domain dependency {dependency}")
-        sources = [file for language in ("java", "kotlin")
-                   for file in source_files(directory / "src/main" / language)]
-        for source_set in ("main", "test", "androidTest", "testFixtures"):
+        sources = [file for source_set in ("main", "commonMain")
+                   for language in ("java", "kotlin")
+                   for file in source_files(directory / "src" / source_set / language)]
+        for source_set in ("main", "commonMain", "test", "commonTest",
+                           "androidTest", "commonAndroidTest", "testFixtures"):
             for language in ("java", "kotlin"):
                 source_root = directory / "src" / source_set / language
                 verify_packages(root, source_root, errors)
-                if source_set == "main":
+                if source_set in ("main", "commonMain"):
                     verify_directory_capacity(root, source_root, errors)
         if name == ":native":
             if sources:
