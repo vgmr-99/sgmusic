@@ -441,6 +441,7 @@ jobs:
 
       - name: Verify Native USB behavior before packaging
         run: |
+          chmod +x tools_pub/usb-async-lab
           tools_pub/usb-async-lab host-test \
             --manifest modules/native/src/main/cpp/tests/usb/config/run-manifest.example.yaml \
             --profile release-werror-asserts
