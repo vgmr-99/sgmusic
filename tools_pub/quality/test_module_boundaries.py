@@ -40,6 +40,19 @@ class ModuleBoundariesTest(unittest.TestCase):
         self.module(":platform", ":model")
         self.assertEqual([], verify(self.root))
 
+    def test_accepts_common_main_sources_and_lyrics_core_dependency(self):
+        # karaoke-ui 是仓库内维护的上游分支，源码在 src/commonMain/kotlin
+        # （library.common 约定将其并入 main source set），只依赖歌词核心。
+        self.module(":lyrics:karaoke-ui", ":accompanist-lyrics-core")
+        self.settings.write_text(
+            self.settings.read_text() + 'include(":accompanist-lyrics-core")\n')
+        directory = self.root / "modules/lyrics/karaoke-ui"
+        (directory / "src/main/java/sample/Sample.kt").unlink()
+        sources = directory / "src/commonMain/kotlin/sample"
+        sources.mkdir(parents=True)
+        (sources / "Sample.kt").write_text("package sample\nclass Sample\n")
+        self.assertEqual([], verify(self.root))
+
     def test_accepts_compile_only_framework_stubs_for_player(self):
         self.module(":playback:runtime")
         self.settings.write_text(self.settings.read_text() + 'include(":hidden-api")\n')
