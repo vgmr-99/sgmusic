@@ -77,9 +77,10 @@ class DefaultListenTogetherSongMapper(
 
     /** 平台歌曲（QQ/酷狗/酷我等）：频道与 audioId 原样保留，交给播放端自行解析取流 */
     private fun ListenTogetherTrack.toPlatformSong(): SongItem = SongItem(
-        id = audioId.hashCode().toLong().takeIf { it != 0L } ?: 1L,
-        name = name.orEmpty(),
-        artist = artist.orEmpty(),
+        id = platformSongId(),
+        // name/artist 在 ListenTogetherTrack 上是非空 String，orEmpty 是冗余分支
+        name = name,
+        artist = artist,
         album = album.orEmpty(),
         albumId = 0L,
         durationMs = durationMs,
@@ -87,6 +88,12 @@ class DefaultListenTogetherSongMapper(
         channelId = channelId,
         audioId = audioId
     )
+
+    /** 平台歌曲没有数值 id，用 audioId 的哈希充当稳定 id；哈希为 0 时回退 1，避免与未设置 id 混淆 */
+    private fun ListenTogetherTrack.platformSongId(): Long {
+        val hash = audioId.hashCode().toLong()
+        return if (hash != 0L) hash else 1L
+    }
 
     override fun SongItem.toListenTogetherTrackOrNull(includeLocal: Boolean): ListenTogetherTrack? {
         if (isServerSong()) return null
