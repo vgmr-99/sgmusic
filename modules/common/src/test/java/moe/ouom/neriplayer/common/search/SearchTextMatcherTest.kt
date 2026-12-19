@@ -18,10 +18,10 @@ class SearchTextMatcherTest {
 
     @Test
     fun `tokensOf preserves camel case word boundaries`() {
-        assertTrue(SearchTextMatcher.matches("np", "Timbre"))
+        assertTrue(SearchTextMatcher.matches("np", "NeriPlayer"))
         assertEquals(
             listOf("neriplayer", "neri", "player", "np"),
-            SearchTextMatcher.tokensOf("Timbre")
+            SearchTextMatcher.tokensOf("NeriPlayer")
         )
         assertEquals(
             listOf("youtubemusic", "you", "tube", "music", "ytm"),
