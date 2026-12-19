@@ -2271,7 +2271,8 @@
       "kotlin.*",
       "kotlinx.*",
       "moe.ouom.neriplayer.common.auth.AuthBundleCodec*",
-      "org.json.*"
+      "org.json.*",
+      "moe.ouom.neriplayer.common.auth.DecodedAuthBundle*"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -2591,7 +2592,8 @@
       "kotlin.*",
       "kotlinx.*",
       "moe.ouom.neriplayer.common.auth.AuthBundleCodec*",
-      "org.json.*"
+      "org.json.*",
+      "moe.ouom.neriplayer.common.auth.DecodedAuthBundle*"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -3380,7 +3382,8 @@
       "android.*",
       "java.*",
       "javax.*",
-      "kotlinx.*"
+      "kotlinx.*",
+      "okio.*"
     ],
     "bridges": {},
     "descriptor_only": []
