@@ -140,6 +140,13 @@ class ListenTogetherSongMapperTest {
             // 平台歌曲不能与同 audioId 的网易云歌曲互相匹配，否则房主/听众会被当成两首歌
             assertFalse(song.sameTrackAs(testTrack("mid-1", "netease").toSongItem()))
         }
+        // 专辑非空时原样保留；audioId 哈希为 0（空字符串）时 id 回退 1，其余用哈希充当稳定 id
+        val withAlbum = testTrack("mid-2", "qq").copy(album = "Album").toSongItem()
+        assertEquals("Album", withAlbum.album)
+        assertEquals("mid-2".hashCode().toLong(), withAlbum.id)
+        val zeroHash = testTrack("", "qq").toSongItem()
+        assertEquals(1L, zeroHash.id)
+        assertEquals("", zeroHash.album)
         // 出站映射同样保留平台身份
         val outbound = requireNotNull(testSong("mid-1", "qq").toListenTogetherTrackOrNull())
         assertEquals("qq", outbound.channelId)
