@@ -27,18 +27,20 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.auth.GenericCookieAuthRepository
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 登录账号的个人歌单：QQ 音乐（fcg_user_diss + fcg_ucc_getcdinfo_byids_cp）。
- * 酷狗/酷我的用户歌单接口协议不同，后续接入；无登录态返回 null。
+ * 登录账号的个人歌单：QQ 音乐（fcg_user_diss）与酷狗（/v7/get_all_list）。
+ * 无登录态返回 null。
  */
 class AccountPlaylistApi(
     private val client: OkHttpClient,
-    private val qqCookieRepo: GenericCookieAuthRepository?
+    private val qqCookieRepo: GenericCookieAuthRepository?,
+    private val kugouCookieRepo: GenericCookieAuthRepository? = null
 ) {
     data class AccountPlaylist(
         val id: String,
@@ -125,6 +127,160 @@ class AccountPlaylistApi(
         }
     }
 
+    /** 酷狗歌单内歌曲（/v3/get_list_info，android 签名）。失败返回 null。 */
+    suspend fun kugouPlaylistTracks(playlistId: String): List<AccountSong>? {
+        val repo = kugouCookieRepo ?: return null
+        val cookies = repo.getCookiesOnce()
+        val token = cookies.entries.firstOrNull { it.key.equals("token", true) }?.value.orEmpty()
+        val userid = cookies.entries.firstOrNull { it.key.equals("userid", true) }?.value.orEmpty()
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val dataArray = org.json.JSONArray().apply {
+                    put(org.json.JSONObject().put("global_collection_id", playlistId))
+                }
+                val body = org.json.JSONObject().apply {
+                    put("data", dataArray)
+                    put("userid", userid.toLongOrNull() ?: 0L)
+                    put("token", token)
+                }
+                val bodyText = body.toString()
+                val clientTime = (System.currentTimeMillis() / 1000L).toString()
+                val urlParams = linkedMapOf(
+                    "dfid" to "-", "mid" to "undefined", "uuid" to "-",
+                    "appid" to "1005", "clientver" to "20489", "clienttime" to clientTime
+                )
+                urlParams["signature"] = kugouAndroidSignature(urlParams, bodyText)
+                val url = "https://gateway.kugou.com/v3/get_list_info".toHttpUrl().newBuilder().apply {
+                    urlParams.forEach { (k, v) -> addQueryParameter(k, v) }
+                }.build()
+                val request = okhttp3.Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi")
+                    .header("Content-Type", "application/json")
+                    .header("x-router", "pubsongs.kugou.com")
+                    .header("dfid", "-")
+                    .header("clienttime", clientTime)
+                    .header("mid", "undefined")
+                    .post(okhttp3.RequestBody.create("application/json".toMediaType(), bodyText))
+                    .build()
+                val result: List<AccountSong>? = client.newCall(request).execute().use { response ->
+                    val text = response.body.string()
+                    if (!response.isSuccessful) null
+                    else {
+                        val root = org.json.JSONObject(text)
+                        val data = root.optJSONObject("data")
+                        val info = data?.optJSONObject("info")
+                        val list = info?.optJSONArray("list")
+                            ?: data?.optJSONArray("list")
+                            ?: root.optJSONArray("list")
+                        if (list == null) null
+                        else buildList<AccountSong> {
+                            for (i in 0 until list.length()) {
+                                val song = list.optJSONObject(i) ?: continue
+                                val hash = song.optString("hash", song.optString("filehash")).trim()
+                                val name = song.optString("songname", song.optString("name")).trim()
+                                if (hash.isBlank() || name.isBlank()) continue
+                                val singers = song.optJSONArray("singer")
+                                val artist = buildList {
+                                    for (s in 0 until (singers?.length() ?: 0)) {
+                                        singers?.optJSONObject(s)?.optString("name")?.trim()?.takeIf { it.isNotEmpty() }
+                                            ?.let { add(it) }
+                                    }
+                                }.joinToString("/")
+                                add(
+                                    AccountSong(
+                                        audioId = hash,
+                                        name = name,
+                                        artist = artist,
+                                        album = song.optString("albumname", song.optString("album")),
+                                        durationMs = song.optLong("duration", 0L) * 1000L,
+                                        coverUrl = song.optString("cover", song.optString("pic")).takeIf { it.isNotBlank() }
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                result
+            }.onFailure {
+                NPLogger.w("NERI-AccountPlaylist", "kugou tracks failed: ${it.message}")
+            }.getOrNull()
+        }
+    }
+
+    /** 酷狗用户歌单（/v7/get_all_list，android 签名 + token/userid）。失败返回 null。 */
+    suspend fun kugouUserPlaylists(): List<AccountPlaylist>? {
+        val repo = kugouCookieRepo ?: return null
+        val cookies = repo.getCookiesOnce()
+        val token = cookies.entries.firstOrNull { it.key.equals("token", true) }?.value.orEmpty()
+        val userid = cookies.entries.firstOrNull { it.key.equals("userid", true) }?.value.orEmpty()
+        if (token.isBlank() || userid.isBlank()) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val body = org.json.JSONObject().apply {
+                    put("userid", userid.toLongOrNull() ?: 0L)
+                    put("token", token)
+                    put("total_ver", 979)
+                    put("type", 2)
+                    put("page", 1)
+                    put("pagesize", 30)
+                }
+                val bodyText = body.toString()
+                val clientTime = (System.currentTimeMillis() / 1000L).toString()
+                val urlParams = linkedMapOf(
+                    "dfid" to "-", "mid" to "undefined", "uuid" to "-",
+                    "appid" to "1005", "clientver" to "20489", "clienttime" to clientTime,
+                    "plat" to "1", "userid" to userid, "token" to token
+                )
+                urlParams["signature"] = kugouAndroidSignature(urlParams, bodyText)
+                val url = "https://gateway.kugou.com/v7/get_all_list".toHttpUrl().newBuilder().apply {
+                    urlParams.forEach { (k, v) -> addQueryParameter(k, v) }
+                }.build()
+                val request = okhttp3.Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi")
+                    .header("Content-Type", "application/json")
+                    .header("x-router", "cloudlist.service.kugou.com")
+                    .header("dfid", "-")
+                    .header("clienttime", clientTime)
+                    .header("mid", "undefined")
+                    .post(okhttp3.RequestBody.create("application/json".toMediaType(), bodyText))
+                    .build()
+                val result: List<AccountPlaylist>? = client.newCall(request).execute().use { response ->
+                    val text = response.body.string()
+                    if (!response.isSuccessful) null
+                    else {
+                        val root = org.json.JSONObject(text)
+                        val data = root.optJSONObject("data")
+                        val list = data?.optJSONArray("lists")
+                            ?: data?.optJSONArray("list")
+                            ?: data?.optJSONArray("data")
+                        if (list == null) null
+                        else buildList<AccountPlaylist> {
+                            for (i in 0 until list.length()) {
+                                val item = list.optJSONObject(i) ?: continue
+                                val id = item.optString("listid", item.optString("gid", item.optString("id"))).trim()
+                                val name = item.optString("listname", item.optString("name")).trim()
+                                if (id.isBlank() || name.isBlank()) continue
+                                add(
+                                    AccountPlaylist(
+                                        id = id,
+                                        name = name,
+                                        coverUrl = item.optString("cover", item.optString("pic")).trim(),
+                                        trackCount = item.optInt("songcount", item.optInt("total", 0))
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                result
+            }.onFailure {
+                NPLogger.w("NERI-AccountPlaylist", "kugou playlists failed: ${it.message}")
+            }.getOrNull()
+        }
+    }
+
     private fun fetchList(url: okhttp3.HttpUrl, cookieString: String): JSONObject? {
         val request = Request.Builder()
             .url(url)
@@ -160,6 +316,19 @@ class AccountPlaylistApi(
                     )
                 )
             }
+        }
+    }
+
+    companion object {
+        private const val KUGOU_ANDROID_SALT = "OIlwieks28dk2k092lksi2UIkp"
+
+        /** 酷狗 android 签名：MD5(盐 + 排序 key=value 串 + body + 盐)。 */
+        internal fun kugouAndroidSignature(params: Map<String, String>, body: String): String {
+            val joined = params.entries.sortedBy { it.key }
+                .joinToString("") { "${it.key}=${it.value}" }
+            val digest = java.security.MessageDigest.getInstance("MD5")
+                .digest((KUGOU_ANDROID_SALT + joined + body + KUGOU_ANDROID_SALT).toByteArray(Charsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(java.util.Locale.US, it.toInt() and 0xff) }
         }
     }
 }

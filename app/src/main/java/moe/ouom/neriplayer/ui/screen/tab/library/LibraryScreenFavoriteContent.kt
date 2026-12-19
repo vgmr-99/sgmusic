@@ -56,6 +56,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -722,46 +723,120 @@ internal fun favoriteSourceLabel(source: String): String {
 
 @Composable
 internal fun QqMusicPlaylistList(
-    listState: LazyListState
+    listState: LazyListState,
+    platform: LibraryTab = LibraryTab.QQMUSIC,
+    onPlaylistClick: (playlistId: String, playlistName: String) -> Unit = { _, _ -> }
 ) {
     val miniPlayerHeight = LocalMiniPlayerHeight.current
-
     val cardShape = neriRoundedShape(12.dp)
+    val isQq = platform.asVisibleLibraryTab() == LibraryTab.QQMUSIC
+    val channel = if (isQq) "qq" else "kugou"
+    val platformLabel = if (isQq) "QQ 音乐" else "酷狗音乐"
+
+    val qqBundle by AppContainer.qqCookieRepo.bundleFlow.collectAsStateWithLifecycle(
+        initialValue = AppContainer.qqCookieRepo.getBundleOnce()
+    )
+    val kugouBundle by AppContainer.kugouCookieRepo.bundleFlow.collectAsStateWithLifecycle(
+        initialValue = AppContainer.kugouCookieRepo.getBundleOnce()
+    )
+    val qqHasAuth = AppContainer.qqCookieRepo.hasRequiredCookies(qqBundle.cookies)
+    val kugouHasAuth = AppContainer.kugouCookieRepo.hasRequiredCookies(kugouBundle.cookies)
+    val hasAuth = if (isQq) qqHasAuth else kugouHasAuth
+
+    var playlists by remember(platform) {
+        mutableStateOf<List<moe.ouom.neriplayer.platform.account.AccountPlaylistApi.AccountPlaylist>?>(null)
+    }
+    var loading by remember(platform) { mutableStateOf(true) }
+
+    LaunchedEffect(platform, hasAuth) {
+        if (!hasAuth) {
+            playlists = emptyList()
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        playlists = runCatching {
+            if (isQq) {
+                AppContainer.accountPlaylistApi.qqUserPlaylists()
+            } else {
+                AppContainer.accountPlaylistApi.kugouUserPlaylists()
+            }
+        }.onFailure {
+            moe.ouom.neriplayer.common.logging.NPLogger.w("NERI-AccountPlaylist", "load failed: ${it.message}")
+        }.getOrNull()
+        loading = false
+    }
+
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + miniPlayerHeight),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // QQ/酷狗/酷我登录与个人歌单暂时下线（稳定性待验证），恢复时从此处接入 AccountPlaylistApi
-        item {
-            Card(
-                shape = cardShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = Color.Transparent
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .clip(cardShape)
-            ) {
+        if (!hasAuth) {
+            item {
+                Card(
+                    shape = cardShape,
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).clip(cardShape)
+                ) {
+                    ListItem(
+                        headlineContent = { Text("登录 $platformLabel 查看个人歌单") },
+                        supportingContent = {
+                            Text("请到 设置 → 第三方平台登录 扫码授权，登录后这里会显示你的歌单", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(56.dp)
+                            )
+                        }
+                    )
+                }
+            }
+        } else if (loading) {
+            item {
+                Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+        } else if (playlists.isNullOrEmpty()) {
+            item {
                 ListItem(
-                    headlineContent = { Text(stringResource(CoreCommonR.string.library_qqmusic_coming)) },
-                    supportingContent = {
-                        Text(stringResource(CoreCommonR.string.library_coming_soon), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = Color.Transparent
-                    ),
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(56.dp)
-                        )
-                    }
+                    headlineContent = { Text("暂无歌单或加载失败") },
+                    supportingContent = { Text("切换平台再切回可重试", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                 )
+            }
+        } else {
+            items(playlists.orEmpty(), key = { it.id }) { playlist ->
+                Card(
+                    shape = cardShape,
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .clip(cardShape)
+                        .clickable { onPlaylistClick("$channel:${playlist.id}", playlist.name) }
+                ) {
+                    ListItem(
+                        headlineContent = { Text(playlist.name, maxLines = 1) },
+                        supportingContent = { Text("${playlist.trackCount} 首") },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            AsyncImage(
+                                model = playlist.coverUrl,
+                                contentDescription = null,
+                                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                    )
+                }
             }
         }
     }

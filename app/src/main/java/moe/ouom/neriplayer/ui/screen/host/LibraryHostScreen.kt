@@ -419,6 +419,7 @@ fun LibraryHostScreen(
     val youtubeMusicListSaver: Saver<LazyListState, *> = LazyListState.Saver
     val biliListSaver: Saver<LazyListState, *> = LazyListState.Saver
     val qqMusicListSaver: Saver<LazyListState, *> = LazyListState.Saver
+    val kugouMusicListSaver: Saver<LazyListState, *> = LazyListState.Saver
 
     val localListState = rememberSaveable(saver = localListSaver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
@@ -439,6 +440,9 @@ fun LibraryHostScreen(
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
     val qqMusicListState = rememberSaveable(saver = qqMusicListSaver) {
+        LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
+    }
+    val kugouMusicListState = rememberSaveable(saver = kugouMusicListSaver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
     val topAppBarState = rememberTopAppBarState()
@@ -584,6 +588,7 @@ fun LibraryHostScreen(
                                     scope.launch { youtubeMusicListState.scrollToItem(0) }
                                     scope.launch { biliListState.scrollToItem(0) }
                                     scope.launch { qqMusicListState.scrollToItem(0) }
+                                    scope.launch { kugouMusicListState.scrollToItem(0) }
                                 },
                                 { localListState.firstVisibleItemTopPx() },
                                 { favoriteListState.firstVisibleItemTopPx() },
@@ -591,7 +596,8 @@ fun LibraryHostScreen(
                                 { neteaseAlbumState.firstVisibleItemTopPx() },
                                 { youtubeMusicListState.firstVisibleItemTopPx() },
                                 { biliListState.firstVisibleItemTopPx() },
-                                { qqMusicListState.firstVisibleItemTopPx() }
+                                { qqMusicListState.firstVisibleItemTopPx() },
+                                { kugouMusicListState.firstVisibleItemTopPx() }
                             )
                             LibraryScreen(
                             initialTab = selectedTab,
@@ -603,6 +609,7 @@ fun LibraryHostScreen(
                             youtubeMusicListState = youtubeMusicListState,
                             biliListState = biliListState,
                             qqMusicListState = qqMusicListState,
+                            kugouMusicListState = kugouMusicListState,
                             topAppBarState = topAppBarState,
                             offlineMode = offlineMode,
                             onLocalPlaylistClick = { playlist ->

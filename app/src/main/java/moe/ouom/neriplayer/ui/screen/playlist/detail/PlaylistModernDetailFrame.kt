@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistFastScrollOverlay
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -126,6 +127,8 @@ internal fun PlaylistModernDetailFrame(
     selectionActions: @Composable RowScope.() -> Unit = {},
     beforeList: @Composable ColumnScope.(Color) -> Unit = {},
     playbackActions: @Composable () -> Unit,
+    fastScrollLeadingItems: Int = 0,
+    fastScrollTitleAt: (Int) -> String? = { null },
     content: LazyListScope.() -> Unit,
     overlays: @Composable () -> Unit = {}
 ) {
@@ -478,6 +481,14 @@ internal fun PlaylistModernDetailFrame(
                             }
                         }
                     }
+                    PlaylistFastScrollOverlay(
+                        listState = listState,
+                        leadingItemCount = fastScrollLeadingItems,
+                        titleAt = fastScrollTitleAt,
+                        trackBottomPadding = miniPlayerHeight +
+                            if (onLocatePlaying != null) 88.dp else 16.dp,
+                        capsuleBottomPadding = 16.dp + miniPlayerHeight
+                    )
                     if (onLocatePlaying != null) {
                         HapticFloatingActionButton(
                             onClick = onLocatePlaying,

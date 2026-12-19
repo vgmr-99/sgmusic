@@ -119,20 +119,23 @@ private fun FixedSegmentedTabs(
             .padding(SegmentedInset)
     ) {
         val segmentWidth: Dp = maxWidth / labels.size
+        val hasSelection = selectedIndex in labels.indices
         val thumbOffset by animateDpAsState(
             targetValue = segmentWidth * selectedIndex.coerceIn(0, labels.lastIndex),
             animationSpec = NeriMotion.snappy(Dp.VisibilityThreshold),
             label = "clean_segmented_thumb"
         )
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffset)
-                .width(segmentWidth)
-                .fillMaxHeight()
-                .shadow(1.dp, CircleShape, clip = false)
-                .clip(CircleShape)
-                .background(cleanSegmentThumbColor())
-        )
+        if (hasSelection) {
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffset)
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .shadow(1.dp, CircleShape, clip = false)
+                    .clip(CircleShape)
+                    .background(cleanSegmentThumbColor())
+            )
+        }
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
             labels.forEachIndexed { index, label ->
                 val selected = index == selectedIndex

@@ -85,8 +85,11 @@ class AccountDirectSourceResolver(
     private suspend fun resolveQQ(songmid: String, name: String): Resolved? {
         val cookies = qqCookieRepo?.getCookiesOnce().orEmpty()
         val uin = cookies.entries.firstOrNull { it.key.equals("uin", true) }?.value ?: return null
-        val hasKey = cookies.keys.any {
-            it.equals("qqmusic_key", true) || it.equals("qm_keystore", true)
+        val hasKey = cookies.entries.any { (key, value) ->
+            value.isNotBlank() && (
+                key.equals("qqmusic_key", true) || key.equals("qm_keyst", true) ||
+                    key.equals("qm_keystore", true) || key.equals("musickey", true)
+                )
         }
         if (!hasKey) {
             NPLogger.d("NERI-AccountDirect", "qq: no music key cookie, skip")
@@ -285,8 +288,12 @@ class AccountDirectSourceResolver(
      */
     private suspend fun resolveKuwo(rid: String, name: String): Resolved? {
         val cookies = kuwoCookieRepo?.getCookiesOnce().orEmpty()
-        val loggedIn = cookies.keys.any {
-            it.equals("uid", true) || it.equals("kuwo_id", true) || it.equals("token", true)
+        val loggedIn = cookies.entries.any { (key, value) ->
+            value.isNotBlank() && value != "0" && (
+                key.equals("userid", true) || key.equals("uid", true) ||
+                    key.equals("kuwo_id", true) || key.equals("token", true) ||
+                    key.equals("sid", true)
+                )
         }
         if (!loggedIn) {
             NPLogger.d("NERI-AccountDirect", "kuwo: no login cookie, skip")

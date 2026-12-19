@@ -141,4 +141,20 @@
     <string name="link_playlist_import_default_name">%1$s 导入歌单</string>
     <string name="library_account_login_required">Sign in to view your playlists: Settings > Platform sign-in</string>
     <string name="library_load_failed">Load failed, pull to retry</string>
+    <string name="account_playlist_play_all">全部播放</string>
+    <string name="account_playlist_add_to_queue">加入队列</string>
+    <string name="account_playlist_download_all">下载全部</string>
+    <string name="account_playlist_import_local">导入本地</string>
+    <string name="account_playlist_queued">已加入播放队列（%1$d 首）</string>
+    <string name="account_playlist_download_started">已开始下载 %1$d 首歌曲</string>
+    <string name="account_playlist_refresh">刷新歌单</string>
+    <string name="account_playlist_track_count">共 %1$d 首</string>
+    <string name="account_playlist_play_next">下一首播放</string>
+    <string name="library_tab_kugou">酷狗音乐</string>
+    <string name="library_platform_selector_desc">选择音乐平台</string>
+    <string name="library_platform_logged_in">已登录</string>
+    <string name="library_platform_not_logged_in">未登录</string>
+    <string name="playlist_fast_scroll_top">回顶</string>
+    <string name="playlist_fast_scroll_bottom">到底</string>
+    <string name="playlist_fast_scroll_position">%1$d / %2$d</string>
 </resources>

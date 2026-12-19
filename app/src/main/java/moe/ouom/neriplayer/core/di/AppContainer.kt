@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.di
 
 import moe.ouom.neriplayer.platform.auth.GenericCookieAuthRepository
+import moe.ouom.neriplayer.platform.auth.PlatformCookieNormalizers
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicResourceInterceptor
@@ -317,8 +318,9 @@ object AppContainer {
         GenericCookieAuthRepository(
             application,
             "neri_qq_auth",
-            listOf("uin", "qqmusic_key", "qm_keystore"),
-            "NERI-QQAuth"
+            listOf("qqmusic_key", "qm_keyst", "qm_keystore"),
+            "NERI-QQAuth",
+            PlatformCookieNormalizers::qq
         )
     }
     val kugouCookieRepo by lazy {
@@ -326,15 +328,18 @@ object AppContainer {
             application,
             "neri_kugou_auth",
             listOf("token", "userid"),
-            "NERI-KugouAuth"
+            "NERI-KugouAuth",
+            PlatformCookieNormalizers::kugou
         )
     }
     val kuwoCookieRepo by lazy {
         GenericCookieAuthRepository(
             application,
             "neri_kuwo_auth",
-            listOf("uid", "kuwo_id", "token"),
-            "NERI-KuwoAuth"
+            // 酷我网页登录后的主凭证是 userid（兼容旧字段 uid/kuwo_id/token）
+            listOf("userid", "uid", "kuwo_id", "token"),
+            "NERI-KuwoAuth",
+            PlatformCookieNormalizers::kuwo
         )
     }
     internal val youtubeAuthAutoRefreshManager by lazy {
@@ -676,7 +681,8 @@ object AppContainer {
     val accountPlaylistApi by lazy {
         moe.ouom.neriplayer.platform.account.AccountPlaylistApi(
             client = sharedOkHttpClient,
-            qqCookieRepo = qqCookieRepo
+            qqCookieRepo = qqCookieRepo,
+            kugouCookieRepo = kugouCookieRepo
         )
     }
     // 音源音质检测：用独立 QuickJS 实例探测，不影响播放链路

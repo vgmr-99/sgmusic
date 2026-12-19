@@ -174,7 +174,7 @@ internal class SettingsAccountAuthController(
         }
     }
 
-    /** Cookie 导入：写库并返回是否成功（有有效键值才算成功） */
+    /** Cookie 导入：写库并返回是否成功（需包含该平台的有效登录凭证才算成功） */
     fun importGenericCookies(platform: SettingsAccountPlatform, raw: String): Boolean {
         val cookies = parseGenericCookie(raw)
         if (cookies.isEmpty()) return false
@@ -184,6 +184,7 @@ internal class SettingsAccountAuthController(
             SettingsAccountPlatform.Kuwo -> AppContainer.kuwoCookieRepo
             else -> null
         } ?: return false
+        if (!repo.hasRequiredCookies(cookies)) return false
         repo.mergeCookies(cookies)
         return true
     }

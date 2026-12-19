@@ -234,9 +234,23 @@ class GenericWebLoginActivity : ComponentActivity() {
             NPLogger.d("NERI-WebLogin", "${platform.name} submit with no cookies")
             return
         }
+        val repository = repo()
+        // 未登录浏览也会种设备 cookie，必须校验关键登录凭证，避免「提示成功但仍是未登录」
+        if (repository == null || !repository.hasRequiredCookies(collected)) {
+            NPLogger.d(
+                "NERI-WebLogin",
+                "${platform.name} submit without login credential, keys=${collected.keys}"
+            )
+            android.widget.Toast.makeText(
+                this,
+                "未检测到登录凭证，请先完成登录后再点「完成登录」",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         submitted = true
         lifecycleScope.launch {
-            repo()?.mergeCookies(collected)
+            repository.mergeCookies(collected)
             NPLogger.d("NERI-WebLogin", "${platform.name} saved cookieKeys=${collected.keys}")
             setResult(RESULT_OK, Intent().putExtra(RESULT_SUCCESS, true))
             finish()

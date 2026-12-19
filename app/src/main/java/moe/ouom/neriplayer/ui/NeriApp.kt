@@ -1574,11 +1574,16 @@ private fun NeriAppContent(
                         onSongClickWithSourceRoute = ::playSongsAndOpenNowPlaying,
                         onPlayBiliAudioWithSourceRoute = ::playBiliAudioAndOpenNowPlayingWithSource,
                         onPlayBiliPartsWithSourceRoute = ::playBiliPartsAndOpenNowPlayingWithSource,
-                        onOpenAccountPlaylist = { playlistId, playlistName ->
+                        onOpenAccountPlaylist = { rawId, playlistName ->
+                            // rawId 形如 "qq:<id>" 或 "kugou:<id>"
+                            val (channel, playlistId) = if (rawId.contains(":")) {
+                                val parts = rawId.split(":", limit = 2)
+                                parts[0] to parts[1]
+                            } else "qq" to rawId
                             val encoded = java.net.URLEncoder.encode(playlistName, "UTF-8")
                             navController.navigate(
                                 Destinations.AccountPlaylistDetail.route
-                                    .replace("{channelId}", "qq")
+                                    .replace("{channelId}", channel)
                                     .replace("{playlistId}", playlistId)
                                     .replace("{playlistName}", encoded)
                             )

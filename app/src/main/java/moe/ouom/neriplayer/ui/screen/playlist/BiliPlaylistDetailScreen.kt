@@ -103,6 +103,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.actions.BiliVideoSkipIntervalsSh
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistFastScrollOverlay
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
@@ -822,6 +823,15 @@ fun BiliPlaylistDetailScreen(
                         }
                     }
                     }
+
+                    PlaylistFastScrollOverlay(
+                        listState = listState,
+                        leadingItemCount = 2,
+                        titleAt = { index -> displayedVideos.getOrNull(index - 2)?.title },
+                        trackBottomPadding = miniPlayerHeight +
+                            if (currentVideoIndex >= 0) 88.dp else 16.dp,
+                        capsuleBottomPadding = 16.dp + miniPlayerHeight
+                    )
 
                     if (currentVideoIndex >= 0) {
                         HapticFloatingActionButton(

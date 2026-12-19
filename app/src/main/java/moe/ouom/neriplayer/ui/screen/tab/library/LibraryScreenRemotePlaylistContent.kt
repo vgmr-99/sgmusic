@@ -33,22 +33,31 @@ import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -79,12 +88,15 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
@@ -99,9 +111,13 @@ import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.R as AppR
 @Composable
 internal fun LibraryMainTabs(
-    tabs: List<LibraryTab>,
-    selectedTabIndex: Int,
-    onTabSelected: (Int) -> Unit
+    fixedTabs: List<LibraryTab>,
+    platformTabs: List<LibraryTab>,
+    selectedPlatform: LibraryTab,
+    platformActive: Boolean,
+    fixedSelectedIndex: Int,
+    onFixedSelected: (Int) -> Unit,
+    onPlatformSelected: (LibraryTab) -> Unit
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -111,34 +127,114 @@ internal fun LibraryMainTabs(
     ) {
         if (NeriDesign.isClean) {
             CleanSegmentedTabs(
-                labels = tabs.map { stringResource(it.labelResId) },
-                selectedIndex = selectedTabIndex,
-                onSelected = onTabSelected,
+                labels = fixedTabs.map { stringResource(it.labelResId) },
+                selectedIndex = fixedSelectedIndex,
+                onSelected = onFixedSelected,
                 modifier = Modifier.weight(1f)
             )
-        } else AdvancedGlassSurface(
-            role = AdvancedGlassRole.ScreenTopTab,
-            modifier = Modifier
-                .weight(1f)
-                .clip(LibraryPrimaryTabShape),
-            shape = LibraryPrimaryTabShape
-        ) {
-            PrimaryScrollableTabRow(
-                selectedTabIndex = selectedTabIndex,
-                edgePadding = 8.dp,
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth()
+        } else {
+            AdvancedGlassSurface(
+                role = AdvancedGlassRole.ScreenTopTab,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(LibraryPrimaryTabShape),
+                shape = LibraryPrimaryTabShape
             ) {
-                tabs.forEachIndexed { index, tab ->
-                    Tab(
-                        selected = selectedTabIndex == index,
-                        onClick = { onTabSelected(index) },
-                        selectedContentColor = MaterialTheme.colorScheme.primary,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        text = { Text(stringResource(tab.labelResId)) }
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    fixedTabs.forEachIndexed { index, tab ->
+                        Tab(
+                            selected = fixedSelectedIndex == index,
+                            onClick = { onFixedSelected(index) },
+                            selectedContentColor = MaterialTheme.colorScheme.primary,
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = { Text(stringResource(tab.labelResId)) }
+                        )
+                    }
                 }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        PlatformSelectorChip(
+            platformTabs = platformTabs,
+            selectedPlatform = selectedPlatform,
+            platformActive = platformActive,
+            onPlatformSelected = onPlatformSelected
+        )
+    }
+}
+
+@Composable
+private fun PlatformSelectorChip(
+    platformTabs: List<LibraryTab>,
+    selectedPlatform: LibraryTab,
+    platformActive: Boolean,
+    onPlatformSelected: (LibraryTab) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    val contentColor = if (platformActive) colors.primary else colors.onSurfaceVariant
+    val containerColor = if (platformActive) {
+        colors.primary.copy(alpha = 0.14f)
+    } else {
+        colors.onSurface.copy(alpha = 0.06f)
+    }
+    Box {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .clip(CircleShape)
+                .background(containerColor)
+                .clickable(role = Role.Button) {
+                    context.performHapticFeedback()
+                    expanded = true
+                }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(selectedPlatform.labelResId),
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 96.dp)
+            )
+            Icon(
+                imageVector = Icons.Filled.ArrowDropDown,
+                contentDescription = stringResource(CoreCommonR.string.library_platform_selector_desc),
+                tint = contentColor,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            platformTabs.forEach { tab ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(tab.labelResId)) },
+                    trailingIcon = if (tab == selectedPlatform) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        expanded = false
+                        context.performHapticFeedback()
+                        onPlatformSelected(tab)
+                    }
+                )
             }
         }
     }

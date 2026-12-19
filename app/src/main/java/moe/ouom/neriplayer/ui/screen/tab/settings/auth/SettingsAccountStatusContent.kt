@@ -89,6 +89,19 @@ internal fun SettingsLoginExpandedContent(
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow.collectAsStateWithLifecycle(
         initialValue = YouTubeFeatureGate.isEnabled()
     )
+    // QQ / 酷狗 / 酷我：扫码登录 cookie 仓库，collect bundle 驱动状态刷新
+    val qqBundle by AppContainer.qqCookieRepo.bundleFlow.collectAsStateWithLifecycle(
+        initialValue = AppContainer.qqCookieRepo.getBundleOnce()
+    )
+    val kugouBundle by AppContainer.kugouCookieRepo.bundleFlow.collectAsStateWithLifecycle(
+        initialValue = AppContainer.kugouCookieRepo.getBundleOnce()
+    )
+    val kuwoBundle by AppContainer.kuwoCookieRepo.bundleFlow.collectAsStateWithLifecycle(
+        initialValue = AppContainer.kuwoCookieRepo.getBundleOnce()
+    )
+    val qqHasSaved = AppContainer.qqCookieRepo.hasRequiredCookies(qqBundle.cookies)
+    val kugouHasSaved = AppContainer.kugouCookieRepo.hasRequiredCookies(kugouBundle.cookies)
+    val kuwoHasSaved = AppContainer.kuwoCookieRepo.hasRequiredCookies(kuwoBundle.cookies)
     val biliProfile = rememberSettingsAccountProfile(
         request = SettingsAccountProfileRequest(bili.hasSavedCookies, bili.health.savedAt, biliAuthorization.identity),
         isActive = isActive
@@ -135,8 +148,21 @@ internal fun SettingsLoginExpandedContent(
                     profile = youtubeProfile.profile,
                     profileLoading = youtubeProfile.loading
                 ),
-                // QQ/酷狗/酷我登录入口暂时下线（稳定性待验证）；
-                // 登录态与账号直连代码保留，有 cookie 时直连仍生效
+                SettingsAccountCardUiState(
+                    platform = SettingsAccountPlatform.QqMusic,
+                    hasSavedAuthorization = qqHasSaved,
+                    authorizationComplete = qqHasSaved
+                ),
+                SettingsAccountCardUiState(
+                    platform = SettingsAccountPlatform.Kugou,
+                    hasSavedAuthorization = kugouHasSaved,
+                    authorizationComplete = kugouHasSaved
+                ),
+                SettingsAccountCardUiState(
+                    platform = SettingsAccountPlatform.Kuwo,
+                    hasSavedAuthorization = kuwoHasSaved,
+                    authorizationComplete = kuwoHasSaved
+                )
             ),
             onLogin = controller.actions::openPlatformLogin,
             onManageSaved = controller.actions::openPlatformSavedAuthorization,

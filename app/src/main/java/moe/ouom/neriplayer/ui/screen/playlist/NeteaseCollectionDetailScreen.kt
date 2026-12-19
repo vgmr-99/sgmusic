@@ -156,6 +156,7 @@ import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistFastScrollOverlay
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
@@ -957,6 +958,15 @@ fun DetailScreen(
                             }
                         }
                         }
+
+                        PlaylistFastScrollOverlay(
+                            listState = listState,
+                            leadingItemCount = 2,
+                            titleAt = { index -> displayedTracks.getOrNull(index - 2)?.name },
+                            trackBottomPadding = miniPlayerHeight +
+                                if (currentIndex >= 0) 88.dp else 16.dp,
+                            capsuleBottomPadding = 16.dp + miniPlayerHeight
+                        )
 
                         if (currentIndex >= 0) {
                             HapticFloatingActionButton(
