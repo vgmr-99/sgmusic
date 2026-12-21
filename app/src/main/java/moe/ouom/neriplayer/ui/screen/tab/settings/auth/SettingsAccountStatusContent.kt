@@ -106,6 +106,9 @@ internal fun SettingsLoginExpandedContent(
     val kugouHasSaved = AppContainer.kugouCookieRepo.hasRequiredCookies(kugouBundle.cookies)
     val kuwoHasSaved = AppContainer.kuwoCookieRepo.hasRequiredCookies(kuwoBundle.cookies)
     val qishuiHasSaved = AppContainer.qishuiCookieRepo.hasRequiredCookies(qishuiBundle.cookies)
+    val kugouAuthorization = remember(kugouBundle.cookies) {
+        SettingsAccountAuthorizationSnapshot(kugouBundle.cookies)
+    }
     val qishuiAuthorization = remember(qishuiBundle.cookies) {
         SettingsAccountAuthorizationSnapshot(qishuiBundle.cookies)
     }
@@ -121,6 +124,10 @@ internal fun SettingsLoginExpandedContent(
         request = SettingsAccountProfileRequest(youtube.hasSavedAuth, youtubeAuthorization.savedAt, youtubeAuthorization.identity),
         isActive = isActive && youtubeEnabled
     ) { loadYouTubeAccountProfile(youtubeAuthorization) }
+    val kugouProfile = rememberSettingsAccountProfile(
+        request = SettingsAccountProfileRequest(kugouHasSaved, kugouBundle.savedAt, kugouAuthorization.identity),
+        isActive = isActive
+    ) { loadKugouAccountProfile(kugouAuthorization) }
     val qishuiProfile = rememberSettingsAccountProfile(
         request = SettingsAccountProfileRequest(qishuiHasSaved, qishuiBundle.savedAt, qishuiAuthorization.identity),
         isActive = isActive
@@ -169,7 +176,9 @@ internal fun SettingsLoginExpandedContent(
                     platform = SettingsAccountPlatform.Kugou,
                     hasSavedAuthorization = kugouHasSaved,
                     authorizationComplete = kugouHasSaved,
-                    savedAtLabel = accountSavedAtText(kugouBundle.savedAt)
+                    savedAtLabel = accountSavedAtText(kugouBundle.savedAt),
+                    profile = kugouProfile.profile,
+                    profileLoading = kugouProfile.loading
                 ),
                 SettingsAccountCardUiState(
                     platform = SettingsAccountPlatform.Kuwo,

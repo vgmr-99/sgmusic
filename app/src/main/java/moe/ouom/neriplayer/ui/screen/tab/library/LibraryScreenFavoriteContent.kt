@@ -771,17 +771,20 @@ internal fun QqMusicPlaylistList(
     }
     var loading by remember(platform) { mutableStateOf(true) }
     var credentialExpired by remember(platform) { mutableStateOf(false) }
+    var errorHint by remember(platform) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(platform, hasAuth) {
         if (!hasAuth) {
             playlists = emptyList()
             profileItems = emptyList()
             credentialExpired = false
+            errorHint = null
             loading = false
             return@LaunchedEffect
         }
         loading = true
         credentialExpired = false
+        errorHint = null
         val api = AppContainer.accountPlaylistApi
         val playlistResult = runCatching {
             when {
@@ -802,8 +805,9 @@ internal fun QqMusicPlaylistList(
         }.onFailure {
             moe.ouom.neriplayer.common.logging.NPLogger.w("NERI-AccountPlaylist", "load profile failed: ${it.message}")
         }.getOrNull().orEmpty()
-        // 有登录态但歌单拉取明确失败（null）时，判定凭证可能已过期
+        // 有登录态但歌单拉取明确失败（null）时，区分凭证过期 / 设备不匹配 / 风控验证等具体原因
         credentialExpired = playlistResult == null
+        errorHint = if (playlistResult == null && !isQq && !isQishui) api.kugouLastErrorHint else null
         loading = false
     }
 
@@ -855,10 +859,16 @@ internal fun QqMusicPlaylistList(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         ListItem(
-                            headlineContent = { Text("登录凭证可能已过期") },
+                            headlineContent = {
+                                Text(if (errorHint != null) "账号歌单拉取失败" else "登录凭证可能已过期")
+                            },
                             supportingContent = {
                                 Text(
-                                    "暂时无法拉取个人资料，请到 设置 → 账号与登录 重新扫码登录",
+                                    if (errorHint != null) {
+                                        "$errorHint\n请到 设置 → 账号与登录 退出后重新扫码登录"
+                                    } else {
+                                        "暂时无法拉取个人资料，请到 设置 → 账号与登录 重新扫码登录"
+                                    },
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                             },

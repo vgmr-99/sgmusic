@@ -146,7 +146,8 @@ class PlatformSearchApiTest {
         responseBody = """
             {"status":1,"data":{"lists":[
               {"Audioid":"1B56126A8A03924F1DD066259C095CBC","SongName":"晴天",
-               "SingerName":"周杰伦","AlbumName":"叶惠美","Duration":269,"Image":"http://img/1.jpg"}
+               "SingerName":"周杰伦","AlbumName":"叶惠美","Duration":269,
+               "Image":"http://imge.kugou.com/stdmusic/{size}/20210812/20210812225644733646.jpg"}
             ]}}
         """.trimIndent()
 
@@ -158,8 +159,26 @@ class PlatformSearchApiTest {
         assertEquals("晴天", song.name)
         assertEquals("周杰伦", song.subtitle)
         assertEquals(269000L, song.durationMs)
-        assertEquals("http://img/1.jpg", song.coverUrl)
+        // v2 搜索的 Image 是带 {size} 占位符的模板，必须展开并升级为 https，否则封面加载失败
+        assertEquals(
+            "https://imge.kugou.com/stdmusic/500/20210812/20210812225644733646.jpg",
+            song.coverUrl
+        )
         assertEquals("/song_search_v2", requests.single().url.encodedPath)
+    }
+
+    @Test
+    fun `kugou cover template normalizer fills size and upgrades scheme`() {
+        assertEquals(
+            "https://imge.kugou.com/stdmusic/500/20210812/x.jpg",
+            normalizeKugouCoverUrl(" http://imge.kugou.com/stdmusic/{size}/20210812/x.jpg ")
+        )
+        assertEquals(
+            "https://imge.kugou.com/240/x.jpg",
+            normalizeKugouCoverUrl("http://imge.kugou.com/{size}/x.jpg", size = 240)
+        )
+        assertNull(normalizeKugouCoverUrl("   "))
+        assertNull(normalizeKugouCoverUrl(null))
     }
 
     @Test
@@ -184,7 +203,7 @@ class PlatformSearchApiTest {
         responseBody = """
             {"status":1,"data":{"lists":[
               {"albumid":"966846","albumname":"叶惠美","singer":"周杰伦",
-               "img":"http://img/2.jpg","songcount":11}
+               "img":"http://imge.kugou.com/stdmusic/{size}/20230810/2.jpg","songcount":11}
             ]}}
         """.trimIndent()
 
@@ -197,6 +216,10 @@ class PlatformSearchApiTest {
         assertEquals("叶惠美", album.name)
         assertEquals("周杰伦", album.subtitle)
         assertEquals(11L, album.extraCount)
+        assertEquals(
+            "https://imge.kugou.com/stdmusic/500/20230810/2.jpg",
+            album.coverUrl
+        )
         assertEquals("https://www.kugou.com/yy/album/966846/", album.webUrl)
         assertEquals("/album_search", requests.single().url.encodedPath)
     }

@@ -21,15 +21,15 @@ package moe.ouom.neriplayer.platform.auth
  * File: moe.ouom.neriplayer.platform.auth/KugouQrLoginClient
  * Created: 2026/12/19
  *
- * 酷狗扫码登录协议（参考 MakcRe/KuGouMusicApi, MIT，仅参考协议、独立实现）：
- *   1) GET /v2/qrcode 拿 qrcode key + qrcode_img(base64 PNG)
+ * 酷狗扫码登录协议（参考社区实测协议，独立实现）：
+ *   0) 生成 GUID→mid 设备身份并调用 r_register_dev 换取真实 dfid（token 与设备绑定）
+ *   1) GET /v2/qrcode（appid=1001，带 mid/dfid）拿 qrcode key + qrcode_img(base64 PNG)
  *   2) GET /v2/get_userinfo_qrcode 轮询：0 过期 / 1 等待 / 2 待确认 / 4 成功(带 token+userid)
- *   签名：MD5(盐 + 按 key 排序的 key=value 串 + 盐)，盐与 web 盐一致。
+ *   3) 成功后抓取一次用户资料（昵称/头像），失败不阻断登录
  */
 
 import java.io.IOException
-import java.security.MessageDigest
-import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -41,16 +41,38 @@ class KugouQrLoginClient {
         .proxySelector(DynamicProxySelector)
         .build()
 
+    /** token -> 本次扫码会话的设备身份；轮询必须与出码使用同一组 mid/dfid。 */
+    private val pendingDevices = ConcurrentHashMap<String, DeviceState>()
+
+    private data class DeviceState(
+        val device: KugouProtocol.Device,
+        val registered: Boolean
+    )
+
     /** 创建扫码会话；qrContent 是 base64 data URI 的二维码图片。 */
     fun createSession(): PlatformQrSession? {
+        val baseDevice = KugouProtocol.createDeviceIdentity()
+        val registered = KugouGateway.registerDevice(http, baseDevice)
+        val device = registered ?: baseDevice
+        if (registered == null) {
+            NPLogger.w(TAG, "device register failed, continue with temporary identity")
+        }
+        val state = DeviceState(device = device, registered = registered != null)
         val json = runCatching {
-            signedGet(BASE_URL, "/v2/qrcode", mapOf(
-                "type" to "1",
-                "plat" to "4",
-                "qrcode_txt" to QRCODE_TXT,
-                "appid" to "1001",
-                "srcappid" to "2919"
-            ))
+            signedWebGet(
+                "/v2/qrcode",
+                mapOf(
+                    "appid" to KugouProtocol.QR_APPID_CREATE,
+                    "type" to "1",
+                    "plat" to "4",
+                    "qrcode_txt" to QRCODE_TXT,
+                    "srcappid" to KugouProtocol.SRCAPPID.toString(),
+                    "dfid" to device.dfid,
+                    "mid" to device.mid,
+                    "uuid" to "-",
+                    "clientver" to KugouProtocol.CLIENTVER.toString()
+                )
+            )
         }.getOrElse {
             NPLogger.w(TAG, "createSession failed: ${it.message}")
             return null
@@ -67,6 +89,7 @@ class KugouQrLoginClient {
             NPLogger.w(TAG, "createSession: missing qrcode or image, error_code=$errorCode")
             return null
         }
+        pendingDevices[qrcode] = state
         val content = if (image.startsWith("data:")) image else "data:image/png;base64,$image"
         return PlatformQrSession(
             key = qrcode,
@@ -77,12 +100,26 @@ class KugouQrLoginClient {
 
     /** 轮询扫码状态；应在 IO 协程调用。 */
     fun check(qrcode: String): PlatformQrResult {
+        val state = pendingDevices[qrcode] ?: DeviceState(
+            device = KugouProtocol.createDeviceIdentity(),
+            registered = false
+        )
+        val device = state.device
         val json = runCatching {
-            signedGet(BASE_URL, "/v2/get_userinfo_qrcode", mapOf(
-                "plat" to "4",
-                "qrcode" to qrcode,
-                "srcappid" to "2919"
-            ))
+            signedWebGet(
+                "/v2/get_userinfo_qrcode",
+                mapOf(
+                    "plat" to "4",
+                    "appid" to KugouProtocol.QR_APPID_CHECK,
+                    "srcappid" to KugouProtocol.SRCAPPID.toString(),
+                    "qrcode" to qrcode,
+                    "dev" to "",
+                    "dfid" to device.dfid,
+                    "mid" to device.mid,
+                    "uuid" to "-",
+                    "clientver" to KugouProtocol.CLIENTVER.toString()
+                )
+            )
         }.getOrElse { return PlatformQrResult(PlatformQrStatus.FAILED, it.message.orEmpty()) }
         val data = json.optJSONObject("data") ?: json
         val status = data.optInt("status", json.optInt("status", -1))
@@ -93,21 +130,26 @@ class KugouQrLoginClient {
                 if (token.isBlank()) {
                     PlatformQrResult(PlatformQrStatus.FAILED, "token missing")
                 } else {
+                    pendingDevices.remove(qrcode)
+                    val profile = runCatching {
+                        KugouGateway.fetchProfile(http, device, token, userid)
+                    }.getOrNull()
                     PlatformQrResult(
                         PlatformQrStatus.SUCCESS,
                         "登录成功",
                         buildMap {
+                            putAll(KugouProtocol.deviceToCookies(device, registered = state.registered))
                             put("token", token)
                             if (userid.isNotBlank()) put("userid", userid)
-                            listOf(
-                                "mid" to "kg_mid",
-                                "vip_type" to "vip_type",
-                                "vip_token" to "vip_token",
-                                "nickname" to "nickname",
-                                "pic" to "pic"
-                            ).forEach { (source, target) ->
+                            listOf("vip_type", "vip_token").forEach { source ->
                                 val value = data.optString(source).trim()
-                                if (value.isNotBlank()) put(target, value)
+                                if (value.isNotBlank()) put(source, value)
+                            }
+                            profile?.let { info ->
+                                val nickname = info.optString("nickname").trim()
+                                val pic = info.optString("pic").trim()
+                                if (nickname.isNotBlank()) put("nickname", nickname)
+                                if (pic.isNotBlank()) put("pic", pic)
                             }
                         }
                     )
@@ -120,33 +162,22 @@ class KugouQrLoginClient {
         }
     }
 
-    /** 带 web 签名的 GET。 */
-    private fun signedGet(baseUrl: String, path: String, extra: Map<String, String>): org.json.JSONObject {
+    /** 带 web 签名的 GET（登录域）。 */
+    private fun signedWebGet(path: String, extra: Map<String, String>): org.json.JSONObject {
         val clientTime = (System.currentTimeMillis() / 1000L).toString()
-        val mid = "undefined"
         val params = linkedMapOf(
-            "dfid" to "-",
-            "mid" to mid,
-            "uuid" to "-",
-            "appid" to "1005",
-            "clientver" to "20489",
+            "appid" to KugouProtocol.APPID.toString(),
+            "clientver" to KugouProtocol.CLIENTVER.toString(),
             "clienttime" to clientTime
         ).apply { putAll(extra) }
-        params["signature"] = webSignature(params)
-        val url = (baseUrl + path).toHttpUrl().newBuilder().apply {
+        params["signature"] = KugouProtocol.webSignature(params)
+        val url = (BASE_URL + path).toHttpUrl().newBuilder().apply {
             params.forEach { (k, v) -> addQueryParameter(k, v) }
         }.build()
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", WEB_UA)
+            .header("User-Agent", KugouProtocol.UA_WEB)
             .header("Referer", "https://www.kugou.com/")
-            .header("dfid", "-")
-            .header("clienttime", clientTime)
-            .header("mid", mid)
-            .header("kg-rc", "1")
-            .header("kg-thash", "5d816a0")
-            .header("kg-rec", "1")
-            .header("kg-rf", "B9EDA08A64250DEFFBCADDEE00F8F25F")
             .get()
             .build()
         http.newCall(request).execute().use { response ->
@@ -161,19 +192,9 @@ class KugouQrLoginClient {
         private const val BASE_URL = "https://login-user.kugou.com"
         private const val QRCODE_TXT =
             "https://h5.kugou.com/apps/loginQRCode/html/index.html?appid=1005&"
-        private const val SIGN_SALT = "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt"
-        private const val WEB_UA =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
-        /** 酷狗 web 签名：MD5(盐 + 排序 key=value 串 + 盐)。 */
-        internal fun webSignature(params: Map<String, String>): String {
-            val joined = params.entries
-                .sortedBy { it.key }
-                .joinToString("") { "${it.key}=${it.value}" }
-            val digest = MessageDigest.getInstance("MD5")
-                .digest((SIGN_SALT + joined + SIGN_SALT).toByteArray(Charsets.UTF_8))
-            return digest.joinToString("") { byte -> "%02x".format(Locale.US, byte.toInt() and 0xff) }
-        }
+        /** 兼容旧调用：酷狗 web 签名委托到协议实现。 */
+        internal fun webSignature(params: Map<String, String>): String =
+            KugouProtocol.webSignature(params)
     }
 }

@@ -306,7 +306,9 @@ internal suspend fun PlayerManager.resolveSongUrl(
     //
     // 探测放在重试之外：脚本解析失败重试没有意义（同样的输入同样的结果），
     // 只有网络抖动才值得重试，那由脚本自己处理。
-    if (!isYouTubeTrack) {
+    // 注意：B 站不能走这条前置分支。LX 平台映射没有 bilibili，会兜底成 WY，
+    // 把 avid 当成网易云歌曲 id 解析，导致取流报错或播放出与曲目不一致的另一首歌。
+    if (!isYouTubeTrack && !isBiliTrack(song)) {
         // 账号直连：平台有登录 cookie 时优先走官方取流（不走 LX），失败回退 LX
         val accountResult = tryResolveAccountDirectSource(song)
         if (accountResult != null) {

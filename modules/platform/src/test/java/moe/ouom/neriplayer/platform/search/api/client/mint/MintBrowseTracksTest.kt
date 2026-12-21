@@ -144,6 +144,32 @@ class MintBrowseTracksTest {
     }
 
     @Test
+    fun `netease partial playlist tracks are completed from trackIds`() = runTest {
+        bodies["/api/v3/playlist/detail"] = """
+            {"code":200,"playlist":{"id":18559002730,"name":"游客只给10首","trackCount":3,
+              "trackIds":[{"id":101},{"id":102},{"id":103}],
+              "tracks":[
+                {"id":101,"name":"第一首","dt":1000,"ar":[{"name":"A"}],"al":{"name":"专辑","picUrl":"http://p1.music.126.net/a.jpg"}}
+              ]}}
+        """.trimIndent()
+        bodies["/api/v3/song/detail"] = """
+            {"code":200,"songs":[
+              {"id":103,"name":"第三首","dt":3000,"ar":[{"name":"C"}],"al":{"name":"专辑3","picUrl":"http://p1.music.126.net/c.jpg"}},
+              {"id":101,"name":"第一首","dt":1000,"ar":[{"name":"A"}],"al":{"name":"专辑","picUrl":"http://p1.music.126.net/a.jpg"}},
+              {"id":102,"name":"第二首","dt":2000,"ar":[{"name":"B"}],"al":{"name":"专辑2","picUrl":"http://p1.music.126.net/b.jpg"}}
+            ]}
+        """.trimIndent()
+
+        val tracks = MintNeteaseBrowseApi(MintHttp(client = client))
+            .tracks(PlatformBrowseCard(id = "18559002730", title = "游客只给10首", provider = PlatformSearchProvider.NETEASE))
+
+        // 必须补齐到 trackIds 的 3 首，并保持歌单原始顺序
+        assertEquals(listOf("101", "102", "103"), tracks.map { it.id })
+        assertEquals(listOf("第一首", "第二首", "第三首"), tracks.map { it.name })
+        assertTrue(requests.any { it.url.encodedPath.contains("/api/v3/song/detail") })
+    }
+
+    @Test
     fun `netease toplist uses the plain api`() = runTest {
         bodies["/api/toplist"] = """
             {"code":200,"list":[

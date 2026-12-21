@@ -160,6 +160,18 @@ internal suspend fun loadNeteaseAccountProfile(
         }
     }
 
+/** 酷狗账号资料（relation.user.kugou.com/v1/get_my_userinfo）。 */
+internal suspend fun loadKugouAccountProfile(
+    authorization: SettingsAccountAuthorizationSnapshot
+): SettingsAccountProfile? =
+    withContext(Dispatchers.IO) {
+        if (!authorization.matches(AppContainer.kugouCookieRepo.getCookiesOnce())) return@withContext null
+        val profile = AppContainer.accountPlaylistApi.kugouProfile() ?: return@withContext null
+        currentCoroutineContext().ensureActive()
+        if (!authorization.matches(AppContainer.kugouCookieRepo.getCookiesOnce())) return@withContext null
+        settingsAccountProfile(profile.nickname, profile.avatarUrl.orEmpty())
+    }
+
 /** 汽水音乐账号资料（车机 OAuth 凭据的 /me/info）。 */
 internal suspend fun loadQishuiAccountProfile(
     authorization: SettingsAccountAuthorizationSnapshot

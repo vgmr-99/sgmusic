@@ -48,6 +48,17 @@ class AccountPlaylistApi(
             QishuiCarClient(client) { repo.getCookiesOnce() }
         }
     }
+    private val kugouAccountClient: KugouAccountClient? by lazy {
+        kugouCookieRepo?.let { repo ->
+            KugouAccountClient(client, { repo.getCookiesOnce() }) { updated ->
+                repo.mergeCookies(updated)
+            }
+        }
+    }
+
+    /** 酷狗最近一次请求失败的可读原因（20017/20028 等区分提示）；成功时为 null。 */
+    val kugouLastErrorHint: String?
+        get() = kugouAccountClient?.lastErrorHint
     data class AccountPlaylist(
         val id: String,
         val name: String,
@@ -284,260 +295,71 @@ class AccountPlaylistApi(
         }
     }
 
-    /** 酷狗歌单内歌曲（/v3/get_list_info，android 签名）。失败返回 null。 */
-    suspend fun kugouPlaylistTracks(playlistId: String): List<AccountSong>? {
-        val repo = kugouCookieRepo ?: return null
-        val cookies = repo.getCookiesOnce()
-        val token = cookies.entries.firstOrNull { it.key.equals("token", true) }?.value.orEmpty()
-        val userid = cookies.entries.firstOrNull { it.key.equals("userid", true) }?.value.orEmpty()
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val dataArray = org.json.JSONArray().apply {
-                    put(org.json.JSONObject().put("global_collection_id", playlistId))
-                }
-                val body = org.json.JSONObject().apply {
-                    put("data", dataArray)
-                    put("userid", userid.toLongOrNull() ?: 0L)
-                    put("token", token)
-                }
-                val bodyText = body.toString()
-                val clientTime = (System.currentTimeMillis() / 1000L).toString()
-                val urlParams = linkedMapOf(
-                    "dfid" to "-", "mid" to "undefined", "uuid" to "-",
-                    "appid" to "1005", "clientver" to "20489", "clienttime" to clientTime
-                )
-                urlParams["signature"] = kugouAndroidSignature(urlParams, bodyText)
-                val url = "https://gateway.kugou.com/v3/get_list_info".toHttpUrl().newBuilder().apply {
-                    urlParams.forEach { (k, v) -> addQueryParameter(k, v) }
-                }.build()
-                val request = okhttp3.Request.Builder()
-                    .url(url)
-                    .header("User-Agent", "Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi")
-                    .header("Content-Type", "application/json")
-                    .header("x-router", "pubsongs.kugou.com")
-                    .header("dfid", "-")
-                    .header("clienttime", clientTime)
-                    .header("mid", "undefined")
-                    .post(okhttp3.RequestBody.create("application/json".toMediaType(), bodyText))
-                    .build()
-                val result: List<AccountSong>? = client.newCall(request).execute().use { response ->
-                    val text = response.body.string()
-                    if (!response.isSuccessful) null
-                    else {
-                        val root = org.json.JSONObject(text)
-                        val data = root.optJSONObject("data")
-                        val info = data?.optJSONObject("info")
-                        val list = info?.optJSONArray("list")
-                            ?: data?.optJSONArray("list")
-                            ?: root.optJSONArray("list")
-                        if (list == null) null
-                        else buildList<AccountSong> {
-                            for (i in 0 until list.length()) {
-                                val song = list.optJSONObject(i) ?: continue
-                                val hash = song.optString("hash", song.optString("filehash")).trim()
-                                val name = song.optString("songname", song.optString("name")).trim()
-                                if (hash.isBlank() || name.isBlank()) continue
-                                val singers = song.optJSONArray("singer")
-                                val artist = buildList {
-                                    for (s in 0 until (singers?.length() ?: 0)) {
-                                        singers?.optJSONObject(s)?.optString("name")?.trim()?.takeIf { it.isNotEmpty() }
-                                            ?.let { add(it) }
-                                    }
-                                }.joinToString("/")
-                                add(
-                                    AccountSong(
-                                        audioId = hash,
-                                        name = name,
-                                        artist = artist,
-                                        album = song.optString("albumname", song.optString("album")),
-                                        durationMs = song.optLong("duration", 0L) * 1000L,
-                                        coverUrl = song.optString("cover", song.optString("pic")).takeIf { it.isNotBlank() }
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-                result
-            }.onFailure {
-                NPLogger.w("NERI-AccountPlaylist", "kugou tracks failed: ${it.message}")
-            }.getOrNull()
+    /** 酷狗歌单内歌曲；自建/「我喜欢」走 v4/get_list_all_file，收藏歌单走 pubsongs 接口。 */
+    suspend fun kugouPlaylistTracks(playlistId: String): List<AccountSong>? =
+        kugouAccountClient?.playlistTracks(playlistId)?.map { row ->
+            AccountSong(
+                audioId = row.hash,
+                name = row.name,
+                artist = row.artist,
+                album = row.album,
+                durationMs = row.durationMs,
+                coverUrl = row.coverUrl
+            )
         }
-    }
 
     /**
-     * 酷狗个人资料聚合：收藏歌单（/v7/get_all_list type=1）、我喜欢（type=2 特殊目录）。
-     * 酷狗把"我喜欢的歌曲"也作为一个特殊歌单返回，type=1 拉取收藏列表。
+     * 酷狗个人资料聚合：type=2 一次拿到自建 + 收藏 + 我喜欢（is_def=2）。
+     * 「我喜欢」映射为 FAVORITE_SONGS，其余按歌单卡片展示（保留真实 listid 以便打开详情）。
      */
     suspend fun kugouProfileItems(): List<AccountProfileItem>? {
-        val repo = kugouCookieRepo ?: return null
-        val cookies = repo.getCookiesOnce()
-        val token = cookies.entries.firstOrNull { it.key.equals("token", true) }?.value.orEmpty()
-        val userid = cookies.entries.firstOrNull { it.key.equals("userid", true) }?.value.orEmpty()
-        if (token.isBlank() || userid.isBlank()) return null
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val collected = kugouListByType(userid, token, type = 1)
-                buildList {
-                    // 酷狗"我喜欢"通常是名为"我喜欢"的特殊歌单，从收藏列表里识别
-                    val favorite = collected.firstOrNull { it.name.contains("喜欢") }
-                    if (favorite != null) {
-                        add(
-                            AccountProfileItem(
-                                kind = ProfileKind.FAVORITE_SONGS,
-                                id = favorite.id,
-                                name = "我喜欢的歌曲",
-                                subtitle = "${favorite.trackCount} 首",
-                                coverUrl = favorite.coverUrl
-                            )
-                        )
-                    }
-                    collected.filter { it != favorite }.forEach {
-                        add(
-                            AccountProfileItem(
-                                kind = ProfileKind.COLLECTED_PLAYLIST,
-                                id = it.id,
-                                name = it.name,
-                                subtitle = "${it.trackCount} 首",
-                                coverUrl = it.coverUrl
-                            )
-                        )
-                    }
-                }
-            }.onFailure {
-                NPLogger.w("NERI-AccountPlaylist", "kugou profile failed: ${it.message}")
-            }.getOrNull()
-        }
-    }
-
-    /** 酷狗按 type 拉列表：type=1 收藏歌单、type=2 创建歌单 */
-    private suspend fun kugouListByType(userid: String, token: String, type: Int): List<AccountPlaylist> {
-        val body = JSONObject().apply {
-            put("userid", userid.toLongOrNull() ?: 0L)
-            put("token", token)
-            put("total_ver", 979)
-            put("type", type)
-            put("page", 1)
-            put("pagesize", 100)
-        }
-        val bodyText = body.toString()
-        val clientTime = (System.currentTimeMillis() / 1000L).toString()
-        val urlParams = linkedMapOf(
-            "dfid" to "-", "mid" to "undefined", "uuid" to "-",
-            "appid" to "1005", "clientver" to "20489", "clienttime" to clientTime,
-            "plat" to "1", "userid" to userid, "token" to token
-        )
-        urlParams["signature"] = kugouAndroidSignature(urlParams, bodyText)
-        val url = "https://gateway.kugou.com/v7/get_all_list".toHttpUrl().newBuilder().apply {
-            urlParams.forEach { (k, v) -> addQueryParameter(k, v) }
-        }.build()
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi")
-            .header("Content-Type", "application/json")
-            .header("x-router", "cloudlist.service.kugou.com")
-            .header("dfid", "-")
-            .header("clienttime", clientTime)
-            .header("mid", "undefined")
-            .post(okhttp3.RequestBody.create("application/json".toMediaType(), bodyText))
-            .build()
-        return client.newCall(request).execute().use { response ->
-            val text = response.body.string()
-            if (!response.isSuccessful) return emptyList()
-            val root = JSONObject(text)
-            val data = root.optJSONObject("data") ?: return emptyList()
-            val list = data.optJSONArray("lists") ?: data.optJSONArray("list") ?: return emptyList()
-            buildList {
-                for (i in 0 until list.length()) {
-                    val item = list.optJSONObject(i) ?: continue
-                    val id = item.optString("listid", item.optString("gid", item.optString("id"))).trim()
-                    val name = item.optString("listname", item.optString("name")).trim()
-                    if (id.isBlank() || name.isBlank()) continue
-                    add(
-                        AccountPlaylist(
-                            id = id,
-                            name = name,
-                            coverUrl = item.optString("cover", item.optString("pic")).trim(),
-                            trackCount = item.optInt("songcount", item.optInt("total", 0))
-                        )
+        val rows = kugouAccountClient?.playlists() ?: return null
+        return buildList {
+            rows.firstOrNull { it.isFavorite }?.let { favorite ->
+                add(
+                    AccountProfileItem(
+                        kind = ProfileKind.FAVORITE_SONGS,
+                        id = favorite.id,
+                        name = "我喜欢的歌曲",
+                        subtitle = "${favorite.trackCount} 首",
+                        coverUrl = favorite.coverUrl
                     )
-                }
+                )
+            }
+            rows.filterNot { it.isFavorite }.forEach { row ->
+                add(
+                    AccountProfileItem(
+                        kind = ProfileKind.COLLECTED_PLAYLIST,
+                        id = row.id,
+                        name = row.name,
+                        subtitle = "${row.trackCount} 首",
+                        coverUrl = row.coverUrl
+                    )
+                )
             }
         }
     }
 
-    /** 酷狗用户歌单（/v7/get_all_list，android 签名 + token/userid）。失败返回 null。 */
-    suspend fun kugouUserPlaylists(): List<AccountPlaylist>? {
-        val repo = kugouCookieRepo ?: return null
-        val cookies = repo.getCookiesOnce()
-        val token = cookies.entries.firstOrNull { it.key.equals("token", true) }?.value.orEmpty()
-        val userid = cookies.entries.firstOrNull { it.key.equals("userid", true) }?.value.orEmpty()
-        if (token.isBlank() || userid.isBlank()) return null
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val body = org.json.JSONObject().apply {
-                    put("userid", userid.toLongOrNull() ?: 0L)
-                    put("token", token)
-                    put("total_ver", 979)
-                    put("type", 2)
-                    put("page", 1)
-                    put("pagesize", 30)
-                }
-                val bodyText = body.toString()
-                val clientTime = (System.currentTimeMillis() / 1000L).toString()
-                val urlParams = linkedMapOf(
-                    "dfid" to "-", "mid" to "undefined", "uuid" to "-",
-                    "appid" to "1005", "clientver" to "20489", "clienttime" to clientTime,
-                    "plat" to "1", "userid" to userid, "token" to token
-                )
-                urlParams["signature"] = kugouAndroidSignature(urlParams, bodyText)
-                val url = "https://gateway.kugou.com/v7/get_all_list".toHttpUrl().newBuilder().apply {
-                    urlParams.forEach { (k, v) -> addQueryParameter(k, v) }
-                }.build()
-                val request = okhttp3.Request.Builder()
-                    .url(url)
-                    .header("User-Agent", "Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi")
-                    .header("Content-Type", "application/json")
-                    .header("x-router", "cloudlist.service.kugou.com")
-                    .header("dfid", "-")
-                    .header("clienttime", clientTime)
-                    .header("mid", "undefined")
-                    .post(okhttp3.RequestBody.create("application/json".toMediaType(), bodyText))
-                    .build()
-                val result: List<AccountPlaylist>? = client.newCall(request).execute().use { response ->
-                    val text = response.body.string()
-                    if (!response.isSuccessful) null
-                    else {
-                        val root = org.json.JSONObject(text)
-                        val data = root.optJSONObject("data")
-                        val list = data?.optJSONArray("lists")
-                            ?: data?.optJSONArray("list")
-                            ?: data?.optJSONArray("data")
-                        if (list == null) null
-                        else buildList<AccountPlaylist> {
-                            for (i in 0 until list.length()) {
-                                val item = list.optJSONObject(i) ?: continue
-                                val id = item.optString("listid", item.optString("gid", item.optString("id"))).trim()
-                                val name = item.optString("listname", item.optString("name")).trim()
-                                if (id.isBlank() || name.isBlank()) continue
-                                add(
-                                    AccountPlaylist(
-                                        id = id,
-                                        name = name,
-                                        coverUrl = item.optString("cover", item.optString("pic")).trim(),
-                                        trackCount = item.optInt("songcount", item.optInt("total", 0))
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-                result
-            }.onFailure {
-                NPLogger.w("NERI-AccountPlaylist", "kugou playlists failed: ${it.message}")
-            }.getOrNull()
+    /** 酷狗用户歌单（/v7/get_all_list type=2，自建 + 收藏 + 我喜欢）。失败返回 null。 */
+    suspend fun kugouUserPlaylists(): List<AccountPlaylist>? =
+        kugouAccountClient?.playlists()?.map { row ->
+            AccountPlaylist(
+                id = row.id,
+                name = row.name,
+                coverUrl = row.coverUrl,
+                trackCount = row.trackCount
+            )
         }
-    }
+
+    /** 酷狗账号资料（昵称/头像）；用于设置页卡片展示。 */
+    suspend fun kugouProfile(): KugouProfile? =
+        kugouAccountClient?.profile()?.let { KugouProfile(it.id, it.nickname, it.avatarUrl) }
+
+    data class KugouProfile(
+        val id: String,
+        val nickname: String,
+        val avatarUrl: String?
+    )
 
     // ---------- QQ 公共工具 ----------
 
@@ -730,15 +552,8 @@ class AccountPlaylistApi(
     }
 
     companion object {
-        private const val KUGOU_ANDROID_SALT = "OIlwieks28dk2k092lksi2UIkp"
-
-        /** 酷狗 android 签名：MD5(盐 + 排序 key=value 串 + body + 盐)。 */
-        internal fun kugouAndroidSignature(params: Map<String, String>, body: String): String {
-            val joined = params.entries.sortedBy { it.key }
-                .joinToString("") { "${it.key}=${it.value}" }
-            val digest = java.security.MessageDigest.getInstance("MD5")
-                .digest((KUGOU_ANDROID_SALT + joined + body + KUGOU_ANDROID_SALT).toByteArray(Charsets.UTF_8))
-            return digest.joinToString("") { "%02x".format(java.util.Locale.US, it.toInt() and 0xff) }
-        }
+        /** 酷狗 android 签名：保留旧入口，委托到协议实现。 */
+        internal fun kugouAndroidSignature(params: Map<String, String>, body: String): String =
+            moe.ouom.neriplayer.platform.auth.KugouProtocol.androidSignature(params, body)
     }
 }
