@@ -37,7 +37,8 @@ import org.json.JSONObject
  * 账号直连音源解析：平台有登录 cookie 时优先走官方取流接口，
  * 不经过 LX 音源脚本。失败返回 null，由播放链回退到 LX。
  *
- * 现阶段实现 QQ 音乐（vkey.GetVkeyServer.CgiGetVkey，网页登录 cookie 即可用）；
+ * 现阶段实现 QQ 音乐（vkey.GetVkeyServer.CgiGetVkey，网页登录 cookie 即可用）
+ * 与汽水音乐（h5/seo_track 匿名即可取到 higher 档 m4a 直链，不依赖登录与 LX 脚本）；
  * 酷狗/酷我的直链协议涉及独立签名，后续轮次接入。
  */
 class AccountDirectSourceResolver(
@@ -60,7 +61,75 @@ class AccountDirectSourceResolver(
             "qq", "tx", "qqmusic", "tencent" -> resolveQQ(audioId, name)
             "kugou", "kg" -> resolveKugou(audioId, name)
             "kuwo", "kw" -> resolveKuwo(audioId, name)
+            "qishui", "qs" -> resolveQishui(audioId, name)
             else -> null
+        }
+    }
+
+    // ---------- 汽水音乐 ----------
+
+    /**
+     * 汽水直链：`luna/h5/seo_track` 免签名、免登录，`track_player.video_model`
+     * 里带 `video_list[].main_url`（higher 档 m4a，约 129kbps）。返回的
+     * `item_id` / 曲目 id 即 audioId，先主链后备用链依次尝试。
+     */
+    private suspend fun resolveQishui(trackId: String, name: String): Resolved? {
+        val url = "https://api.qishui.com/luna/h5/seo_track".toHttpUrl().newBuilder()
+            .addQueryParameter("track_id", trackId)
+            .addQueryParameter("device_platform", "web")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", QISHUI_WEB_UA)
+            .header("Accept", "*/*")
+            .get()
+            .build()
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use null
+                    val root = response.body.string().takeIf { it.isNotBlank() }
+                        ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@use null
+                    val modelRaw = root.optJSONObject("track_player")
+                        ?.optString("video_model").orEmpty()
+                    val model = runCatching { JSONObject(modelRaw) }.getOrNull() ?: return@use null
+                    val list = model.optJSONArray("video_list") ?: return@use null
+                    // 只取明文变体：带 spade_a / PlayAuth 的变体是加密流，需专用解密，
+                    // 直接交给播放器会解码失败；多档并存时取码率最高的一档。
+                    val candidate = (0 until list.length())
+                        .mapNotNull { list.optJSONObject(it) }
+                        .filter { variant ->
+                            val main = variant.optString("main_url").trim()
+                            val backup = variant.optString("backup_url").trim()
+                            (main.isNotBlank() || backup.isNotBlank()) &&
+                                variant.optString("spade_a").isBlank() &&
+                                variant.optString("PlayAuth").isBlank() &&
+                                variant.optString("play_auth").isBlank()
+                        }
+                        .maxByOrNull {
+                            it.optJSONObject("video_meta")?.optLong("bitrate", 0L) ?: 0L
+                        } ?: return@use null
+                    val playUrl = candidate.optString("main_url").trim()
+                        .ifEmpty { candidate.optString("backup_url").trim() }
+                    if (playUrl.isEmpty()) return@use null
+                    val meta = candidate.optJSONObject("video_meta")
+                    val vtype = meta?.optString("vtype").orEmpty().lowercase()
+                    val quality = meta?.optString("quality").orEmpty().trim().ifEmpty { "standard" }
+                    val bitrate = meta?.optLong("bitrate", 0L) ?: 0L
+                    NPLogger.d(
+                        "NERI-AccountDirect",
+                        "qishui direct ok: song=$name track=$trackId quality=$quality"
+                    )
+                    Resolved(
+                        url = playUrl,
+                        mimeType = if (vtype in setOf("m4a", "mp4", "aac")) "audio/mp4" else "audio/mpeg",
+                        qualityKey = quality,
+                        bitrateKbps = if (bitrate > 0L) (bitrate / 1000L).toInt() else null
+                    )
+                }
+            }.onFailure {
+                NPLogger.w("NERI-AccountDirect", "qishui direct failed: ${it.message}")
+            }.getOrNull()
         }
     }
 
@@ -171,6 +240,11 @@ class AccountDirectSourceResolver(
 
         /** 酷狗 web 接口的公开签名盐 */
         const val KUGOU_SIGN_SALT = "NVPh5oo715z2DIWA5Q9nJ6LFh5ALdNdM"
+
+        /** 汽水 h5 接口的浏览器 UA */
+        const val QISHUI_WEB_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/120 Safari/537.36"
     }
 
     // ---------- 酷狗 ----------

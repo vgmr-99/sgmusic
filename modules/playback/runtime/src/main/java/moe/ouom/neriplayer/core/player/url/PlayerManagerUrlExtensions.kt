@@ -333,8 +333,12 @@ internal suspend fun PlayerManager.resolveSongUrl(
             )
         }
     }
-    val result = retrySongUrlResolution { retryAttempt ->
-        val isFinalAttempt = retryAttempt == SONG_URL_RESOLUTION_RETRY_COUNT
+    // 走 LX 音源脚本的平台（酷狗/QQ/酷我/网易/咪咕/汽水）：脚本每次重试都会把
+    // 所有后端跑一遍（日志实测每次约 2 秒），且同样的输入必然同样的结果，
+    // 重试没有意义只会拖长"一直加载"。这类平台只跑一次。
+    val effectiveRetryCount = if (isLxScriptPlatform(song)) 0 else SONG_URL_RESOLUTION_RETRY_COUNT
+    val result = retrySongUrlResolution(retryCount = effectiveRetryCount) { retryAttempt ->
+        val isFinalAttempt = retryAttempt == effectiveRetryCount
         if (retryAttempt > 0) {
             NPLogger.w(
                 "NERI-PlayerManager",
@@ -680,6 +684,19 @@ internal fun shouldAttemptCachedPlaybackRepair(
         return shouldAttemptYouTubePlaybackRecovery(error, isOfflineCache)
     }
     return isRecoverableRemotePlaybackCacheError(error)
+}
+
+/**
+ * 是否走 LX 音源脚本解析的平台。
+ * 这类平台的取流每次重试都会重跑全套脚本后端（约 2 秒/次），且相同输入必然相同结果，
+ * 无脑重试只是拖长"一直加载"，因此上层对它们不做 URL 解析重试。
+ */
+internal fun isLxScriptPlatform(song: moe.ouom.neriplayer.data.model.SongItem): Boolean {
+    val channel = song.channelId?.trim()?.lowercase().orEmpty()
+    return channel in setOf(
+        "kugou", "kg", "qq", "tx", "qqmusic", "kuwo", "kw",
+        "netease", "wy", "migu", "mg", "qishui", "qs"
+    )
 }
 
 internal fun isMissingLocalPlaybackError(

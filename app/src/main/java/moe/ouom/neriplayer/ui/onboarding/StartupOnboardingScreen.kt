@@ -824,6 +824,7 @@ fun StartupOnboardingScreen(
                                     moe.ouom.neriplayer.activity.auth.GenericWebLoginActivity.Platform.KUWO
                                 )
                             }
+                            SettingsAccountPlatform.Qishui -> Unit
                         }
                     },
                     onManageSaved = { platform ->
@@ -847,6 +848,7 @@ fun StartupOnboardingScreen(
                                     moe.ouom.neriplayer.activity.auth.GenericWebLoginActivity.Platform.KUWO
                                 )
                             }
+                            SettingsAccountPlatform.Qishui -> Unit
                         }
                     }
                 )

@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.LOCAL
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.NETEASE
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.NETEASEALBUM
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.QQMUSIC
+import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.QISHUI
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.YTMUSIC
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,7 +24,7 @@ class LibraryTabOrderTest {
     @Test
     fun `international users see YouTube Music first in the platform picker`() {
         assertEquals(
-            listOf(YTMUSIC, NETEASE, QQMUSIC, KUGOU, BILI),
+            listOf(YTMUSIC, NETEASE, QQMUSIC, KUGOU, QISHUI, BILI),
             libraryPlatformTabs(isInternational = true, youtubeEnabled = true)
         )
     }
@@ -31,14 +32,14 @@ class LibraryTabOrderTest {
     @Test
     fun `domestic users see Netease first in the platform picker`() {
         assertEquals(
-            listOf(NETEASE, QQMUSIC, KUGOU, BILI, YTMUSIC),
+            listOf(NETEASE, QQMUSIC, KUGOU, QISHUI, BILI, YTMUSIC),
             libraryPlatformTabs(isInternational = false, youtubeEnabled = true)
         )
     }
 
     @Test
     fun `disabled YouTube removes its platform entry for every region`() {
-        val expected = listOf(NETEASE, QQMUSIC, KUGOU, BILI)
+        val expected = listOf(NETEASE, QQMUSIC, KUGOU, QISHUI, BILI)
 
         assertEquals(expected, libraryPlatformTabs(isInternational = true, youtubeEnabled = false))
         assertEquals(expected, libraryPlatformTabs(isInternational = false, youtubeEnabled = false))
@@ -50,6 +51,7 @@ class LibraryTabOrderTest {
             val platforms = libraryPlatformTabs(international, youtubeEnabled = true)
             assertTrue("QQ Music should be a platform", platforms.contains(QQMUSIC))
             assertTrue("KuGou should be a platform", platforms.contains(KUGOU))
+            assertTrue("Qishui should be a platform", platforms.contains(QISHUI))
             assertTrue("fixed tabs must not be listed as platforms", platforms.none { it == LOCAL || it == FAVORITE })
             assertFalse("album pseudo tab should never be listed", platforms.contains(NETEASEALBUM))
         }
@@ -101,7 +103,7 @@ class LibraryTabOrderTest {
 
     @Test
     fun `local and account playlist tabs are not refreshable`() {
-        listOf(LOCAL, FAVORITE, QQMUSIC, KUGOU, null).forEach { tab ->
+        listOf(LOCAL, FAVORITE, QQMUSIC, KUGOU, QISHUI, null).forEach { tab ->
             assertFalse("$tab should not be refreshable", tab.isRefreshable())
         }
     }

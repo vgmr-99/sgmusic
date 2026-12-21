@@ -32,6 +32,8 @@ data class SongItem(
     val localFilePath: String? = null,
     val channelId: String? = null,
     val audioId: String? = null,
+    /** 平台原生文件 hash（酷狗 32 位 hash 等）；与 audioId 不同，LX 取流/歌词要用它 */
+    val platformHash: String? = null,
     val subAudioId: String? = null,
     val playlistContextId: String? = null,
     val sourceStableKey: String? = null,

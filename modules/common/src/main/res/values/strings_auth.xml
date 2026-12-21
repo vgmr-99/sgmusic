@@ -215,4 +215,8 @@
     <string name="login_generic_kuwo_hint">酷我官网服务不稳定，优先使用 Cookie 导入：在浏览器登录酷我后复制 Cookie 粘贴到下一栏。</string>
     <string name="settings_account_logout_short">退出</string>
     <string name="auth_cookie_incomplete">未检测到有效登录凭证，请检查 Cookie 是否完整</string>
+    <string name="settings_qishui_login_success">汽水音乐登录成功</string>
+    <string name="login_qishui_start_qr">生成登录二维码</string>
+    <string name="login_generic_qishui_hint">点击下方按钮生成登录二维码，使用已登录汽水音乐的抖音 App 扫码并在手机上确认授权，成功后会自动完成登录。</string>
+    <string name="login_generic_qishui_cookie_hint">粘贴汽水音乐登录凭据（JSON 或 k=v; 分号格式，需包含 qishui_ticket 等完整字段）</string>
 </resources>

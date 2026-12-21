@@ -368,6 +368,8 @@ private val EXPLORE_SEARCH_TYPE_BAR_SOURCES = setOf(
     SearchSource.YOUTUBE_MUSIC,
     SearchSource.QQ_MUSIC,
     SearchSource.KUGOU,
+    // 汽水三个分类都接通：歌曲走公开聚合搜索（仅第一页），歌单/歌手走 PC 搜索
+    SearchSource.QISHUI,
     // 酷我的歌曲/歌单/歌手三类搜索都已接通（r.s 的 ft=music/album/artist），
     // 不给分类栏的话，setSearchSource 会沿用上一个平台残留的分类，
     // 用户既改不回去，也看不到自己搜的是哪一类。

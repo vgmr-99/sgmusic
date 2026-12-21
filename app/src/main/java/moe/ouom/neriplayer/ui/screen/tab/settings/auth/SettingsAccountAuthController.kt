@@ -182,6 +182,7 @@ internal class SettingsAccountAuthController(
             SettingsAccountPlatform.QqMusic -> AppContainer.qqCookieRepo
             SettingsAccountPlatform.Kugou -> AppContainer.kugouCookieRepo
             SettingsAccountPlatform.Kuwo -> AppContainer.kuwoCookieRepo
+            SettingsAccountPlatform.Qishui -> AppContainer.qishuiCookieRepo
             else -> null
         } ?: return false
         if (!repo.hasRequiredCookies(cookies)) return false
@@ -204,6 +205,7 @@ internal class SettingsAccountAuthController(
             SettingsAccountPlatform.QqMusic -> AppContainer.qqCookieRepo
             SettingsAccountPlatform.Kugou -> AppContainer.kugouCookieRepo
             SettingsAccountPlatform.Kuwo -> AppContainer.kuwoCookieRepo
+            SettingsAccountPlatform.Qishui -> AppContainer.qishuiCookieRepo
             else -> null
         }
         repo?.clear()
@@ -243,6 +245,7 @@ internal class SettingsAccountAuthActions(private val controller: SettingsAccoun
             SettingsAccountPlatform.QqMusic -> controller.openGenericSheet(platform)
             SettingsAccountPlatform.Kugou -> controller.openGenericSheet(platform)
             SettingsAccountPlatform.Kuwo -> controller.openGenericSheet(platform)
+            SettingsAccountPlatform.Qishui -> controller.openGenericSheet(platform)
         }
     }
 
@@ -254,6 +257,7 @@ internal class SettingsAccountAuthActions(private val controller: SettingsAccoun
             SettingsAccountPlatform.QqMusic -> controller.openGenericSavedDialog(platform)
             SettingsAccountPlatform.Kugou -> controller.openGenericSavedDialog(platform)
             SettingsAccountPlatform.Kuwo -> controller.openGenericSavedDialog(platform)
+            SettingsAccountPlatform.Qishui -> controller.openGenericSavedDialog(platform)
         }
     }
 

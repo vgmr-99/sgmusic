@@ -111,7 +111,8 @@ enum class LibraryTab(val labelResId: Int) {
     NETEASEALBUM(CoreCommonR.string.library_tab_netease_album),
     BILI(CoreCommonR.string.library_tab_bilibili),
     QQMUSIC(CoreCommonR.string.library_tab_qqmusic),
-    KUGOU(CoreCommonR.string.library_tab_kugou)
+    KUGOU(CoreCommonR.string.library_tab_kugou),
+    QISHUI(CoreCommonR.string.library_tab_qishui)
 }
 
 internal const val NETEASE_CATEGORY_PLAYLIST = 0
@@ -210,6 +211,7 @@ internal fun libraryPlatformTabs(
             LibraryTab.NETEASE,
             LibraryTab.QQMUSIC,
             LibraryTab.KUGOU,
+            LibraryTab.QISHUI,
             LibraryTab.BILI
         )
     } else {
@@ -217,6 +219,7 @@ internal fun libraryPlatformTabs(
             LibraryTab.NETEASE,
             LibraryTab.QQMUSIC,
             LibraryTab.KUGOU,
+            LibraryTab.QISHUI,
             LibraryTab.BILI,
             LibraryTab.YTMUSIC
         )
@@ -276,6 +279,7 @@ fun LibraryScreen(
     biliListState: LazyListState,
     qqMusicListState: LazyListState,
     kugouMusicListState: LazyListState,
+    qishuiMusicListState: LazyListState,
     topAppBarState: TopAppBarState,
     onLocalPlaylistClick: (LocalPlaylist) -> Unit = {},
     onLocalArtistClick: (LocalArtistSummary) -> Unit = {},
@@ -399,6 +403,11 @@ fun LibraryScreen(
                 LibraryTab.KUGOU -> shouldAllowCollapsingTopAppBar(
                     kugouMusicListState.canScrollForward,
                     kugouMusicListState.canScrollBackward,
+                    topAppBarState.collapsedFraction
+                )
+                LibraryTab.QISHUI -> shouldAllowCollapsingTopAppBar(
+                    qishuiMusicListState.canScrollForward,
+                    qishuiMusicListState.canScrollBackward,
                     topAppBarState.collapsedFraction
                 )
                 null -> shouldAllowCollapsingTopAppBar(
@@ -616,6 +625,12 @@ fun LibraryScreen(
                         LibraryTab.KUGOU -> QqMusicPlaylistList(
                             listState = kugouMusicListState,
                             platform = LibraryTab.KUGOU,
+                            onPlaylistClick = onQQMusicPlaylistClick
+                        )
+
+                        LibraryTab.QISHUI -> QqMusicPlaylistList(
+                            listState = qishuiMusicListState,
+                            platform = LibraryTab.QISHUI,
                             onPlaylistClick = onQQMusicPlaylistClick
                         )
 

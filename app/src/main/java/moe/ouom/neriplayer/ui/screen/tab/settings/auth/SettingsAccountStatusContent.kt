@@ -99,9 +99,16 @@ internal fun SettingsLoginExpandedContent(
     val kuwoBundle by AppContainer.kuwoCookieRepo.bundleFlow.collectAsStateWithLifecycle(
         initialValue = AppContainer.kuwoCookieRepo.getBundleOnce()
     )
+    val qishuiBundle by AppContainer.qishuiCookieRepo.bundleFlow.collectAsStateWithLifecycle(
+        initialValue = AppContainer.qishuiCookieRepo.getBundleOnce()
+    )
     val qqHasSaved = AppContainer.qqCookieRepo.hasRequiredCookies(qqBundle.cookies)
     val kugouHasSaved = AppContainer.kugouCookieRepo.hasRequiredCookies(kugouBundle.cookies)
     val kuwoHasSaved = AppContainer.kuwoCookieRepo.hasRequiredCookies(kuwoBundle.cookies)
+    val qishuiHasSaved = AppContainer.qishuiCookieRepo.hasRequiredCookies(qishuiBundle.cookies)
+    val qishuiAuthorization = remember(qishuiBundle.cookies) {
+        SettingsAccountAuthorizationSnapshot(qishuiBundle.cookies)
+    }
     val biliProfile = rememberSettingsAccountProfile(
         request = SettingsAccountProfileRequest(bili.hasSavedCookies, bili.health.savedAt, biliAuthorization.identity),
         isActive = isActive
@@ -114,6 +121,10 @@ internal fun SettingsLoginExpandedContent(
         request = SettingsAccountProfileRequest(youtube.hasSavedAuth, youtubeAuthorization.savedAt, youtubeAuthorization.identity),
         isActive = isActive && youtubeEnabled
     ) { loadYouTubeAccountProfile(youtubeAuthorization) }
+    val qishuiProfile = rememberSettingsAccountProfile(
+        request = SettingsAccountProfileRequest(qishuiHasSaved, qishuiBundle.savedAt, qishuiAuthorization.identity),
+        isActive = isActive
+    ) { loadQishuiAccountProfile(qishuiAuthorization) }
 
     LaunchedEffect(biliVm, youtubeVm, neteaseVm) {
         biliVm.refreshAuthHealth()
@@ -151,17 +162,28 @@ internal fun SettingsLoginExpandedContent(
                 SettingsAccountCardUiState(
                     platform = SettingsAccountPlatform.QqMusic,
                     hasSavedAuthorization = qqHasSaved,
-                    authorizationComplete = qqHasSaved
+                    authorizationComplete = qqHasSaved,
+                    savedAtLabel = accountSavedAtText(qqBundle.savedAt)
                 ),
                 SettingsAccountCardUiState(
                     platform = SettingsAccountPlatform.Kugou,
                     hasSavedAuthorization = kugouHasSaved,
-                    authorizationComplete = kugouHasSaved
+                    authorizationComplete = kugouHasSaved,
+                    savedAtLabel = accountSavedAtText(kugouBundle.savedAt)
                 ),
                 SettingsAccountCardUiState(
                     platform = SettingsAccountPlatform.Kuwo,
                     hasSavedAuthorization = kuwoHasSaved,
-                    authorizationComplete = kuwoHasSaved
+                    authorizationComplete = kuwoHasSaved,
+                    savedAtLabel = accountSavedAtText(kuwoBundle.savedAt)
+                ),
+                SettingsAccountCardUiState(
+                    platform = SettingsAccountPlatform.Qishui,
+                    hasSavedAuthorization = qishuiHasSaved,
+                    authorizationComplete = qishuiHasSaved,
+                    savedAtLabel = accountSavedAtText(qishuiBundle.savedAt),
+                    profile = qishuiProfile.profile,
+                    profileLoading = qishuiProfile.loading
                 )
             ),
             onLogin = controller.actions::openPlatformLogin,

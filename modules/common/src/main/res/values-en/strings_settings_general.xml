@@ -415,4 +415,5 @@
     <string name="settings_about_repo_address">Repository</string>
     <string name="platform_kugou">Kugou Music</string>
     <string name="platform_kuwo">Kuwo Music</string>
+    <string name="platform_qishui">Qishui Music</string>
 </resources>

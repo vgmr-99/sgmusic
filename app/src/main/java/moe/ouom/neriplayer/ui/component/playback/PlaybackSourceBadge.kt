@@ -49,7 +49,8 @@ enum class PlaybackSourceType {
     YOUTUBE_MUSIC,
     LOCAL,
     SUBSONIC,
-    LX
+    LX,
+    ACCOUNT_DIRECT
 }
 
 @Composable
@@ -121,6 +122,13 @@ fun PlaybackSourceBadge(
                     contentDescription = stringResource(CoreCommonR.string.settings_lx_source),
                     modifier = Modifier.size(16.dp))
                 Text(stringResource(CoreCommonR.string.settings_lx_source),
+                    style = MaterialTheme.typography.labelSmall)
+            }
+            PlaybackSourceType.ACCOUNT_DIRECT -> {
+                Icon(imageVector = Icons.Outlined.LibraryMusic,
+                    contentDescription = stringResource(CoreCommonR.string.nowplaying_account_direct),
+                    modifier = Modifier.size(16.dp))
+                Text(stringResource(CoreCommonR.string.nowplaying_account_direct),
                     style = MaterialTheme.typography.labelSmall)
             }
             PlaybackSourceType.LOCAL -> {

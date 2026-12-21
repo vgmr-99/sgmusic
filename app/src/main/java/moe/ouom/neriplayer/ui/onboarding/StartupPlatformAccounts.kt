@@ -104,6 +104,7 @@ internal fun StartupPlatformAccounts(
             SettingsAccountPlatform.QqMusic -> null
             SettingsAccountPlatform.Kugou -> null
             SettingsAccountPlatform.Kuwo -> null
+            SettingsAccountPlatform.Qishui -> null
         }
     }
     StartupPlatformAccountsContent(

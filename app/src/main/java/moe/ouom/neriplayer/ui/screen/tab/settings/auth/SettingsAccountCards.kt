@@ -53,7 +53,8 @@ internal enum class SettingsAccountPlatform(val key: String, val iconRes: Int, v
     QqMusic("qq", R.drawable.ic_qq_music, CoreCommonR.string.settings_qq_music),
     // 登录入口已下线，但枚举保留：账号直连、Cookie 仓库等底层代码仍引用这两项
     Kugou("kugou", R.drawable.ic_kugou, CoreCommonR.string.platform_kugou),
-    Kuwo("kuwo", R.drawable.ic_kuwo, CoreCommonR.string.platform_kuwo)
+    Kuwo("kuwo", R.drawable.ic_kuwo, CoreCommonR.string.platform_kuwo),
+    Qishui("qishui", R.drawable.ic_qishui, CoreCommonR.string.platform_qishui)
 }
 
 internal data class SettingsAccountCardUiState(
@@ -96,6 +97,7 @@ internal fun SettingsAccountCardsContent(
                     SettingsAccountPlatform.QqMusic -> null
                     SettingsAccountPlatform.Kugou -> null
                     SettingsAccountPlatform.Kuwo -> null
+                    SettingsAccountPlatform.Qishui -> null
                 },
                 highlightTargetId = highlightTargetId,
                 highlightPulse = highlightPulse,

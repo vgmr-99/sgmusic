@@ -420,6 +420,7 @@ fun LibraryHostScreen(
     val biliListSaver: Saver<LazyListState, *> = LazyListState.Saver
     val qqMusicListSaver: Saver<LazyListState, *> = LazyListState.Saver
     val kugouMusicListSaver: Saver<LazyListState, *> = LazyListState.Saver
+    val qishuiMusicListSaver: Saver<LazyListState, *> = LazyListState.Saver
 
     val localListState = rememberSaveable(saver = localListSaver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
@@ -443,6 +444,9 @@ fun LibraryHostScreen(
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
     val kugouMusicListState = rememberSaveable(saver = kugouMusicListSaver) {
+        LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
+    }
+    val qishuiMusicListState = rememberSaveable(saver = qishuiMusicListSaver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
     val topAppBarState = rememberTopAppBarState()
@@ -589,6 +593,7 @@ fun LibraryHostScreen(
                                     scope.launch { biliListState.scrollToItem(0) }
                                     scope.launch { qqMusicListState.scrollToItem(0) }
                                     scope.launch { kugouMusicListState.scrollToItem(0) }
+                                    scope.launch { qishuiMusicListState.scrollToItem(0) }
                                 },
                                 { localListState.firstVisibleItemTopPx() },
                                 { favoriteListState.firstVisibleItemTopPx() },
@@ -597,7 +602,8 @@ fun LibraryHostScreen(
                                 { youtubeMusicListState.firstVisibleItemTopPx() },
                                 { biliListState.firstVisibleItemTopPx() },
                                 { qqMusicListState.firstVisibleItemTopPx() },
-                                { kugouMusicListState.firstVisibleItemTopPx() }
+                                { kugouMusicListState.firstVisibleItemTopPx() },
+                                { qishuiMusicListState.firstVisibleItemTopPx() }
                             )
                             LibraryScreen(
                             initialTab = selectedTab,
@@ -610,6 +616,7 @@ fun LibraryHostScreen(
                             biliListState = biliListState,
                             qqMusicListState = qqMusicListState,
                             kugouMusicListState = kugouMusicListState,
+                            qishuiMusicListState = qishuiMusicListState,
                             topAppBarState = topAppBarState,
                             offlineMode = offlineMode,
                             onLocalPlaylistClick = { playlist ->

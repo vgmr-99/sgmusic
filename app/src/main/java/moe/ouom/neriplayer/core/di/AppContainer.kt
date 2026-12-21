@@ -342,6 +342,17 @@ object AppContainer {
             PlatformCookieNormalizers::kuwo
         )
     }
+    // 汽水音乐：扫码登录换取车机 OAuth 凭据（ticket + guard 证书），
+    // 存在同一套加密 cookie 仓库里；关键键 qishui_ticket 命中即视为已登录。
+    val qishuiCookieRepo by lazy {
+        GenericCookieAuthRepository(
+            application,
+            "neri_qishui_auth",
+            listOf("qishui_ticket", "ticket"),
+            "NERI-QishuiAuth",
+            PlatformCookieNormalizers::qishui
+        )
+    }
     internal val youtubeAuthAutoRefreshManager by lazy {
         YouTubeAuthAutoRefreshManager(
             httpClientProvider = { sharedOkHttpClient },
@@ -682,7 +693,8 @@ object AppContainer {
         moe.ouom.neriplayer.platform.account.AccountPlaylistApi(
             client = sharedOkHttpClient,
             qqCookieRepo = qqCookieRepo,
-            kugouCookieRepo = kugouCookieRepo
+            kugouCookieRepo = kugouCookieRepo,
+            qishuiCookieRepo = qishuiCookieRepo
         )
     }
     // 音源音质检测：用独立 QuickJS 实例探测，不影响播放链路

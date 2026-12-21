@@ -89,6 +89,31 @@ object PlatformCookieNormalizers {
         return result
     }
 
+    /**
+     * 汽水音乐：扫码登录保存车机 OAuth 凭据（qishui_ticket 等），
+     * 手工导入时兼容不带前缀的 ticket/guard_key/guard_cert/ts_sign/open_id 别名。
+     */
+    fun qishui(cookies: Map<String, String>): Map<String, String> {
+        if (cookies.isEmpty()) return cookies
+        val result = LinkedHashMap(cookies)
+        val aliases = listOf(
+            "ticket" to "qishui_ticket",
+            "guard_key" to "qishui_guard_key",
+            "guard_cert" to "qishui_guard_cert",
+            "ts_sign" to "qishui_guard_ts_sign",
+            "open_id" to "qishui_open_id",
+            "access_code" to "qishui_access_code",
+            "expires_at" to "qishui_expires_at"
+        )
+        for ((alias, target) in aliases) {
+            if (getIgnoreCase(result, target).isBlank()) {
+                val value = getIgnoreCase(result, alias)
+                if (value.isNotBlank()) result[target] = value
+            }
+        }
+        return result
+    }
+
     private fun normalizeUin(raw: String): String {
         val value = raw.trim()
         if (value.length > 1 && (value[0] == 'o' || value[0] == 'O') && value.substring(1).all { it.isDigit() }) {

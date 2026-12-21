@@ -94,6 +94,7 @@ class KugouSearchApi(
                 val name = song.optString("songname").trim()
                 if (name.isEmpty()) continue
                 val hash = song.optString("hash").trim()
+                val coverUrl = kugouSongCoverUrl(song)
                 add(
                     PlatformSearchResult(
                         type = PlatformSearchType.SONG,
@@ -103,11 +104,14 @@ class KugouSearchApi(
                         subtitle = song.optString("singername").trim(),
                         album = song.optString("album_name").trim(),
                         durationMs = song.optInt("duration") * 1000L,
-                        coverUrl = hash.takeIf { it.isNotBlank() }
-                            ?.let { "https://imge.kugou.com/500/500/$it.jpg" },
+                        coverUrl = coverUrl,
                         extras = buildMap {
                             if (hash.isNotBlank()) put("hash", hash)
+                            song.optString("320hash").takeIf { it.isNotBlank() }?.let { put("320hash", it) }
+                            song.optString("sqhash").takeIf { it.isNotBlank() }?.let { put("sqhash", it) }
                             song.optString("album_id").takeIf { it.isNotBlank() }?.let { put("album_id", it) }
+                            song.optString("album_audio_id").takeIf { it.isNotBlank() }
+                                ?.let { put("album_audio_id", it) }
                         },
                         provider = provider
                     )
@@ -265,4 +269,19 @@ class KugouSearchApi(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     }
+}
+
+/**
+ * 酷狗搜索结果封面地址。
+ * trans_param.union_cover 是带 {size} 占位的真实封面模板（实测 500 尺寸返回 200），
+ * 旧的 imge.kugou.com/500/500/{hash}.jpg 已 404（搜索列表无封面的根因）。
+ */
+internal fun kugouSongCoverUrl(song: org.json.JSONObject): String? {
+    val template = song.optJSONObject("trans_param")
+        ?.optString("union_cover", "")?.trim().orEmpty()
+    if (template.isNotBlank()) {
+        return template.replace("{size}", "500").replace("http://", "https://")
+    }
+    return song.optString("hash").trim().takeIf { it.isNotBlank() }
+        ?.let { "https://imge.kugou.com/500/500/$it.jpg" }
 }

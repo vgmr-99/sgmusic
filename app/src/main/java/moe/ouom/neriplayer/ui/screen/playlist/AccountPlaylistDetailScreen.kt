@@ -129,11 +129,8 @@ internal fun AccountPlaylistDetailScreen(
         loading = true
         error = false
         val result = runCatching {
-            if (channelId == "kugou") {
-                AppContainer.accountPlaylistApi.kugouPlaylistTracks(playlistId)
-            } else {
-                AppContainer.accountPlaylistApi.qqPlaylistTracks(playlistId)
-            }
+            // 统一入口：识别 "favorite" 虚拟歌单走"我喜欢"分页接口，其余走普通歌单
+            AppContainer.accountPlaylistApi.accountTracks(channelId, playlistId)
         }.getOrNull()
         songs = result
         error = result == null

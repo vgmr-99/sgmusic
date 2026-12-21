@@ -163,4 +163,5 @@
     <string name="playlist_fast_scroll_top">Top</string>
     <string name="playlist_fast_scroll_bottom">Bottom</string>
     <string name="playlist_fast_scroll_position">%1$d / %2$d</string>
+    <string name="library_tab_qishui">Qishui Music</string>
 </resources>

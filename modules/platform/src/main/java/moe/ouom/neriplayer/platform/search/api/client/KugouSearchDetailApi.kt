@@ -148,6 +148,7 @@ class KugouSearchDetailApi(
                 if (name.isEmpty()) continue
                 val hash = item.optString("hash").trim()
                 val audioId = item.optString("audio_id").trim()
+                val coverUrl = kugouSongCoverUrl(item)
                 add(
                     PlatformSearchResult(
                         type = PlatformSearchType.SONG,
@@ -156,13 +157,14 @@ class KugouSearchDetailApi(
                         subtitle = artist.ifBlank { item.optString("singername").trim() },
                         album = item.optString("album_name").trim(),
                         durationMs = item.optInt("duration") * 1000L,
-                        coverUrl = hash.takeIf { it.isNotBlank() }
-                            ?.let { "https://imge.kugou.com/500/500/$it.jpg" },
+                        coverUrl = coverUrl,
                         extras = buildMap {
                             if (hash.isNotBlank()) put("hash", hash)
                             item.optString("320hash").takeIf { it.isNotBlank() }?.let { put("320hash", it) }
                             item.optString("sqhash").takeIf { it.isNotBlank() }?.let { put("sqhash", it) }
                             item.optString("album_id").takeIf { it.isNotBlank() }?.let { put("album_id", it) }
+                            item.optString("album_audio_id").takeIf { it.isNotBlank() }
+                                ?.let { put("album_audio_id", it) }
                         },
                         provider = provider
                     )

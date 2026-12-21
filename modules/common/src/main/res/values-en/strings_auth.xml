@@ -215,4 +215,8 @@
     <string name="login_generic_kuwo_hint">The Kuwo site is unstable; prefer Cookie import: sign in to Kuwo in your browser and paste the cookies below.</string>
     <string name="settings_account_logout_short">Sign out</string>
     <string name="auth_cookie_incomplete">No valid login credential detected. Check that the cookies are complete</string>
+    <string name="settings_qishui_login_success">Qishui Music signed in</string>
+    <string name="login_qishui_start_qr">Show sign-in QR code</string>
+    <string name="login_generic_qishui_hint">Tap the button below to show a sign-in QR code. Scan it with the Douyin app signed in to Qishui Music and confirm on your phone; sign-in completes automatically.</string>
+    <string name="login_generic_qishui_cookie_hint">Paste Qishui credentials (JSON or semicolon k=v pairs; must include qishui_ticket and the other required fields)</string>
 </resources>

@@ -157,4 +157,5 @@
     <string name="playlist_fast_scroll_top">回顶</string>
     <string name="playlist_fast_scroll_bottom">到底</string>
     <string name="playlist_fast_scroll_position">%1$d / %2$d</string>
+    <string name="library_tab_qishui">汽水音乐</string>
 </resources>

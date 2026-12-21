@@ -67,14 +67,15 @@ import moe.ouom.neriplayer.platform.auth.KugouQrLoginClient
 import moe.ouom.neriplayer.platform.auth.PlatformQrResult
 import moe.ouom.neriplayer.platform.auth.PlatformQrSession
 import moe.ouom.neriplayer.platform.auth.PlatformQrStatus
+import moe.ouom.neriplayer.platform.auth.QishuiQrLoginClient
 import moe.ouom.neriplayer.platform.auth.QqQrLoginClient
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.util.platform.lockPortraitIfPhone
 import org.json.JSONObject
 
 /**
- * QQ 音乐 / 酷狗的扫码登录页。
- * 通过 EXTRA_PLATFORM 传 "qq" / "kugou"；成功返回 RESULT_COOKIE（cookie JSON）。
+ * QQ 音乐 / 酷狗 / 汽水音乐的扫码登录页。
+ * 通过 EXTRA_PLATFORM 传 "qq" / "kugou" / "qishui"；成功返回 RESULT_COOKIE（cookie JSON）。
  */
 class PlatformQrLoginActivity : ComponentActivity() {
 
@@ -93,6 +94,7 @@ class PlatformQrLoginActivity : ComponentActivity() {
         val client: Any = when (platform) {
             "qq" -> QqQrLoginClient()
             "kugou" -> KugouQrLoginClient()
+            "qishui" -> QishuiQrLoginClient()
             else -> {
                 NPLogger.w(LOG_TAG, "unknown platform=$platform")
                 finish()
@@ -122,6 +124,7 @@ class PlatformQrLoginActivity : ComponentActivity() {
         when (client) {
             is QqQrLoginClient -> client.createSession(QqQrLoginClient.LoginType.QQ)
             is KugouQrLoginClient -> client.createSession()
+            is QishuiQrLoginClient -> client.createSession()
             else -> null
         }
     }.onFailure { NPLogger.w(LOG_TAG, "createSession error: ${it.message}") }.getOrNull()
@@ -131,6 +134,7 @@ class PlatformQrLoginActivity : ComponentActivity() {
             when (client) {
                 is QqQrLoginClient -> client.check(key)
                 is KugouQrLoginClient -> client.check(key)
+                is QishuiQrLoginClient -> client.check(key)
                 else -> PlatformQrResult(PlatformQrStatus.FAILED, "unsupported")
             }
         }.getOrElse { PlatformQrResult(PlatformQrStatus.FAILED, it.message.orEmpty()) }
@@ -161,7 +165,11 @@ private fun QrLoginScreen(
     var statusText by remember { mutableStateOf("正在生成二维码…") }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTrigger by remember { mutableStateOf(0) }
-    val platformName = if (platform == "qq") "QQ 音乐" else "酷狗音乐"
+    val platformName = when (platform) {
+        "qq" -> "QQ 音乐"
+        "qishui" -> "汽水音乐"
+        else -> "酷狗音乐"
+    }
 
     LaunchedEffect(retryTrigger) {
         error = null

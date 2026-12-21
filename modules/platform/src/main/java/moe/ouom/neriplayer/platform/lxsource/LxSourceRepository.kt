@@ -408,7 +408,10 @@ class LxSourceRepository(
      * @return 请求参数；歌曲缺少可用 id 时返回 null
      */
     internal fun buildLyricMusicInfo(song: SongItem, platform: LxPlatform): LxMusicInfo? {
-        val songmid = song.audioId?.takeIf { it.isNotBlank() } ?: song.id.toString()
+        // 与取流一致：酷狗优先用真 hash，歌词脚本也靠它定位
+        val songmid = song.platformHash?.takeIf { it.isNotBlank() }
+            ?: song.audioId?.takeIf { it.isNotBlank() }
+            ?: song.id.toString()
         if (songmid.isBlank() || songmid == "0") return null
         return LxMusicInfo(
             source = platform.code,
@@ -419,7 +422,7 @@ class LxSourceRepository(
             durationMs = song.durationMs,
             types = listOf(LxQuality.Q128),
             coverUrl = song.coverUrl,
-            extras = platformExtras(platform, songmid)
+            extras = platformExtras(platform, songmid, song)
         )
     }
 
@@ -452,7 +455,12 @@ class LxSourceRepository(
         // 歌曲本身就是这个平台的 id 时，直接用它，不必再搜一遍。
         // 网易云的 audioId 是歌曲 id；酷狗/QQ/酷我/咪咕的 audioId 是该平台的 id。
         if (LxPlatform.matchesChannelId(platform, song.channelId)) {
-            val songmid = song.audioId?.takeIf { it.isNotBlank() } ?: song.id.toString()
+            // 酷狗搜索结果的 audioId 是数字 audio_id，但 LX 音源脚本取流/歌词必须要
+            // 32 位文件 hash；SongItem.platformHash 保存了搜索时从 extras 带过来的真 hash。
+            // 有真 hash 就优先用它，否则退回 audioId（兼容歌单/历史里没有 hash 的旧数据）。
+            val songmid = song.platformHash?.takeIf { it.isNotBlank() }
+                ?: song.audioId?.takeIf { it.isNotBlank() }
+                ?: song.id.toString()
             if (songmid.isNotBlank() && songmid != "0") {
                 return LxMusicInfo(
                     source = platform.code,
@@ -463,7 +471,7 @@ class LxSourceRepository(
                     durationMs = song.durationMs,
                     types = listOf(quality),
                     coverUrl = song.coverUrl,
-                    extras = platformExtras(platform, songmid)
+                    extras = platformExtras(platform, songmid, song)
                 )
             }
         }
@@ -507,8 +515,17 @@ class LxSourceRepository(
      *
      * 缺失的字段必须整个 key 省略，否则 `hash ?? songmid` 会被空串遮住。
      */
-    private fun platformExtras(platform: LxPlatform, songmid: String): Map<String, String> = when (platform) {
-        LxPlatform.KG -> mapOf("hash" to songmid)
+    private fun platformExtras(
+        platform: LxPlatform,
+        songmid: String,
+        song: SongItem? = null
+    ): Map<String, String> = when (platform) {
+        // 酷狗：脚本认 musicInfo.hash（32 位文件 hash），不能用数字 audio_id。
+        // 有 platformHash 时优先用它；albumId 也一并带上，供 v5/官方后端取流。
+        LxPlatform.KG -> buildMap {
+            put("hash", song?.platformHash?.takeIf { it.isNotBlank() } ?: songmid)
+            song?.albumId?.takeIf { it > 0L }?.let { put("albumId", it.toString()) }
+        }
         LxPlatform.KW -> mapOf("rid" to songmid, "hash" to songmid)
         LxPlatform.TX -> mapOf("strMediaMid" to songmid)
         LxPlatform.MG -> mapOf("copyrightId" to songmid)

@@ -163,6 +163,23 @@ class PlatformSearchApiTest {
     }
 
     @Test
+    fun `kugou cover uses union_cover template and falls back to hash`() {
+        // 真实搜索结果：trans_param.union_cover 带 {size} 占位，旧的 hash 拼法已 404
+        val withTemplate = org.json.JSONObject(
+            """{"hash":"9687b811f36b32ef52e25026eb2ce7f0","trans_param":{"union_cover":"http://imge.kugou.com/stdmusic/{size}/20210812/20210812225644733646.jpg"}}"""
+        )
+        assertEquals(
+            "https://imge.kugou.com/stdmusic/500/20210812/20210812225644733646.jpg",
+            kugouSongCoverUrl(withTemplate)
+        )
+        // 没有 union_cover 时退回旧 hash 拼法（兼容老响应）
+        val legacy = org.json.JSONObject("""{"hash":"abc123"}""")
+        assertEquals("https://imge.kugou.com/500/500/abc123.jpg", kugouSongCoverUrl(legacy))
+        // 什么都没有时返回 null，不编造 URL
+        assertNull(kugouSongCoverUrl(org.json.JSONObject("{}")))
+    }
+
+    @Test
     fun `kugou playlist category maps albums`() = runTest {
         responseBody = """
             {"status":1,"data":{"lists":[
@@ -200,38 +217,94 @@ class PlatformSearchApiTest {
     }
 
     @Test
-    fun `qishui track search joins the artists and builds the cover url`() = runTest {
+    fun `qishui song search uses the public aggregated endpoint and maps fields`() = runTest {
         responseBody = """
-            {"status_info":{"log_id":"x"},"result_groups":[{"id":"tracks","next_cursor":"20","has_more":true,
-             "data":[{"meta":{"item_type":"track"},"entity":{"track":{
-               "id":"7676337516358617115","name":"晴天","duration":237336,
-               "album":{"id":"1","name":"叶惠美","url_cover":{
-                 "uri":"tos-cn-v-2774c002/oIAIAITAzvMIVFCeSAWEEgfGIeCGaCLtGqbBpj",
-                 "urls":["https://p3-luna.douyinpic.com/img/"],
-                 "template_prefix":"tplv-b829550vbb"}},
-               "artists":[{"name":"晚风纯音"}]
-             }}}]}]}
+            {"data":{"list":[
+              {"item_id":"7580937225443166244","title":"一点归鸿","media_type":"music",
+               "source":"qishui","author_info":{"name":"吴晓柯"},
+               "cover_url":"https:/p3-luna.douyinpic.com/img/abc~tplv-x-qishui:0:360.image",
+               "duration":179,"collection_name":null}
+            ]}}
         """.trimIndent()
 
-        val results = QishuiSearchApi(client).search("晴天", PlatformSearchType.SONG, 1)
+        val results = QishuiSearchApi(client).search("一点归鸿", PlatformSearchType.SONG, 1)
 
         assertEquals(1, results.size)
         val track = results.single()
-        assertEquals("7676337516358617115", track.id)
-        assertEquals("晴天", track.name)
-        assertEquals("晚风纯音", track.subtitle)
-        assertEquals("叶惠美", track.album)
-        assertEquals(237336L, track.durationMs)
+        assertEquals("7580937225443166244", track.id)
+        assertEquals("一点归鸿", track.name)
+        assertEquals("吴晓柯", track.subtitle)
+        assertEquals(179000L, track.durationMs)
         assertEquals(
-            "https://p3-luna.douyinpic.com/img/tos-cn-v-2774c002/oIAIAITAzvMIVFCeSAWEEgfGIeCGaCLtGqbBpj" +
-                "~tplv-b829550vbb-image.image",
+            "https://p3-luna.douyinpic.com/img/abc~tplv-x-qishui:0:360.image",
             track.coverUrl
         )
-        assertEquals("/luna/search/track", requests.single().url.encodedPath)
+        assertEquals("https://www.qishui.com/track/7580937225443166244", track.webUrl)
+        val request = requests.single()
+        assertEquals("api-vehicle.volcengine.com", request.url.host)
+        assertEquals("/v2/search/type", request.url.encodedPath)
+        assertEquals("一点归鸿", request.url.queryParameter("keyword"))
+        assertEquals("music", request.url.queryParameter("search_type"))
+        assertEquals("qishui", request.url.queryParameter("search_source"))
     }
 
     @Test
-    fun `qishui playlist and artist results carry their own page url`() = runTest {
+    fun `qishui song search does not paginate beyond the first page`() = runTest {
+        responseBody = """{"data":{"list":[]}}"""
+
+        assertTrue(QishuiSearchApi(client).search("一点归鸿", PlatformSearchType.SONG, 2).isEmpty())
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `qishui song search falls back to the unsigned PC all search`() = runTest {
+        val seen = CopyOnWriteArrayList<Request>()
+        val fallbackClient = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            seen += request
+            val body = if (request.url.encodedPath == "/luna/pc/search/all") {
+                """
+                    {"result_groups":[{"id":"tracks","data":[{"meta":{"item_type":"track"},
+                     "entity":{"track":{"id":"7671108032546818048","name":"一点归鸿","duration":129294,
+                       "artists":[{"name":"沈听澜"}],
+                       "album":{"name":"人海旧年","url_cover":{"uri":"tos-cn-v-1/abc","template_prefix":"tplv-x"}}}}}]}]}
+                """.trimIndent()
+            } else {
+                """{"data":{"list":[]}}"""
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("fixture").body(body.toResponseBody()).build()
+        }.build()
+        try {
+            val results = QishuiSearchApi(fallbackClient).search("一点归鸿", PlatformSearchType.SONG, 1)
+
+            assertEquals(1, results.size)
+            val track = results.single()
+            assertEquals("7671108032546818048", track.id)
+            assertEquals("一点归鸿", track.name)
+            assertEquals("沈听澜", track.subtitle)
+            assertEquals("人海旧年", track.album)
+            assertEquals(129294L, track.durationMs)
+            // 只有 uri 没有 urls 时走抖音 aweme 免签名直链
+            assertEquals("https://p3.douyinpic.com/aweme/720x720/tos-cn-v-1/abc.jpeg", track.coverUrl)
+            assertEquals("https://www.qishui.com/track/7671108032546818048", track.webUrl)
+            assertEquals(
+                listOf("/v2/search/type", "/luna/pc/search/all"),
+                seen.map { it.url.encodedPath }
+            )
+            val allRequest = seen.last()
+            assertEquals("386088", allRequest.url.queryParameter("aid"))
+            assertEquals("web", allRequest.url.queryParameter("device_platform"))
+            assertEquals("pc_web", allRequest.url.queryParameter("channel"))
+            assertEquals("一点归鸿", allRequest.url.queryParameter("q"))
+        } finally {
+            fallbackClient.dispatcher.executorService.shutdown()
+            fallbackClient.connectionPool.evictAll()
+        }
+    }
+
+    @Test
+    fun `qishui playlist and artist search use the unsigned PC endpoints`() = runTest {
         responseBody = """
             {"result_groups":[{"id":"playlists","data":[{"meta":{"item_type":"playlist"},
              "entity":{"playlist":{"id":"7624726859628183552","title":"晴天歌单",
@@ -249,12 +322,36 @@ class PlatformSearchApiTest {
             "https://www.qishui.com/playlist/7624726859628183552",
             playlists.single().webUrl
         )
+        assertEquals("/luna/pc/search/playlist", requests[0].url.encodedPath)
+        assertEquals("0", requests[0].url.queryParameter("cursor"))
+
+        responseBody = """
+            {"result_groups":[{"id":"artists","data":[{"meta":{"item_type":"artist"},
+             "entity":{"artist":{"id":"6681166129722824706","name":"周杰伦","count_tracks":10,
+               "url_avatar":{"uri":"a1","urls":["https://p3-luna.douyinpic.com/img/"],"template_prefix":"tplv-x"}}}}]}]}
+        """.trimIndent()
+
+        val artists = QishuiSearchApi(client).search("周杰伦", PlatformSearchType.ARTIST, 2)
+
+        assertEquals(1, artists.size)
+        assertEquals("6681166129722824706", artists.single().id)
+        assertEquals("周杰伦", artists.single().name)
+        assertEquals(
+            "https://p3-luna.douyinpic.com/img/a1~tplv-x-image.image",
+            artists.single().coverUrl
+        )
+        assertEquals("https://www.qishui.com/artist/6681166129722824706", artists.single().webUrl)
+        assertEquals("/luna/pc/search/artist", requests[1].url.encodedPath)
+        assertEquals("20", requests[1].url.queryParameter("cursor"))
     }
 
     @Test
     fun `platform search tolerates an empty payload`() = runTest {
         responseBody = """{"result_groups":[]}"""
 
+        assertTrue(QishuiSearchApi(client).search("晴天", PlatformSearchType.PLAYLIST, 1).isEmpty())
+
+        responseBody = ""
         assertTrue(QishuiSearchApi(client).search("晴天", PlatformSearchType.SONG, 1).isEmpty())
     }
 

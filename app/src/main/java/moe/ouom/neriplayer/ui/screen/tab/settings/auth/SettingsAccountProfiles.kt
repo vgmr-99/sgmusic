@@ -160,6 +160,18 @@ internal suspend fun loadNeteaseAccountProfile(
         }
     }
 
+/** 汽水音乐账号资料（车机 OAuth 凭据的 /me/info）。 */
+internal suspend fun loadQishuiAccountProfile(
+    authorization: SettingsAccountAuthorizationSnapshot
+): SettingsAccountProfile? =
+    withContext(Dispatchers.IO) {
+        if (!authorization.matches(AppContainer.qishuiCookieRepo.getCookiesOnce())) return@withContext null
+        val profile = AppContainer.accountPlaylistApi.qishuiProfile() ?: return@withContext null
+        currentCoroutineContext().ensureActive()
+        if (!authorization.matches(AppContainer.qishuiCookieRepo.getCookiesOnce())) return@withContext null
+        settingsAccountProfile(profile.nickname, profile.avatarUrl.orEmpty())
+    }
+
 internal suspend fun loadYouTubeAccountProfile(
     authorization: SettingsYouTubeAccountAuthorizationSnapshot
 ): SettingsAccountProfile? = loadYouTubeAccountProfileIfCurrent(

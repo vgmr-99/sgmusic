@@ -25,16 +25,16 @@ class ExploreScreenYouTubeGateTest {
         )
 
         assertFalse(sources.contains(SearchSource.YOUTUBE_MUSIC))
-        assertFalse("汽水接口长期失效，不应出现在平台分类", sources.contains(SearchSource.QISHUI))
+        assertTrue("汽水已改走免签名搜索，应回到平台分类", sources.contains(SearchSource.QISHUI))
+        assertFalse("咪咕平台已下架，不应出现在平台分类", sources.contains(SearchSource.MIGU))
         assertEquals(
             listOf(
                 SearchSource.NETEASE,
                 SearchSource.QQ_MUSIC,
                 SearchSource.KUGOU,
                 SearchSource.KUWO,
-                SearchSource.MIGU,
-                SearchSource.BILIBILI,
-                SearchSource.LINK_RECOGNITION
+                SearchSource.QISHUI,
+                SearchSource.BILIBILI
             ),
             sources
         )
@@ -53,10 +53,9 @@ class ExploreScreenYouTubeGateTest {
                 SearchSource.QQ_MUSIC,
                 SearchSource.KUGOU,
                 SearchSource.KUWO,
-                SearchSource.MIGU,
+                SearchSource.QISHUI,
                 SearchSource.BILIBILI,
-                SearchSource.YOUTUBE_MUSIC,
-                SearchSource.LINK_RECOGNITION
+                SearchSource.YOUTUBE_MUSIC
             ),
             sources
         )
@@ -70,7 +69,7 @@ class ExploreScreenYouTubeGateTest {
         )
 
         assertEquals(SearchSource.YOUTUBE_MUSIC, sources.first())
-        assertEquals(SearchSource.LINK_RECOGNITION, sources.last())
+        assertEquals(SearchSource.BILIBILI, sources.last())
     }
 
     @Test
