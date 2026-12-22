@@ -287,6 +287,9 @@ class SettingsExternalLyricsPageTouchTest {
         val stage = "${context.resources.getResourceEntryName(resource)}-${++touchSequence}"
         logTouchGeometry(resource, viewport, "$stage-before", target, xFraction)
         captureOptional("$stage-before")
+        // 底部控件可能在首次露出后被抬高的迷你播放器/离线提示遮挡；
+        // 下发原生触摸前重新滚入安全区并复核，模式同 dragSlider
+        swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
         nativeTap(target, xFraction)
         composeRule.waitForIdle()
         logTouchGeometry(resource, viewport, "$stage-after", target, xFraction)

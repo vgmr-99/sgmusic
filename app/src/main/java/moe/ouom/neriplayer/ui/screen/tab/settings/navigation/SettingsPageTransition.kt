@@ -212,14 +212,16 @@ internal fun SettingsPageTransitionHost(
     modifier: Modifier = Modifier,
     backEnabled: Boolean = false,
     onBack: () -> Unit = {},
+    transitionStyleOverride: SettingsTransitionStyle? = null,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     var displayedPage by remember { mutableStateOf(activePage) }
     var settledPage by remember { mutableStateOf(activePage) }
     val currentActivePage by rememberUpdatedState(activePage)
     val screenSize = LocalWindowInfo.current.containerSize
-    val transitionStyle by AppContainer.settingsRepo.settingsTransitionStyleFlow
+    val storedTransitionStyle by AppContainer.settingsRepo.settingsTransitionStyleFlow
         .collectAsStateWithLifecycle(initialValue = SettingsTransitionStyle.CONTAINER)
+    val transitionStyle = transitionStyleOverride ?: storedTransitionStyle
     // 返回手势按进度拖动缩放淡入的转场；拖到上一级后松手要立刻切换显示页，否则转场会先回弹
     val pageTransition = rememberHostPredictiveBackTransition(
         targetState = displayedPage,
@@ -314,6 +316,7 @@ internal fun PhoneSettingsPageTransitionHost(
     isolateAdvancedGlassTransitions: Boolean,
     backEnabled: Boolean,
     onBack: () -> Unit,
+    transitionStyleOverride: SettingsTransitionStyle? = null,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     // 返回手势按进度拖动同一个转场，松手后返回上一级，取消时回弹
@@ -325,8 +328,9 @@ internal fun PhoneSettingsPageTransitionHost(
         label = "settings_page_switch"
     )
     val screenSize = LocalWindowInfo.current.containerSize
-    val transitionStyle by AppContainer.settingsRepo.settingsTransitionStyleFlow
+    val storedTransitionStyle by AppContainer.settingsRepo.settingsTransitionStyleFlow
         .collectAsStateWithLifecycle(initialValue = SettingsTransitionStyle.CONTAINER)
+    val transitionStyle = transitionStyleOverride ?: storedTransitionStyle
     pageTransition.AnimatedContent(
         modifier = Modifier.fillMaxSize(),
         transitionSpec = {

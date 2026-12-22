@@ -60,6 +60,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.ui.component.navigation.DockBarHorizontalMargin
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassController
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassHost
@@ -206,8 +207,17 @@ class LocalPlaylistReorderBottomBoundaryTest {
             val observed = requireNotNull(observedTabBounds)
             assertEquals("host measured the offline banner instead of the tabs", tabBounds.top, observed.top, 1f)
             assertEquals("host included the system navigation inset in the tabs", tabBounds.bottom, observed.bottom, 1f)
-            assertEquals("host did not remove the left navigation inset", tabBounds.left, observed.left, 1f)
-            assertEquals("host did not remove the right navigation inset", tabBounds.right, observed.right, 1f)
+            // observed 是槽位 bounds，tabBounds 是内缩了 DockBarHorizontalMargin 的内层栏：
+            // 槽位左右 = 内层栏左右 ∓ margin（系统导航 inset 两边都已含，不影响此式）
+            val marginPx = DockBarHorizontalMargin.value * oneDpPx
+            assertEquals(
+                "host drag bounds do not span the slot on the left",
+                tabBounds.left - marginPx, observed.left, 1f
+            )
+            assertEquals(
+                "host drag bounds do not span the slot on the right",
+                tabBounds.right + marginPx, observed.right, 1f
+            )
             if (miniPlayerBounds == null) {
                 assertNull(observedMiniPlayerBounds)
             } else {

@@ -88,6 +88,7 @@ class NeteaseCookieRepositoryAndroidTest {
         }
 
         val repository = NeteaseCookieRepository(context)
+        runBlocking { repository.awaitLegacyMigration() }
 
         assertEquals("legacy-cookie", repository.getCookiesOnce()["MUSIC_U"])
         assertEquals("legacy-csrf", repository.getCookiesOnce()["__csrf"])

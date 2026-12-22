@@ -84,6 +84,7 @@ class BiliCookieRepositoryAndroidTest {
         }
 
         val repository = BiliCookieRepository(context)
+        runBlocking { repository.awaitLegacyMigration() }
 
         assertEquals("legacy-sess", repository.getCookiesOnce()["SESSDATA"])
         assertEquals("67890", repository.getCookiesOnce()["DedeUserID"])

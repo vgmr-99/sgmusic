@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.locale.LanguageManager.Language
 import moe.ouom.neriplayer.core.startup.debug.DebugBuildWarningRepository
 import moe.ouom.neriplayer.core.startup.debug.debugBuildWarningDataStore
+import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.appearance.PreviewThemePromptRepository
 import moe.ouom.neriplayer.data.settings.dataStore
@@ -122,7 +123,7 @@ class MainActivityLanguageContinuityTest {
                 assertStep(Language.CHINESE, 3)
             }
             assertSameActivity(scenario, originalActivity)
-            assertFalse(runBlocking {
+            assertFalse("语言往返后启动引导仍应未完成", runBlocking {
                 SettingsRepository(context).startupOnboardingCompletedFlow.filterNotNull().first()
             })
         }
@@ -180,14 +181,24 @@ class MainActivityLanguageContinuityTest {
             )
             // 通过真实输入框更新草稿，避免键盘返回事件干扰设置页返回路径
             search.performSemanticsAction(SemanticsActions.SetText) {
-                assertTrue(it(AnnotatedString(BluetoothSearchQuery)))
+                assertTrue(
+                    "设置搜索输入框应接受 SetText 草稿: query=$BluetoothSearchQuery, " +
+                        "language=${LanguageManager.getCurrentLanguage(context)}",
+                    it(AnnotatedString(BluetoothSearchQuery))
+                )
             }
             assertBluetoothSearchResults(Language.CHINESE)
 
             LanguageRoundTrips.forEach { language ->
                 settingsHomeList().performScrollToNode(hasTestTag(languagePage))
                 composeRule.onNodeWithTag(languagePage).performScrollTo().assertIsEnabled()
-                    .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+                    .performSemanticsAction(SemanticsActions.OnClick) {
+                        assertTrue(
+                            "语言设置行 OnClick 语义动作应被消费: " +
+                                "language=${LanguageManager.getCurrentLanguage(context)}",
+                            it()
+                        )
+                    }
                 waitForTag(detailScene)
                 val previous = LanguageManager.getCurrentLanguage(context)
                 clickText(CoreCommonR.string.language_setting_title, previous)
@@ -300,6 +311,8 @@ class MainActivityLanguageContinuityTest {
         val savedDisclaimer = runBlocking { settings.disclaimerAcceptedFlow.filterNotNull().first() }
         val savedOnboarding = runBlocking { settings.startupOnboardingCompletedFlow.filterNotNull().first() }
         val savedDestination = runBlocking { settings.defaultStartDestinationFlow.first() }
+        val savedUiStyle = runBlocking { settings.uiStyleFlow.first() }
+        val savedUiDensityScale = runBlocking { settings.uiDensityScaleFlow.first() }
         val savedAutoSource = runBlocking { settings.neteaseAutoSourceSwitchFlow.first() }
         val savedLocalFallback = runBlocking { settings.neteaseLocalSourceFallbackFlow.first() }
         val previewKey = booleanPreferencesKey("preview_theme_prompt_answered")
@@ -314,11 +327,36 @@ class MainActivityLanguageContinuityTest {
                 PreviewThemePromptRepository(context).answer(enable = false)
                 settings.setDisclaimerAccepted(true)
                 settings.setStartupOnboardingCompleted(!onboarding)
+                settings.setDefaultStartDestination(Destinations.Settings.route)
+                settings.setUiStyle(UiStyle.Clean)
+                settings.setUiDensityScale(1f)
                 if (onboarding) settings.setNeteasePlaybackSourceFallback(false)
-                else settings.setDefaultStartDestination(Destinations.Settings.route)
             }
             instrumentation.runOnMainSync { LanguageManager.setLanguage(context, Language.CHINESE) }
             instrumentation.waitForIdleSync()
+            // 回读验证：状态被污染时在这里带信息失败，而不是进 UI 后空断言
+            assertEquals(
+                "夹具应钉住中文语言", Language.CHINESE,
+                LanguageManager.getCurrentLanguage(context)
+            )
+            runBlocking {
+                assertEquals(
+                    "夹具应钉住免责声明状态", true,
+                    settings.disclaimerAcceptedFlow.filterNotNull().first()
+                )
+                assertEquals(
+                    "夹具应钉住引导完成状态: onboarding=$onboarding", !onboarding,
+                    settings.startupOnboardingCompletedFlow.filterNotNull().first()
+                )
+                assertEquals(
+                    "夹具应钉住默认启动页", Destinations.Settings.route,
+                    settings.defaultStartDestinationFlow.first()
+                )
+                assertEquals("夹具应钉住 UI 风格", UiStyle.Clean, settings.uiStyleFlow.first())
+                assertEquals(
+                    "夹具应钉住 UI 缩放", 1f, settings.uiDensityScaleFlow.first(), 0.0001f
+                )
+            }
             val activeScenario = ActivityScenario.launch(MainActivity::class.java)
             scenario = activeScenario
             lateinit var originalActivity: MainActivity
@@ -337,10 +375,13 @@ class MainActivityLanguageContinuityTest {
                 runBlocking {
                     settings.setDisclaimerAccepted(savedDisclaimer)
                     settings.setStartupOnboardingCompleted(savedOnboarding)
+                    settings.setDefaultStartDestination(savedDestination)
+                    settings.setUiStyle(savedUiStyle)
+                    settings.setUiDensityScale(savedUiDensityScale)
                     if (onboarding) {
                         settings.setNeteaseAutoSourceSwitch(savedAutoSource)
                         settings.setNeteaseLocalSourceFallback(savedLocalFallback)
-                    } else settings.setDefaultStartDestination(savedDestination)
+                    }
                     context.dataStore.edit {
                         if (savedPreview == null) it.remove(previewKey) else it[previewKey] = savedPreview
                     }

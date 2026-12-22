@@ -22,6 +22,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.navigation
  * File: moe.ouom.neriplayer.ui.screen.tab.settings.navigation/SettingsNavigationSearch
  */
 
+import moe.ouom.neriplayer.data.model.settings.appearance.SettingsTransitionStyle
 import moe.ouom.neriplayer.ui.settings.SettingGlyphIcon
 import moe.ouom.neriplayer.ui.settings.SettingGlyph
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -170,6 +171,7 @@ internal fun SettingsPageHost(
     isolateAdvancedGlassTransitions: Boolean,
     backEnabled: Boolean,
     onBack: () -> Unit,
+    transitionStyleOverride: SettingsTransitionStyle? = null,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     if (splitLayout) {
@@ -178,7 +180,7 @@ internal fun SettingsPageHost(
             content(activePage)
         }
     } else {
-        SettingsStackedPageHost(activePage, isolateAdvancedGlassTransitions, backEnabled, onBack, content)
+        SettingsStackedPageHost(activePage, isolateAdvancedGlassTransitions, backEnabled, onBack, transitionStyleOverride, content)
     }
 }
 
@@ -188,6 +190,7 @@ private fun SettingsStackedPageHost(
     isolateAdvancedGlassTransitions: Boolean,
     backEnabled: Boolean,
     onBack: () -> Unit,
+    transitionStyleOverride: SettingsTransitionStyle? = null,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     if (shouldUseTabletSettingsTransitions(LocalConfiguration.current.smallestScreenWidthDp)) {
@@ -196,6 +199,7 @@ private fun SettingsStackedPageHost(
             isolateAdvancedGlassTransitions = isolateAdvancedGlassTransitions,
             backEnabled = backEnabled,
             onBack = onBack,
+            transitionStyleOverride = transitionStyleOverride,
             content = content
         )
     } else {
@@ -204,6 +208,7 @@ private fun SettingsStackedPageHost(
             isolateAdvancedGlassTransitions = isolateAdvancedGlassTransitions,
             backEnabled = backEnabled,
             onBack = onBack,
+            transitionStyleOverride = transitionStyleOverride,
             content = content
         )
     }

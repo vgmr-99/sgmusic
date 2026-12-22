@@ -60,6 +60,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
+import moe.ouom.neriplayer.data.model.settings.appearance.SettingsTransitionStyle
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassController
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassHost
@@ -113,17 +114,17 @@ class SettingsPageTransitionTest {
     }
 
     @Test
-    fun phonePortraitSettingsPagesKeepDirectionalSpringWithoutScaleOrFade() {
+    fun phonePortraitSettingsPagesUseContainerScaleAndFade() {
         renderSinglePane(420f, 700f, smallestWidth = 360)
-        assertPhoneSlideFrames(SettingsPage.General, SettingsPage.Accounts, forward = true)
-        assertPhoneSlideFrames(SettingsPage.Accounts, SettingsPage.General, forward = false)
+        assertContainerFrames(SettingsPage.General, SettingsPage.Accounts)
+        assertContainerFrames(SettingsPage.Accounts, SettingsPage.General)
     }
 
     @Test
-    fun phoneLandscapeUsesItsSmallestWidthAndKeepsTheOriginalSpring() {
+    fun phoneLandscapeUsesItsSmallestWidthAndContainerTransition() {
         renderSinglePane(840f, 360f, smallestWidth = 360)
-        assertPhoneSlideFrames(SettingsPage.General, SettingsPage.Accounts, forward = true)
-        assertPhoneSlideFrames(SettingsPage.Accounts, SettingsPage.General, forward = false)
+        assertContainerFrames(SettingsPage.General, SettingsPage.Accounts)
+        assertContainerFrames(SettingsPage.Accounts, SettingsPage.General)
     }
 
     @Test
@@ -364,7 +365,8 @@ class SettingsPageTransitionTest {
                         splitLayout = false,
                         isolateAdvancedGlassTransitions = false,
                         backEnabled = false,
-                        onBack = {}
+                        onBack = {},
+                        transitionStyleOverride = SettingsTransitionStyle.CONTAINER
                     ) { page ->
                         val opacity = LocalAdvancedGlassSceneOpacity.current
                         SideEffect { opacityGetters[page] = opacity }
@@ -469,42 +471,45 @@ class SettingsPageTransitionTest {
         composeRule.runOnIdle { assertEquals(ParentOpacity, opacityGetters.getValue(target)(), 0.001f) }
     }
 
-    private fun assertPhoneSlideFrames(initial: SettingsPage, target: SettingsPage, forward: Boolean) {
+    private fun assertContainerFrames(initial: SettingsPage, target: SettingsPage) {
         val root = bounds(RootTag)
         composeRule.runOnIdle { selectedPage.value = target }
-        var sawMovingPair = false
+        var sawScaledScene = false
         repeat(PhoneFrameCount) { frame ->
             advanceFrame()
-            val oldScene = transformedSceneBoundsOrNull(initial)
-            val newScene = transformedSceneBoundsOrNull(target)
-            listOfNotNull(oldScene, newScene).forEach { scene ->
-                assertEquals("手机设置页面不应缩放宽度: $frame", root.width, scene.width, 1f)
-                assertEquals("手机设置页面不应缩放高度: $frame", root.height, scene.height, 1f)
-                assertEquals("手机设置页面不应纵向位移: $frame", root.top, scene.top, 1f)
-            }
-            if (oldScene != null && newScene != null) {
-                if (forward) {
-                    assertTrue("手机前进方向错误: $frame", oldScene.left <= root.left + 1f && newScene.left >= root.left - 1f)
-                    assertEquals("手机横移露出间隙: $frame", oldScene.right, newScene.left, 2f)
-                } else {
-                    assertTrue("手机返回方向错误: $frame", oldScene.left >= root.left - 1f && newScene.left <= root.left + 1f)
-                    assertEquals("手机横移露出间隙: $frame", newScene.right, oldScene.left, 2f)
-                }
-                sawMovingPair = sawMovingPair ||
-                    (abs(oldScene.left - root.left) > 1f && abs(oldScene.left - root.left) < root.width - 1f)
+            listOfNotNull(
+                transformedSceneBoundsOrNull(initial),
+                transformedSceneBoundsOrNull(target)
+            ).forEach { scene ->
+                // CONTAINER: scale 0.85 -> 1.0，宽高同比例
+                assertTrue(
+                    "容器缩放越界: $frame/$scene",
+                    scene.width >= root.width * 0.84f - 1f && scene.width <= root.width + 1f
+                )
+                assertEquals(
+                    "容器缩放宽高比不一致: $frame",
+                    scene.width / root.width, scene.height / root.height, 0.01f
+                )
+                assertEquals(
+                    "容器中心横向漂移过大: $frame",
+                    root.center.x, scene.center.x, root.width * 0.15f + 1f
+                )
+                assertEquals(
+                    "容器中心纵向漂移过大: $frame",
+                    root.center.y, scene.center.y, root.height * 0.15f + 1f
+                )
+                sawScaledScene = sawScaledScene || scene.width < root.width * 0.92f
             }
             composeRule.runOnIdle {
-                opacityGetters.values.forEach { assertEquals("手机页面不应新增玻璃淡入淡出", ParentOpacity, it(), 0f) }
+                opacityGetters.values.forEach {
+                    assertEquals("手机页面不应新增玻璃淡入淡出", ParentOpacity, it(), 0f)
+                }
             }
-            val pixels = composeRule.onNodeWithTag(RootTag).captureToImage().toPixelMap()
-            listOf(pixels.width / 4, pixels.width * 3 / 4).forEach { x ->
-                val pixel = pixels[x, pixels.height / 4]
-                assertTrue("手机横向spring画面不应变暗: $frame/$pixel", max(pixel.red, max(pixel.green, pixel.blue)) >= 0.95f)
-            }
+            assertColoredFrameHasVisibleContent("container $initial->$target/$frame")
         }
-        assertTrue("未观察到手机真实横向滑动: $initial->$target", sawMovingPair)
+        assertTrue("未观察到容器缩放: $initial->$target", sawScaledScene)
         assertRectEquals(root, requireNotNull(transformedSceneBoundsOrNull(target)))
-        assertTrue("手机spring退出页未结束", sceneBoundsOrNull(initial) == null)
+        assertTrue("容器退出页未结束", sceneBoundsOrNull(initial) == null)
     }
 
     private fun assertColoredFrameHasVisibleContent(stage: String): Color {
@@ -681,7 +686,7 @@ class SettingsPageTransitionTest {
     private fun assertCenteredScale(actual: Rect, root: Rect) {
         assertEquals("页面发生横向位移", root.center.x, actual.center.x, 1f)
         assertEquals("页面发生纵向位移", root.center.y, actual.center.y, 1f)
-        assertTrue("缩放幅度不符合轻微缩放: $actual/$root", actual.width >= root.width * 0.979f - 1f)
+        assertTrue("缩放幅度不符合容器缩放: $actual/$root", actual.width >= root.width * 0.84f - 1f)
         assertTrue("页面越过容器", actual.width <= root.width + 1f && actual.height <= root.height + 1f)
     }
 

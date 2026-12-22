@@ -111,7 +111,7 @@ class StartupPreviewThemePromptTest {
 
     @Test
     fun unknownReadAndUnavailableOrPausedHostKeepThePromptPending() {
-        val store = newStore()
+        val store = newMaterialStore()
         val readGate = gate()
         val readDelivered = gate()
         val delayed = object : DataStore<Preferences> {
@@ -149,7 +149,7 @@ class StartupPreviewThemePromptTest {
 
     @Test
     fun acceptingChangesTheLiveThemeWithoutRemountingItsContent() {
-        val store = newStore()
+        val store = newMaterialStore()
         mount(PromptFixture(store))
         waitForDialog()
         val originalInstance = instanceText()
@@ -165,7 +165,7 @@ class StartupPreviewThemePromptTest {
     @Test
     fun declineAndBackStayAnsweredAfterThePromptIsMountedAgain() {
         listOf(false, true).forEach { dismissWithBack ->
-            val current = PromptFixture(newStore())
+            val current = PromptFixture(newMaterialStore())
             mount(current)
             waitForDialog()
             if (dismissWithBack) {
@@ -187,7 +187,7 @@ class StartupPreviewThemePromptTest {
 
     @Test
     fun failedSaveKeepsTheDialogOpenAndAllowsRetryingTheChoice() {
-        val store = newStore()
+        val store = newMaterialStore()
         val writes = ControlledWritesStore(store)
         val writeGate = gate()
         writes.writeGate = writeGate
@@ -219,7 +219,7 @@ class StartupPreviewThemePromptTest {
 
     @Test
     fun bothChoicesRemainReachableInAShortDialogWithLargeText() {
-        mount(PromptFixture(newStore()).apply { fontScale = 1.6f })
+        mount(PromptFixture(newMaterialStore()).apply { fontScale = 1.6f })
         waitForDialog()
         constrainDialogWindow(widthDp = 360, heightDp = 320)
 
@@ -285,6 +285,10 @@ class StartupPreviewThemePromptTest {
             scope = CoroutineScope(Dispatchers.IO + job),
             produceFile = { file }
         )
+    }
+
+    private fun newMaterialStore(): DataStore<Preferences> = newStore().also { store ->
+        runBlocking { store.edit { it[SettingsKeys.UI_STYLE] = UiStyle.Material.storageValue } }
     }
 
     private fun gate() = CompletableDeferred<Unit>().also(gates::add)

@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -109,8 +110,7 @@ class SettingsAccountCardsGlassTest {
         assertFallbackPixels()
         composeRule.onNodeWithTag("settingsAccountIdentity:netease", true)
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
-        composeRule.onNodeWithTag("settingsAccountCard:qq")
-            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+        composeRule.onNodeWithTag("settingsAccountCard:qq").assertHasClickAction()
 
         val card = composeRule.onNodeWithTag("settingsAccountCard:netease")
         val initial = card.captureToImage()
