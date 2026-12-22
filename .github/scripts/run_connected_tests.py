@@ -147,6 +147,25 @@ def print_failures(cases: dict):
                 return
 
 
+def print_partial_failures(root: Path, modules: list[str]):
+    # 设备离线等情况下报告不完整，read_cases 会抛错；尽量把已落盘的失败用例打出来
+    cases = {}
+    for module in modules:
+        output = root / module / "build/outputs/androidTest-results/connected"
+        for report in sorted(output.rglob("TEST-*.xml")):
+            try:
+                for case in ET.parse(report).iter("testcase"):
+                    identity = module, case.get("classname"), case.get("name")
+                    if all(identity):
+                        cases.setdefault(identity, (report, case))
+            except ET.ParseError:
+                continue
+    if cases:
+        print_failures(cases)
+    else:
+        print("::error::Instrumented lane produced no testcase reports (device offline or crash before tests ran)", flush=True)
+
+
 def run_connected_tests(root: Path, env: dict[str, str]) -> int:
     try:
         serial = env.get("ANDROID_SERIAL", "")
@@ -171,12 +190,13 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         clear_reports(root, modules)
         result, app_ran = lane()
         if not app_ran:
-            try:
-                print_failures(read_cases(root, modules))
-            except (OSError, ValueError, ET.ParseError):
-                pass
+            print_partial_failures(root, modules)
             return result
-        original = read_cases(root, modules)
+        try:
+            original = read_cases(root, modules)
+        except (OSError, ValueError, ET.ParseError):
+            print_partial_failures(root, modules)
+            raise
         if not result:
             for _, case in original.values():
                 case_is_skipped(case, allow_skipped=True)
@@ -198,10 +218,7 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         clear_reports(root, modules)
         result, _ = lane()
         if result:
-            try:
-                print_failures(read_cases(root, modules))
-            except (OSError, ValueError, ET.ParseError):
-                pass
+            print_partial_failures(root, modules)
             return result
         replayed = read_cases(root, modules)
         if original.keys() != replayed.keys():
