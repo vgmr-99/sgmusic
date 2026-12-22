@@ -132,6 +132,21 @@ def archive_reports(root: Path, modules: list[str]):
     print(f"Archived first focus failure evidence: {archive.relative_to(root)}", flush=True)
 
 
+def print_failures(cases: dict):
+    # 失败用例只在报告 artifact 里时定位很慢，把类名与首行错误打进日志/annotation
+    shown = 0
+    for (module, classname, name), (_, case) in sorted(cases.items()):
+        for failure in [*case.findall("failure"), *case.findall("error")]:
+            if is_assumption_failure(failure):
+                continue
+            lines = (failure.text or "").strip().splitlines()
+            first = lines[0][:300] if lines else failure.get("type", "")
+            print(f"::error::Instrumented failure {module} {classname}#{name}: {first}", flush=True)
+            shown += 1
+            if shown >= 50:
+                return
+
+
 def run_connected_tests(root: Path, env: dict[str, str]) -> int:
     try:
         serial = env.get("ANDROID_SERIAL", "")
@@ -156,6 +171,10 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         clear_reports(root, modules)
         result, app_ran = lane()
         if not app_ran:
+            try:
+                print_failures(read_cases(root, modules))
+            except (OSError, ValueError, ET.ParseError):
+                pass
             return result
         original = read_cases(root, modules)
         if not result:
@@ -164,6 +183,7 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
             return 0
         if not failures_are_focus_only(original):
             print("Lane failure is not exclusively a recognized window-focus readiness failure", flush=True)
+            print_failures(original)
             return result
 
         archive_reports(root, modules)
@@ -178,6 +198,10 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         clear_reports(root, modules)
         result, _ = lane()
         if result:
+            try:
+                print_failures(read_cases(root, modules))
+            except (OSError, ValueError, ET.ParseError):
+                pass
             return result
         replayed = read_cases(root, modules)
         if original.keys() != replayed.keys():
