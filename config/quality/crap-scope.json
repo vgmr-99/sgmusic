@@ -733,7 +733,13 @@
         "releasePlaybackScopes",
         "clearPlaybackStateAfterRelease",
         "finishPlaybackRelease",
-        "handleAudioBecomingNoisyImpl",
+        "handleAudioBecomingNoisyImpl"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/lifecycle/PlayerManagerUsbExclusiveExtensions.kt",
+      "class": "moe.ouom.neriplayer.core.player.lifecycle.PlayerManagerUsbExclusiveExtensionsKt",
+      "methods": [
         "handleUsbExclusivePlaybackSettingChanged",
         "handleUsbExclusivePreferencesChanged",
         "retryUsbExclusivePlayback",
