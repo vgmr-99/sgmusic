@@ -94,6 +94,7 @@ class KugouSearchApi(
                 val name = song.optString("songname").trim()
                 if (name.isEmpty()) continue
                 val hash = song.optString("hash").trim()
+                val coverUrl = kugouSongCoverUrl(song)
                 add(
                     PlatformSearchResult(
                         type = PlatformSearchType.SONG,
@@ -103,11 +104,14 @@ class KugouSearchApi(
                         subtitle = song.optString("singername").trim(),
                         album = song.optString("album_name").trim(),
                         durationMs = song.optInt("duration") * 1000L,
-                        coverUrl = hash.takeIf { it.isNotBlank() }
-                            ?.let { "https://imge.kugou.com/500/500/$it.jpg" },
+                        coverUrl = coverUrl,
                         extras = buildMap {
                             if (hash.isNotBlank()) put("hash", hash)
+                            song.optString("320hash").takeIf { it.isNotBlank() }?.let { put("320hash", it) }
+                            song.optString("sqhash").takeIf { it.isNotBlank() }?.let { put("sqhash", it) }
                             song.optString("album_id").takeIf { it.isNotBlank() }?.let { put("album_id", it) }
+                            song.optString("album_audio_id").takeIf { it.isNotBlank() }
+                                ?.let { put("album_audio_id", it) }
                         },
                         provider = provider
                     )
@@ -131,7 +135,7 @@ class KugouSearchApi(
                         subtitle = song.optString("SingerName").trim(),
                         album = song.optString("AlbumName").trim(),
                         durationMs = song.optInt("Duration") * 1000L,
-                        coverUrl = song.optString("Image").takeIf { it.isNotBlank() },
+                        coverUrl = normalizeKugouCoverUrl(song.optString("Image")),
                         provider = provider
                     )
                 )
@@ -176,10 +180,10 @@ class KugouSearchApi(
                     album.optString("singername")
                 }.trim()
                 val cover = if (primary) {
-                    album.optString("img")
+                    normalizeKugouCoverUrl(album.optString("img"))
                 } else {
-                    album.optString("imgurl").replace("{size}", "240")
-                }.trim().takeIf { it.isNotBlank() }
+                    normalizeKugouCoverUrl(album.optString("imgurl"), size = 240)
+                }
                 add(
                     PlatformSearchResult(
                         type = PlatformSearchType.PLAYLIST,
@@ -265,4 +269,35 @@ class KugouSearchApi(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     }
+}
+
+/**
+ * 酷狗封面地址归一化。
+ *
+ * 酷狗多个接口（v2 搜索的 `Image`、专辑搜索的 `img`/`imgurl`、mobilecdn 的
+ * `union_cover`）都给的是带 `{size}` 占位符的模板 URL，原样交给图片加载器会拼出
+ * 带字面 `{size}` 的无效地址（国内直连主搜索接口时搜索列表无封面的根因）；
+ * 同时统一把 http:// 升级为 https://。
+ */
+internal fun normalizeKugouCoverUrl(raw: String?, size: Int = 500): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    return trimmed
+        .replace("{size}", size.toString())
+        .replaceFirst("http://", "https://")
+}
+
+/**
+ * 酷狗搜索结果封面地址。
+ * trans_param.union_cover 是带 {size} 占位的真实封面模板（实测 500 尺寸返回 200），
+ * 旧的 imge.kugou.com/500/500/{hash}.jpg 已 404（搜索列表无封面的根因）。
+ */
+internal fun kugouSongCoverUrl(song: org.json.JSONObject): String? {
+    val template = song.optJSONObject("trans_param")
+        ?.optString("union_cover", "")?.trim().orEmpty()
+    if (template.isNotBlank()) {
+        return normalizeKugouCoverUrl(template, size = 500)
+    }
+    return song.optString("hash").trim().takeIf { it.isNotBlank() }
+        ?.let { "https://imge.kugou.com/500/500/$it.jpg" }
 }

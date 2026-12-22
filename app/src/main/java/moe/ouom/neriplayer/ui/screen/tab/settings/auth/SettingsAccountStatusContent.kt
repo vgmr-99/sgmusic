@@ -89,6 +89,29 @@ internal fun SettingsLoginExpandedContent(
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow.collectAsStateWithLifecycle(
         initialValue = YouTubeFeatureGate.isEnabled()
     )
+    // QQ / 酷狗 / 酷我：扫码登录 cookie 仓库，collect bundle 驱动状态刷新
+    val qqBundle by AppContainer.qqCookieRepo.bundleFlow.collectAsStateWithLifecycle(
+        initialValue = AppContainer.qqCookieRepo.getBundleOnce()
+    )
+    val kugouBundle by AppContainer.kugouCookieRepo.bundleFlow.collectAsStateWithLifecycle(
+        initialValue = AppContainer.kugouCookieRepo.getBundleOnce()
+    )
+    val kuwoBundle by AppContainer.kuwoCookieRepo.bundleFlow.collectAsStateWithLifecycle(
+        initialValue = AppContainer.kuwoCookieRepo.getBundleOnce()
+    )
+    val qishuiBundle by AppContainer.qishuiCookieRepo.bundleFlow.collectAsStateWithLifecycle(
+        initialValue = AppContainer.qishuiCookieRepo.getBundleOnce()
+    )
+    val qqHasSaved = AppContainer.qqCookieRepo.hasRequiredCookies(qqBundle.cookies)
+    val kugouHasSaved = AppContainer.kugouCookieRepo.hasRequiredCookies(kugouBundle.cookies)
+    val kuwoHasSaved = AppContainer.kuwoCookieRepo.hasRequiredCookies(kuwoBundle.cookies)
+    val qishuiHasSaved = AppContainer.qishuiCookieRepo.hasRequiredCookies(qishuiBundle.cookies)
+    val kugouAuthorization = remember(kugouBundle.cookies) {
+        SettingsAccountAuthorizationSnapshot(kugouBundle.cookies)
+    }
+    val qishuiAuthorization = remember(qishuiBundle.cookies) {
+        SettingsAccountAuthorizationSnapshot(qishuiBundle.cookies)
+    }
     val biliProfile = rememberSettingsAccountProfile(
         request = SettingsAccountProfileRequest(bili.hasSavedCookies, bili.health.savedAt, biliAuthorization.identity),
         isActive = isActive
@@ -101,6 +124,14 @@ internal fun SettingsLoginExpandedContent(
         request = SettingsAccountProfileRequest(youtube.hasSavedAuth, youtubeAuthorization.savedAt, youtubeAuthorization.identity),
         isActive = isActive && youtubeEnabled
     ) { loadYouTubeAccountProfile(youtubeAuthorization) }
+    val kugouProfile = rememberSettingsAccountProfile(
+        request = SettingsAccountProfileRequest(kugouHasSaved, kugouBundle.savedAt, kugouAuthorization.identity),
+        isActive = isActive
+    ) { loadKugouAccountProfile(kugouAuthorization) }
+    val qishuiProfile = rememberSettingsAccountProfile(
+        request = SettingsAccountProfileRequest(qishuiHasSaved, qishuiBundle.savedAt, qishuiAuthorization.identity),
+        isActive = isActive
+    ) { loadQishuiAccountProfile(qishuiAuthorization) }
 
     LaunchedEffect(biliVm, youtubeVm, neteaseVm) {
         biliVm.refreshAuthHealth()
@@ -135,8 +166,34 @@ internal fun SettingsLoginExpandedContent(
                     profile = youtubeProfile.profile,
                     profileLoading = youtubeProfile.loading
                 ),
-                // QQ/酷狗/酷我登录入口暂时下线（稳定性待验证）；
-                // 登录态与账号直连代码保留，有 cookie 时直连仍生效
+                SettingsAccountCardUiState(
+                    platform = SettingsAccountPlatform.QqMusic,
+                    hasSavedAuthorization = qqHasSaved,
+                    authorizationComplete = qqHasSaved,
+                    savedAtLabel = accountSavedAtText(qqBundle.savedAt)
+                ),
+                SettingsAccountCardUiState(
+                    platform = SettingsAccountPlatform.Kugou,
+                    hasSavedAuthorization = kugouHasSaved,
+                    authorizationComplete = kugouHasSaved,
+                    savedAtLabel = accountSavedAtText(kugouBundle.savedAt),
+                    profile = kugouProfile.profile,
+                    profileLoading = kugouProfile.loading
+                ),
+                SettingsAccountCardUiState(
+                    platform = SettingsAccountPlatform.Kuwo,
+                    hasSavedAuthorization = kuwoHasSaved,
+                    authorizationComplete = kuwoHasSaved,
+                    savedAtLabel = accountSavedAtText(kuwoBundle.savedAt)
+                ),
+                SettingsAccountCardUiState(
+                    platform = SettingsAccountPlatform.Qishui,
+                    hasSavedAuthorization = qishuiHasSaved,
+                    authorizationComplete = qishuiHasSaved,
+                    savedAtLabel = accountSavedAtText(qishuiBundle.savedAt),
+                    profile = qishuiProfile.profile,
+                    profileLoading = qishuiProfile.loading
+                )
             ),
             onLogin = controller.actions::openPlatformLogin,
             onManageSaved = controller.actions::openPlatformSavedAuthorization,

@@ -94,6 +94,16 @@ private const val PLATFORM_BROWSE_CACHE_TTL_MS = 5 * 60 * 1000L
  */
 private const val PLATFORM_BROWSE_TIMEOUT_MS = 12_000L
 
+/**
+ * 歌单曲目展开的整体超时。
+ *
+ * tracks() 内部同样有多层兜底（汽水并发拉多页、网易云按 trackIds 分批补详情、
+ * QQ/酷狗/酷我失败退代理），且此前没有超时保护：接口卡住时界面会一直停在
+ * 「加载中」转圈，用户上滑/反复点开都无响应。这里给整条链加硬上限，
+ * 超时落到可重试的错误态。
+ */
+private const val PLATFORM_TRACKS_TIMEOUT_MS = 12_000L
+
 /** 分类标签刷新是非关键路径，超时更短，失败也不影响卡片展示。 */
 private const val PLATFORM_CATEGORY_TIMEOUT_MS = 8_000L
 
@@ -1264,7 +1274,19 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         )
         viewModelScope.launch {
             try {
-                val tracks = api.tracks(card)
+                val tracks = withTimeoutOrNull(PLATFORM_TRACKS_TIMEOUT_MS) { api.tracks(card) }
+                if (tracks == null) {
+                    NPLogger.w(TAG, "platform tracks timeout: $card")
+                    _uiState.value = _uiState.value.copy(
+                        platformBrowseTracksLoading = false,
+                        platformBrowseTracks = emptyList(),
+                        platformBrowseError = feedbackText(
+                            CoreCommonR.string.error_load_playlist,
+                            feedbackText(CoreCommonR.string.github_sync_failed_message)
+                        )
+                    )
+                    return@launch
+                }
                 _uiState.value = _uiState.value.copy(
                     platformBrowseTracksLoading = false,
                     platformBrowseTracks = tracks
@@ -1466,7 +1488,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     page = 1,
                     type = type
                 )
-                // 汽水(QISHUI)接口长期被服务端封锁，已从平台分类移除，不再走 LX 兜底。
+                // 汽水歌曲搜索走公开聚合入口（免签名，仅第一页），歌单/歌手走 PC 搜索
                 NPLogger.d(
                     TAG,
                     "search platform success: source=$source, request=$requestVersion, " +
@@ -1994,8 +2016,10 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         return ExploreSearchFetchResult(
             items = items,
             page = page,
-            // 各平台搜索接口都不返回总数，拿到满页就认为还有下一页
-            hasMore = results.size >= PLATFORM_SEARCH_PAGE_SIZE
+            // 各平台搜索接口都不返回总数，拿到满页就认为还有下一页；
+            // 汽水歌曲搜索的公开聚合入口不支持翻页（固定返回第一页），不能给「加载更多」。
+            hasMore = !(source == SearchSource.QISHUI && type == PlatformSearchType.SONG) &&
+                results.size >= PLATFORM_SEARCH_PAGE_SIZE
         )
     }
 
@@ -2010,16 +2034,21 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
     /** 平台搜索结果 -> 歌曲 */
     private fun PlatformSearchResult.toSongItem(): SongItem {
         val providerCode = provider.code
+        // 酷狗搜索的 id 是数字 audio_id，LX 取流/歌词必须要 32 位 hash（存在 extras 里）。
+        // 把 hash 与 album_id 一起带进 SongItem，否则脚本拿到假 hash 会全后端失败。
+        val platformHash = extras["hash"]?.takeIf { it.isNotBlank() }
+        val platformAlbumId = extras["album_id"]?.toLongOrNull() ?: 0L
         return SongItem(
             id = stablePlatformSongId(provider, id),
             name = name,
             artist = subtitle,
             album = album,
-            albumId = 0L,
+            albumId = platformAlbumId,
             durationMs = durationMs,
             coverUrl = coverUrl,
             channelId = providerCode,
-            audioId = id
+            audioId = id,
+            platformHash = platformHash
         )
     }
 

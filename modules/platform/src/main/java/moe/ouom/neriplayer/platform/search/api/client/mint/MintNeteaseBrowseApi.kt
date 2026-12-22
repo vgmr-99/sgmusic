@@ -108,7 +108,58 @@ class MintNeteaseBrowseApi(
         if (id.isEmpty()) return emptyList()
         val detail = playlistDetail(id, preferLinuxApi = card.kind != PlatformBrowseKind.CHART)
             ?: return emptyList()
-        return parseSongs(detail)
+        val direct = parseSongs(detail)
+        // 游客态 /api/v3/playlist/detail 对部分歌单只返回前 10 首 tracks，
+        // 但 trackCount 与 trackIds 是完整的；不足时按 trackIds 批量补拉歌曲详情。
+        val trackIds = parseTrackIds(detail)
+        if (trackIds.isEmpty() || direct.size >= trackIds.size) return direct
+        return fetchSongsByIds(trackIds) ?: direct
+    }
+
+    /** 从歌单详情里取按顺序排列的 trackIds（可能来自对象数组或纯数字数组）。 */
+    private fun parseTrackIds(playlist: JSONObject): List<String> {
+        val array = playlist.optJSONArray("trackIds") ?: return emptyList()
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.opt(index)
+                val id = when (item) {
+                    is JSONObject -> MintJson.string(item, "id")
+                    null -> null
+                    else -> item.toString().trim()
+                }?.takeIf { it.toLongOrNull() != null }
+                if (id != null) add(id)
+            }
+        }
+    }
+
+    /**
+     * 按 trackIds 批量拉取歌曲详情（/api/v3/song/detail），保持歌单原始顺序。
+     * 单批 100 首，失败返回 null 让调用方回退到已解析到的曲目。
+     */
+    private suspend fun fetchSongsByIds(trackIds: List<String>): List<PlatformSearchResult>? {
+        val songsById = LinkedHashMap<String, PlatformSearchResult>()
+        for (batch in trackIds.distinct().chunked(SONG_DETAIL_BATCH_SIZE)) {
+            val c = batch.joinToString(separator = ",", prefix = "[", postfix = "]") { id ->
+                "{\"id\":$id}"
+            }
+            val ids = batch.joinToString(separator = ",", prefix = "[", postfix = "]") { it }
+            val root = plainApiRequest(
+                PLAIN_SONG_DETAIL_PATH,
+                mapOf("c" to c, "ids" to ids)
+            ) ?: return songsById.takeIf { it.isNotEmpty() }?.let { map ->
+                trackIds.mapNotNull { map[it] }.ifEmpty { map.values.toList() }
+            }
+            val songs = MintJson.array(root, "songs")
+            if (songs == null) continue
+            for (index in 0 until songs.length()) {
+                val song = songs.optJSONObject(index) ?: continue
+                val parsed = parseSongObject(song) ?: continue
+                songsById[parsed.id] = parsed
+            }
+        }
+        if (songsById.isEmpty()) return null
+        // 按 trackIds 顺序输出（详情接口缺失的曲目跳过）
+        return trackIds.mapNotNull { songsById[it] }.ifEmpty { songsById.values.toList() }
     }
 
     // ── 热门歌单 ────────────────────────────────────────────────
@@ -320,33 +371,36 @@ class MintNeteaseBrowseApi(
         return buildList {
             for (index in 0 until tracks.length()) {
                 val track = tracks.optJSONObject(index) ?: continue
-                val songId = MintJson.string(track, "id") ?: continue
-                if (songId.toLongOrNull() == null) continue
-                val name = MintJson.string(track, "name").orEmpty()
-                if (name.isEmpty()) continue
-                val album = track.optJSONObject("al")?.optString("name", "")?.trim()
-                    ?: track.optJSONObject("album")?.optString("name", "")?.trim()
-                    ?: ""
-                val cover = normalizeCoverUrl(track.optJSONObject("al")?.optString("picUrl"))
-                    ?: normalizeCoverUrl(track.optJSONObject("album")?.optString("picUrl"))
-                    ?: normalizeCoverUrl(MintJson.string(track, "picUrl"))
-                add(
-                    PlatformSearchResult(
-                        type = PlatformSearchType.SONG,
-                        id = songId,
-                        name = name,
-                        subtitle = joinArtists(track.optJSONArray("ar") ?: track.optJSONArray("artists")),
-                        album = album,
-                        durationMs = MintJson.long(track, "dt", MintJson.long(track, "duration", 0L)),
-                        coverUrl = cover,
-                        extraCount = 0L,
-                        webUrl = null,
-                        extras = emptyMap(),
-                        provider = cardProvider
-                    )
-                )
+                parseSongObject(track)?.let(::add)
             }
         }
+    }
+
+    /** 网易云歌曲对象 -> 通用搜索结果；歌单 tracks 与 song/detail 的 songs 字段一致，可共用。 */
+    private fun parseSongObject(track: JSONObject): PlatformSearchResult? {
+        val songId = MintJson.string(track, "id") ?: return null
+        if (songId.toLongOrNull() == null) return null
+        val name = MintJson.string(track, "name").orEmpty()
+        if (name.isEmpty()) return null
+        val album = track.optJSONObject("al")?.optString("name", "")?.trim()
+            ?: track.optJSONObject("album")?.optString("name", "")?.trim()
+            ?: ""
+        val cover = normalizeCoverUrl(track.optJSONObject("al")?.optString("picUrl"))
+            ?: normalizeCoverUrl(track.optJSONObject("album")?.optString("picUrl"))
+            ?: normalizeCoverUrl(MintJson.string(track, "picUrl"))
+        return PlatformSearchResult(
+            type = PlatformSearchType.SONG,
+            id = songId,
+            name = name,
+            subtitle = joinArtists(track.optJSONArray("ar") ?: track.optJSONArray("artists")),
+            album = album,
+            durationMs = MintJson.long(track, "dt", MintJson.long(track, "duration", 0L)),
+            coverUrl = cover,
+            extraCount = 0L,
+            webUrl = null,
+            extras = emptyMap(),
+            provider = cardProvider
+        )
     }
 
     private fun joinArtists(artists: JSONArray?): String {
@@ -556,6 +610,10 @@ class MintNeteaseBrowseApi(
         const val PLAIN_PLAYLIST_LIST_PATH = "/api/playlist/list"
         const val PLAIN_TOPLIST_PATH = "/api/toplist"
         const val PLAIN_PLAYLIST_DETAIL_PATH = "/api/v3/playlist/detail"
+        const val PLAIN_SONG_DETAIL_PATH = "/api/v3/song/detail"
+
+        /** 按 trackIds 补拉歌曲详情的单批数量（实测 100 稳定）。 */
+        const val SONG_DETAIL_BATCH_SIZE = 100
 
         /** 明文代理：主代理与备用代理。 */
         val PROXY_BASES = listOf(

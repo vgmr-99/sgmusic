@@ -45,7 +45,8 @@ class GenericCookieAuthRepository(
     context: Context,
     private val prefName: String,
     private val loginCookieKeys: List<String>,
-    private val logTag: String
+    private val logTag: String,
+    private val normalizer: (Map<String, String>) -> Map<String, String> = { it }
 ) {
     data class Bundle(
         val cookies: Map<String, String> = emptyMap(),
@@ -116,14 +117,21 @@ class GenericCookieAuthRepository(
     val isAuthStoragePersistent: Boolean
         get() = !requiresCompatibilityStorageWarning
 
-    private fun loadBundle(): Bundle = Bundle.fromJson(
-        encryptedPrefs.getString(KEY_BUNDLE, null)
-    )
+    private fun loadBundle(): Bundle {
+        val bundle = Bundle.fromJson(encryptedPrefs.getString(KEY_BUNDLE, null))
+        // 历史版本可能存了旧键名（如酷狗 t / 酷我 uid），加载时归一化一次即可恢复登录态
+        val normalized = normalizer(bundle.cookies)
+        return if (normalized == bundle.cookies) bundle else bundle.copy(cookies = normalized)
+    }
 
-    private fun hasRequiredLoginCookies(cookies: Map<String, String>): Boolean =
-        loginCookieKeys.any { key ->
-            cookies.keys.any { it.equals(key, ignoreCase = true) && it.isNotBlank() }
+    private fun hasRequiredLoginCookies(cookies: Map<String, String>): Boolean {
+        val normalized = normalizer(cookies)
+        return loginCookieKeys.any { key ->
+            normalized.entries.any { (name, value) ->
+                name.equals(key, ignoreCase = true) && value.isNotBlank() && value != "0"
+            }
         }
+    }
 
     fun getCookiesOnce(): Map<String, String> = _bundleFlow.value.cookies
 
@@ -155,10 +163,11 @@ class GenericCookieAuthRepository(
 
     fun saveCookies(cookies: Map<String, String>, savedAt: Long = System.currentTimeMillis()) =
         synchronized(writeLock) {
-            val bundle = Bundle(cookies = cookies, savedAt = savedAt)
+            val normalized = normalizer(cookies)
+            val bundle = Bundle(cookies = normalized, savedAt = savedAt)
             encryptedPrefs.edit().putString(KEY_BUNDLE, bundle.toJson()).apply()
             _bundleFlow.value = bundle
-            NPLogger.d(logTag, "Saved cookies: keys=${cookies.keys.joinToString()}")
+            NPLogger.d(logTag, "Saved cookies: keys=${normalized.keys.joinToString()}")
         }
 
     fun clear() = synchronized(writeLock) {

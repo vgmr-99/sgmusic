@@ -147,4 +147,21 @@
     <string name="link_playlist_import_default_name">%1$s Imported Playlist</string>
     <string name="library_account_login_required">Sign in to view your playlists: Settings > Platform sign-in</string>
     <string name="library_load_failed">Load failed, pull to retry</string>
+    <string name="account_playlist_play_all">Play all</string>
+    <string name="account_playlist_add_to_queue">Add to queue</string>
+    <string name="account_playlist_download_all">Download all</string>
+    <string name="account_playlist_import_local">Import to local</string>
+    <string name="account_playlist_queued">Added %1$d songs to queue</string>
+    <string name="account_playlist_download_started">Started downloading %1$d songs</string>
+    <string name="account_playlist_refresh">Refresh playlist</string>
+    <string name="account_playlist_track_count">%1$d songs</string>
+    <string name="account_playlist_play_next">Play next</string>
+    <string name="library_tab_kugou">KuGou Music</string>
+    <string name="library_platform_selector_desc">Choose music platform</string>
+    <string name="library_platform_logged_in">Signed in</string>
+    <string name="library_platform_not_logged_in">Not signed in</string>
+    <string name="playlist_fast_scroll_top">Top</string>
+    <string name="playlist_fast_scroll_bottom">Bottom</string>
+    <string name="playlist_fast_scroll_position">%1$d / %2$d</string>
+    <string name="library_tab_qishui">Qishui Music</string>
 </resources>

@@ -78,6 +78,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistFastScrollOverlay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -855,6 +856,17 @@ fun YouTubeMusicPlaylistDetailScreen(
                     }
                 }
                 }
+
+                val ytFastScrollLeading = 2 +
+                    if (!requestedAllTracksLoaded && visibleTracks.isNotEmpty()) 1 else 0
+                PlaylistFastScrollOverlay(
+                    listState = listState,
+                    leadingItemCount = ytFastScrollLeading,
+                    titleAt = { index -> displayedTracks.getOrNull(index - ytFastScrollLeading)?.name },
+                    trackBottomPadding = miniPlayerHeight +
+                        if (currentIndex >= 0) 88.dp else 16.dp,
+                    capsuleBottomPadding = 16.dp + miniPlayerHeight
+                )
 
                 if (currentIndex >= 0) {
                     HapticFloatingActionButton(

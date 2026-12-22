@@ -126,4 +126,5 @@
     <string name="nowplaying_action_label_volume">Volume</string>
     <string name="nowplaying_action_label_lyrics">Lyrics</string>
     <string name="nowplaying_action_label_add">Playlist</string>
+    <string name="nowplaying_account_direct">Account direct</string>
 </resources>

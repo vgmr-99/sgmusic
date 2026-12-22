@@ -119,7 +119,7 @@ class KuwoSearchDetailApi(
     private fun parseSongs(list: JSONArray): List<PlatformSearchResult> = buildList {
         for (index in 0 until list.length()) {
             val item = list.optJSONObject(index) ?: continue
-            val rid = item.optString("DC_TARGETID", "").trim()
+            val rid = item.resolveKuwoRid()
             val name = item.optString("NAME", "").cleanKuwoText()
             if (rid.isEmpty() || name.isEmpty()) continue
             add(
@@ -135,6 +135,18 @@ class KuwoSearchDetailApi(
                 )
             )
         }
+    }
+
+    /**
+     * 实测量产接口里 `DC_TARGETID` 经常是空数组 `[]`（搜索接口才填），
+     * 真正带 rid 的是 `MUSICRID`（`MUSIC_166031326`）或 `MP3RID`（`MP3_166031326`）。
+     */
+    private fun JSONObject.resolveKuwoRid(): String {
+        val targetId = optString("DC_TARGETID", "").trim().trim('[', ']').trim('"', '\'')
+        if (targetId.isNotEmpty()) return targetId
+        val musicRid = optString("MUSICRID", "").trim().removePrefix("MUSIC_").trim()
+        if (musicRid.isNotEmpty()) return musicRid
+        return optString("MP3RID", "").trim().removePrefix("MP3_").trim()
     }
 
     /** 匹配用的归一化：去 HTML 实体、去空白、统一小写 */

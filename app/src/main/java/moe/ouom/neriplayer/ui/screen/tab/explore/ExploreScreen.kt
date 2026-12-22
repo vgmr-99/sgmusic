@@ -215,7 +215,7 @@ internal enum class ExploreDockScrollSource {
     /** YouTube Music 歌单网格。 */
     YOUTUBE,
 
-    /** 平台浏览页（网易云 / QQ / 酷狗 / 酷我 / 咪咕）的歌单网格。 */
+    /** 平台浏览页（网易云 / QQ / 酷狗 / 酷我 / 咪咕 / 汽水）的歌单网格。 */
     BROWSE,
 
     /** B站 / 链接识别页没有可滚动内容，一律按展开态处理。 */
@@ -232,6 +232,7 @@ internal fun resolveExploreDockScrollSource(
         source == SearchSource.QQ_MUSIC ||
         source == SearchSource.KUGOU ||
         source == SearchSource.KUWO ||
+        source == SearchSource.QISHUI ||
         source == SearchSource.MIGU -> ExploreDockScrollSource.BROWSE
     else -> ExploreDockScrollSource.NONE
 }
@@ -240,16 +241,15 @@ internal fun exploreSearchSourceDisplayOrder(
     isInternational: Boolean,
     youtubeEnabled: Boolean
 ): List<SearchSource> {
-    // 汽水音乐(QISHUI)：其服务端已把按关键词搜歌与分类浏览接口定向封锁，
-    // 搜索/浏览长期为空且 LX 脚本普遍不提供搜索兜底，继续展示只会给用户一个坏入口，
-    // 故从平台分类中移除。枚举与底层实现保留，避免破坏持久化状态与数据结构。
+    // 汽水音乐：歌曲搜索走后端免签名的公开聚合搜索，歌单/歌手走 PC 搜索，
+    // 歌单曲目走 luna 详情接口，均匿名可用（详见 QishuiSearchApi）。
     return if (!youtubeEnabled) {
         listOf(
             SearchSource.NETEASE,
             SearchSource.QQ_MUSIC,
             SearchSource.KUGOU,
             SearchSource.KUWO,
-            SearchSource.MIGU,
+            SearchSource.QISHUI,
             SearchSource.BILIBILI
         )
     } else if (isInternational) {
@@ -259,7 +259,7 @@ internal fun exploreSearchSourceDisplayOrder(
             SearchSource.QQ_MUSIC,
             SearchSource.KUGOU,
             SearchSource.KUWO,
-            SearchSource.MIGU,
+            SearchSource.QISHUI,
             SearchSource.BILIBILI
         )
     } else {
@@ -268,7 +268,7 @@ internal fun exploreSearchSourceDisplayOrder(
             SearchSource.QQ_MUSIC,
             SearchSource.KUGOU,
             SearchSource.KUWO,
-            SearchSource.MIGU,
+            SearchSource.QISHUI,
             SearchSource.BILIBILI,
             SearchSource.YOUTUBE_MUSIC
         )

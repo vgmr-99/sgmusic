@@ -442,11 +442,12 @@ internal fun PlatformSearchResult.toSongItem(): SongItem = SongItem(
     name = name,
     artist = subtitle,
     album = album,
-    albumId = 0L,
+    albumId = extras["album_id"]?.toLongOrNull() ?: 0L,
     durationMs = durationMs,
     coverUrl = coverUrl,
     channelId = provider.code,
-    audioId = id
+    audioId = id,
+    platformHash = extras["hash"]?.takeIf { it.isNotBlank() }
 )
 
 /** 在浏览器里打开平台页面（站内读不到内容时的兜底出口） */

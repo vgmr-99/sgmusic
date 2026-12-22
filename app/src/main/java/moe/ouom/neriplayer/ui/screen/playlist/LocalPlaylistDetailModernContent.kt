@@ -278,6 +278,11 @@ internal fun LocalPlaylistDetailModernContent(
                 onDockedFocusChanged = { dockedSearchFocused = it }
             ),
             listState = reorderState.listState,
+            fastScrollLeadingItems = 2 + if (metadataProcessingVisible) 1 else 0,
+            fastScrollTitleAt = { index ->
+                val leading = 2 + if (metadataProcessingVisible) 1 else 0
+                displayedSongs.getOrNull(index - leading)?.name
+            },
             snackbarHostState = snackbarHostState,
             onBack = onBack,
             selectionCount = if (selectionMode) selectedKeysState.value.size else null,

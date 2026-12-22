@@ -50,7 +50,8 @@ internal object PlatformStreamHeaders {
     fun refererFor(url: String): String? {
         val lower = url.lowercase()
         return when {
-            lower.contains("kuwo") || lower.contains("kugou") -> "https://www.kuwo.cn/"
+            lower.contains("kugou") -> "https://www.kugou.com/"
+            lower.contains("kuwo") -> "https://www.kuwo.cn/"
             lower.contains("migu") -> "https://music.migu.cn/"
             lower.contains("qq.com") || lower.contains("qqmusic") -> "https://y.qq.com/"
             lower.contains("163") || lower.contains("netease") -> "https://music.163.com/"

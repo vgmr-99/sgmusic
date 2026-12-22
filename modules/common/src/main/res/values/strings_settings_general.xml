@@ -415,4 +415,5 @@
     <string name="settings_about_repo_address">仓库地址</string>
     <string name="platform_kugou">酷狗音乐</string>
     <string name="platform_kuwo">酷我音乐</string>
+    <string name="platform_qishui">汽水音乐</string>
 </resources>

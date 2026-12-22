@@ -26,6 +26,7 @@ package moe.ouom.neriplayer.platform.lxsource
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.platform.search.api.client.normalizeKugouCoverUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -246,7 +247,7 @@ class LxMusicInfoLocator(
             durationMs = song.optInt("Duration") * 1000L,
             types = types,
             qualityHashes = hashes,
-            coverUrl = song.optString("Image", "").takeIf { it.isNotBlank() },
+            coverUrl = normalizeKugouCoverUrl(song.optString("Image"), size = 240),
             extras = buildMap {
                 put("hash", primary)
                 if (albumId.isNotBlank()) put("albumId", albumId)

@@ -21,6 +21,11 @@ package moe.ouom.neriplayer.core.player.resolver.lxsource
  */
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.data.model.SongItem
@@ -40,6 +45,67 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 internal fun lxQualityFromCode(raw: String): LxQuality {
     val code = raw.trim().lowercase()
     return LxQuality.entries.firstOrNull { it.code == code } ?: LxQuality.Q320
+}
+
+/** 并发竞速的两个音源。 */
+internal enum class SelectedResolutionSource(val label: String) {
+    ACCOUNT_DIRECT("Account direct"),
+    LX("LX")
+}
+
+internal data class SourceRaceWinner<T : Any>(
+    val result: T,
+    val source: SelectedResolutionSource
+)
+
+/**
+ * 账号直连与 LX 脚本并发竞速：哪个先返回可用结果就走哪个，另一个立即取消。
+ *
+ * 不再按固定顺序等账号直连先失败再走 LX——那样账号接口超时或返回不可播地址时
+ * 会把等待时间叠加上去，甚至直接卡住。任一方返回 null/抛异常都不算成功，
+ * 继续等另一方；两边都没有结果返回 null，由调用方走后续兜底逻辑。
+ */
+internal suspend fun <T : Any> raceAccountDirectAndLx(
+    resolveAccountDirect: suspend () -> T?,
+    resolveLx: suspend () -> T?
+): SourceRaceWinner<T>? = coroutineScope {
+    val winner = CompletableDeferred<SourceRaceWinner<T>?>()
+    val lock = Mutex()
+    var emptyResultCount = 0
+
+    suspend fun runSource(source: SelectedResolutionSource, block: suspend () -> T?) {
+        val result = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            NPLogger.w(
+                "NERI-PlayerManager",
+                "${source.label} source resolve failed during race: ${e.message}"
+            )
+            null
+        }
+        lock.withLock {
+            if (winner.isCompleted) return@withLock
+            if (result != null) {
+                winner.complete(SourceRaceWinner(result, source))
+            } else {
+                emptyResultCount++
+                if (emptyResultCount == 2) winner.complete(null)
+            }
+        }
+    }
+
+    val accountJob = launch {
+        runSource(SelectedResolutionSource.ACCOUNT_DIRECT, resolveAccountDirect)
+    }
+    val lxJob = launch {
+        runSource(SelectedResolutionSource.LX, resolveLx)
+    }
+    val outcome = winner.await()
+    accountJob.cancel()
+    lxJob.cancel()
+    outcome
 }
 
 /**
@@ -116,10 +182,19 @@ private fun PlayerManager.accountDirectResolver(): moe.ouom.neriplayer.platform.
             qqCookieRepo = PlayerDependencies.repositories.qqCookieRepo,
             kugouCookieRepo = PlayerDependencies.repositories.kugouCookieRepo,
             kuwoCookieRepo = PlayerDependencies.repositories.kuwoCookieRepo,
+            qishuiCookieRepo = PlayerDependencies.repositories.qishuiCookieRepo,
         )
     } catch (_: Exception) {
         null
     }
+}
+
+/**
+ * 该平台是否已登录账号。账号直连只在已登录时才允许参与竞速；
+ * 未登录一律只走 LX 第三方源（QQ / 酷狗 / 酷我 / 汽水统一策略）。
+ */
+internal fun PlayerManager.hasAccountDirectLogin(channelId: String?): Boolean {
+    return accountDirectResolver()?.hasLogin(channelId) == true
 }
 
 /** channelId -> LX 平台代码；无匹配回退 WY（与原写死行为一致）。 */

@@ -110,7 +110,9 @@ enum class LibraryTab(val labelResId: Int) {
     NETEASE(CoreCommonR.string.library_tab_netease),
     NETEASEALBUM(CoreCommonR.string.library_tab_netease_album),
     BILI(CoreCommonR.string.library_tab_bilibili),
-    QQMUSIC(CoreCommonR.string.library_tab_qqmusic)
+    QQMUSIC(CoreCommonR.string.library_tab_qqmusic),
+    KUGOU(CoreCommonR.string.library_tab_kugou),
+    QISHUI(CoreCommonR.string.library_tab_qishui)
 }
 
 internal const val NETEASE_CATEGORY_PLAYLIST = 0
@@ -122,6 +124,7 @@ internal const val LOCAL_CATEGORY_PLAYLIST = 0
 internal const val LOCAL_CATEGORY_ARTIST = 1
 internal const val LIBRARY_UI_PREFS = "library_ui_preferences"
 internal const val KEY_LOCAL_ARTIST_SORT_MODE = "local_artist_sort_mode"
+internal const val KEY_SELECTED_PLATFORM = "library_selected_platform"
 internal val LibraryPrimaryTabShape = RoundedCornerShape(20.dp)
 internal val LibrarySearchFieldShape = RoundedCornerShape(16.dp)
 
@@ -191,32 +194,67 @@ internal fun rememberHotPlaylists(
     return hotPlaylists
 }
 
-internal fun libraryTabDisplayOrder(
+internal val LIBRARY_FIXED_TABS: List<LibraryTab> = listOf(
+    LibraryTab.LOCAL,
+    LibraryTab.FAVORITE
+)
+
+internal fun libraryFixedTabs(): List<LibraryTab> = LIBRARY_FIXED_TABS
+
+internal fun libraryPlatformTabs(
     isInternational: Boolean,
     youtubeEnabled: Boolean = true
 ): List<LibraryTab> {
-    val orderedTabs = if (isInternational && youtubeEnabled) {
+    val ordered = if (isInternational) {
         listOf(
-            LibraryTab.LOCAL,
-            LibraryTab.FAVORITE,
             LibraryTab.YTMUSIC,
             LibraryTab.NETEASE,
+            LibraryTab.QQMUSIC,
+            LibraryTab.KUGOU,
+            LibraryTab.QISHUI,
             LibraryTab.BILI
         )
     } else {
         listOf(
-            LibraryTab.LOCAL,
-            LibraryTab.FAVORITE,
             LibraryTab.NETEASE,
-            LibraryTab.YTMUSIC,
-            LibraryTab.BILI
+            LibraryTab.QQMUSIC,
+            LibraryTab.KUGOU,
+            LibraryTab.QISHUI,
+            LibraryTab.BILI,
+            LibraryTab.YTMUSIC
         )
     }
-    return if (youtubeEnabled) orderedTabs else orderedTabs - LibraryTab.YTMUSIC
+    return if (youtubeEnabled) ordered else ordered - LibraryTab.YTMUSIC
 }
 
 internal fun LibraryTab.asVisibleLibraryTab(): LibraryTab {
     return if (this == LibraryTab.NETEASEALBUM) LibraryTab.NETEASE else this
+}
+
+internal fun LibraryTab.isPlatformTab(): Boolean =
+    asVisibleLibraryTab() !in LIBRARY_FIXED_TABS
+
+internal fun resolveSelectedPlatform(
+    storedValue: String?,
+    available: List<LibraryTab>,
+    preferred: LibraryTab? = null
+): LibraryTab {
+    preferred?.asVisibleLibraryTab()?.let { tab ->
+        if (tab in available) return tab
+    }
+    storedValue?.let { name ->
+        available.firstOrNull { it.name == name }?.let { return it }
+    }
+    return available.firstOrNull() ?: LibraryTab.NETEASE
+}
+
+internal fun readSelectedPlatformName(context: Context): String? =
+    context.getSharedPreferences(LIBRARY_UI_PREFS, Context.MODE_PRIVATE)
+        .getString(KEY_SELECTED_PLATFORM, null)
+
+internal fun persistSelectedPlatform(context: Context, tab: LibraryTab) {
+    context.getSharedPreferences(LIBRARY_UI_PREFS, Context.MODE_PRIVATE)
+        .edit { putString(KEY_SELECTED_PLATFORM, tab.name) }
 }
 
 internal fun LibraryTab?.isRefreshable(): Boolean {
@@ -240,6 +278,8 @@ fun LibraryScreen(
     youtubeMusicListState: LazyListState,
     biliListState: LazyListState,
     qqMusicListState: LazyListState,
+    kugouMusicListState: LazyListState,
+    qishuiMusicListState: LazyListState,
     topAppBarState: TopAppBarState,
     onLocalPlaylistClick: (LocalPlaylist) -> Unit = {},
     onLocalArtistClick: (LocalArtistSummary) -> Unit = {},
@@ -268,17 +308,46 @@ fun LibraryScreen(
         .collectAsStateWithLifecycle(initialValue = false)
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
-    val orderedTabs = remember(isInternational, youtubeEnabled) {
-        libraryTabDisplayOrder(isInternational, youtubeEnabled)
+    val fixedTabs = remember { libraryFixedTabs() }
+    val platformTabs = remember(isInternational, youtubeEnabled) {
+        libraryPlatformTabs(isInternational, youtubeEnabled)
     }
-    val initialPage = remember(orderedTabs, initialTab) {
-        orderedTabs.indexOf(initialTab.asVisibleLibraryTab()).takeIf { it >= 0 } ?: 0
+    val platformPageIndex = fixedTabs.size
+    var selectedPlatform by rememberSaveable {
+        mutableStateOf(
+            resolveSelectedPlatform(
+                storedValue = readSelectedPlatformName(context),
+                available = platformTabs,
+                preferred = initialTab.takeIf { it.isPlatformTab() }
+            )
+        )
+    }
+    val initialPage = remember(initialTab, fixedTabs) {
+        val target = initialTab.asVisibleLibraryTab()
+        if (target in fixedTabs) fixedTabs.indexOf(target) else platformPageIndex
     }
 
     val pagerState = rememberPagerState(
         initialPage = initialPage,
-        pageCount = { orderedTabs.size }
+        pageCount = { fixedTabs.size + 1 }
     )
+    val currentSource: LibraryTab? = if (pagerState.currentPage == platformPageIndex) {
+        selectedPlatform
+    } else {
+        fixedTabs.getOrNull(pagerState.currentPage)
+    }
+
+    LaunchedEffect(platformTabs) {
+        if (selectedPlatform !in platformTabs) {
+            selectedPlatform = resolveSelectedPlatform(
+                storedValue = selectedPlatform.name,
+                available = platformTabs
+            )
+        }
+    }
+    LaunchedEffect(selectedPlatform) {
+        persistSelectedPlatform(context, selectedPlatform)
+    }
     var selectedNeteaseCategory by rememberSaveable {
         mutableIntStateOf(NETEASE_CATEGORY_PLAYLIST)
     }
@@ -290,7 +359,7 @@ fun LibraryScreen(
         canScroll = {
             // an active pull owns the upward drag so it can be pushed back and cancelled
             if (pullGate.pulling) return@exitUntilCollapsedScrollBehavior false
-            when (orderedTabs.getOrNull(pagerState.currentPage)) {
+            when (currentSource) {
                 LibraryTab.LOCAL -> shouldAllowCollapsingTopAppBar(
                     localListState.canScrollForward,
                     localListState.canScrollBackward,
@@ -331,6 +400,16 @@ fun LibraryScreen(
                     qqMusicListState.canScrollBackward,
                     topAppBarState.collapsedFraction
                 )
+                LibraryTab.KUGOU -> shouldAllowCollapsingTopAppBar(
+                    kugouMusicListState.canScrollForward,
+                    kugouMusicListState.canScrollBackward,
+                    topAppBarState.collapsedFraction
+                )
+                LibraryTab.QISHUI -> shouldAllowCollapsingTopAppBar(
+                    qishuiMusicListState.canScrollForward,
+                    qishuiMusicListState.canScrollBackward,
+                    topAppBarState.collapsedFraction
+                )
                 null -> shouldAllowCollapsingTopAppBar(
                     canScrollForward = false,
                     canScrollBackward = false,
@@ -346,15 +425,27 @@ fun LibraryScreen(
     val isTabletLayout = windowWidthDp >= 720.dp
     val pageHorizontalPadding = if (isTabletLayout) 28.dp else 0.dp
 
-    LaunchedEffect(initialTab, orderedTabs) {
-        val targetPage = orderedTabs.indexOf(initialTab.asVisibleLibraryTab()).takeIf { it >= 0 } ?: 0
+    LaunchedEffect(initialTab, platformTabs, fixedTabs) {
+        val target = initialTab.asVisibleLibraryTab()
+        val targetPage = when {
+            target in fixedTabs -> fixedTabs.indexOf(target)
+            target in platformTabs -> {
+                if (selectedPlatform != target) selectedPlatform = target
+                platformPageIndex
+            }
+            else -> 0
+        }
         if (pagerState.currentPage != targetPage) {
             pagerState.scrollToPage(targetPage)
         }
     }
 
-    LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab) {
-        val currentTab = orderedTabs.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
+    LaunchedEffect(pagerState.currentPage, selectedPlatform, fixedTabs, platformTabs, initialTab) {
+        val currentTab = if (pagerState.currentPage == platformPageIndex) {
+            selectedPlatform
+        } else {
+            fixedTabs.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
+        }
         if (currentTab != initialTab) {
             onTabChange(currentTab)
         }
@@ -412,13 +503,22 @@ fun LibraryScreen(
                 .weight(1f)
         ) {
             Column(Modifier.fillMaxSize()) {
-                val currentTab = orderedTabs.getOrNull(pagerState.currentPage)
+                val platformActive = pagerState.currentPage == platformPageIndex
                 LibraryMainTabs(
-                    tabs = orderedTabs,
-                    selectedTabIndex = pagerState.currentPage,
-                    onTabSelected = { index ->
+                    fixedTabs = fixedTabs,
+                    platformTabs = platformTabs,
+                    selectedPlatform = selectedPlatform,
+                    platformActive = platformActive,
+                    fixedSelectedIndex = if (platformActive) -1 else pagerState.currentPage,
+                    onFixedSelected = { index ->
                         scope.launch {
                             pagerState.animateScrollToPage(index)
+                        }
+                    },
+                    onPlatformSelected = { tab ->
+                        selectedPlatform = tab
+                        scope.launch {
+                            pagerState.animateScrollToPage(platformPageIndex)
                         }
                     }
                 )
@@ -428,7 +528,12 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxSize(),
                     pageSpacing = 0.dp
                 ) { page ->
-                    when (orderedTabs[page]) {
+                    val pageTab = if (page == platformPageIndex) {
+                        selectedPlatform
+                    } else {
+                        fixedTabs.getOrNull(page)
+                    }
+                    when (pageTab) {
                         LibraryTab.LOCAL -> LocalPlaylistList(
                             playlists = ui.localPlaylists,
                             listState = localListState,
@@ -512,8 +617,24 @@ fun LibraryScreen(
                         ) }
 
                         LibraryTab.QQMUSIC -> QqMusicPlaylistList(
-                            listState = qqMusicListState
+                            listState = qqMusicListState,
+                            platform = LibraryTab.QQMUSIC,
+                            onPlaylistClick = onQQMusicPlaylistClick
                         )
+
+                        LibraryTab.KUGOU -> QqMusicPlaylistList(
+                            listState = kugouMusicListState,
+                            platform = LibraryTab.KUGOU,
+                            onPlaylistClick = onQQMusicPlaylistClick
+                        )
+
+                        LibraryTab.QISHUI -> QqMusicPlaylistList(
+                            listState = qishuiMusicListState,
+                            platform = LibraryTab.QISHUI,
+                            onPlaylistClick = onQQMusicPlaylistClick
+                        )
+
+                        null -> Unit
                     }
                 }
             }
@@ -536,7 +657,7 @@ fun LibraryScreen(
             onImported = { count ->
                 showPlaylistImport = false
                 // 导入后切到本地→歌单分类，让用户立刻看到结果
-                scope.launch { pagerState.animateScrollToPage(orderedTabs.indexOf(LibraryTab.LOCAL)) }
+                scope.launch { pagerState.animateScrollToPage(fixedTabs.indexOf(LibraryTab.LOCAL)) }
                 android.widget.Toast.makeText(
                     context,
                     context.getString(CoreCommonR.string.link_playlist_import_success, count),

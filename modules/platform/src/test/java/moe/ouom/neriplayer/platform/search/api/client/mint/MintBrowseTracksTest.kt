@@ -3,7 +3,9 @@ package moe.ouom.neriplayer.platform.search.api.client.mint
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.platform.search.api.PlatformBrowseCard
+import moe.ouom.neriplayer.platform.search.api.PlatformBrowseKind
 import moe.ouom.neriplayer.platform.search.api.PlatformSearchProvider
+import moe.ouom.neriplayer.platform.search.api.client.QishuiBrowseApi
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -94,6 +96,72 @@ class MintBrowseTracksTest {
         assertEquals(emptyList<Any>(), tracks)
     }
 
+    // ── QQ / 汽水 ───────────────────────────────────────────────
+
+    @Test
+    fun `qq chart tracks use GET with data query`() = runTest {
+        bodies["musicu.fcg"] = """
+            {"code":0,"toplist":{"code":0,"data":{"songInfoList":[
+              {"mid":"mid-1","name":"晴天","interval":269,
+               "singer":[{"name":"周杰伦","mid":"s1"}],
+               "album":{"mid":"alb","name":"叶惠美"}}
+            ]}}}
+        """.trimIndent()
+
+        val tracks = MintQqBrowseApi(MintHttp(client = client)).tracks(
+            PlatformBrowseCard(
+                id = "62",
+                title = "飙升榜",
+                kind = PlatformBrowseKind.CHART,
+                provider = PlatformSearchProvider.QQ
+            )
+        )
+
+        assertEquals(1, tracks.size)
+        assertEquals("mid-1", tracks.single().id)
+        assertEquals("晴天", tracks.single().name)
+        assertEquals("周杰伦", tracks.single().subtitle)
+        val request = requests.single()
+        assertEquals("GET", request.method)
+        assertTrue(request.url.encodedPath.contains("musicu.fcg"))
+        val data = request.url.queryParameter("data").orEmpty()
+        assertTrue(data.contains("musicToplist.ToplistInfoServer"))
+        assertTrue(data.contains("\"topid\":62"))
+    }
+
+    @Test
+    fun `qishui playlist detail uses PC GET endpoint`() = runTest {
+        bodies["/luna/playlist/detail"] = """
+            {"status_code":0,"playlist":{"id":"7245125739807244292","title":"测试歌单"},
+             "media_resources":[{"entity":{"track_wrapper":{"track":{
+               "id":"7358182710801942547","name":"歌曲A","duration":180000,
+               "artists":[{"name":"歌手A"}],
+               "album":{"name":"专辑A","url_cover":null}
+             }}}}],"next_cursor":50}
+        """.trimIndent()
+
+        val tracks = QishuiBrowseApi(client).tracks(
+            PlatformBrowseCard(
+                id = "7245125739807244292",
+                title = "测试歌单",
+                trackCount = 1,
+                provider = PlatformSearchProvider.QISHUI
+            )
+        )
+
+        assertEquals(1, tracks.size)
+        assertEquals("7358182710801942547", tracks.single().id)
+        assertEquals("歌曲A", tracks.single().name)
+        assertEquals("歌手A", tracks.single().subtitle)
+        val request = requests.single()
+        assertEquals("GET", request.method)
+        assertEquals("api.qishui.com", request.url.host)
+        assertEquals("/luna/playlist/detail", request.url.encodedPath)
+        assertEquals("7245125739807244292", request.url.queryParameter("playlist_id"))
+        assertEquals("0", request.url.queryParameter("cursor"))
+        assertEquals("LunaPC/3.0.0(290101097)", request.header("User-Agent"))
+    }
+
     // ── 网易云 ──────────────────────────────────────────────────
 
     @Test
@@ -141,6 +209,32 @@ class MintBrowseTracksTest {
         val request = requests.first()
         assertTrue(request.url.encodedPath.contains("/api/v3/playlist/detail"))
         assertEquals("3778678", request.url.queryParameter("id"))
+    }
+
+    @Test
+    fun `netease partial playlist tracks are completed from trackIds`() = runTest {
+        bodies["/api/v3/playlist/detail"] = """
+            {"code":200,"playlist":{"id":18559002730,"name":"游客只给10首","trackCount":3,
+              "trackIds":[{"id":101},{"id":102},{"id":103}],
+              "tracks":[
+                {"id":101,"name":"第一首","dt":1000,"ar":[{"name":"A"}],"al":{"name":"专辑","picUrl":"http://p1.music.126.net/a.jpg"}}
+              ]}}
+        """.trimIndent()
+        bodies["/api/v3/song/detail"] = """
+            {"code":200,"songs":[
+              {"id":103,"name":"第三首","dt":3000,"ar":[{"name":"C"}],"al":{"name":"专辑3","picUrl":"http://p1.music.126.net/c.jpg"}},
+              {"id":101,"name":"第一首","dt":1000,"ar":[{"name":"A"}],"al":{"name":"专辑","picUrl":"http://p1.music.126.net/a.jpg"}},
+              {"id":102,"name":"第二首","dt":2000,"ar":[{"name":"B"}],"al":{"name":"专辑2","picUrl":"http://p1.music.126.net/b.jpg"}}
+            ]}
+        """.trimIndent()
+
+        val tracks = MintNeteaseBrowseApi(MintHttp(client = client))
+            .tracks(PlatformBrowseCard(id = "18559002730", title = "游客只给10首", provider = PlatformSearchProvider.NETEASE))
+
+        // 必须补齐到 trackIds 的 3 首，并保持歌单原始顺序
+        assertEquals(listOf("101", "102", "103"), tracks.map { it.id })
+        assertEquals(listOf("第一首", "第二首", "第三首"), tracks.map { it.name })
+        assertTrue(requests.any { it.url.encodedPath.contains("/api/v3/song/detail") })
     }
 
     @Test

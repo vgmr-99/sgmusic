@@ -207,11 +207,16 @@
     <string name="settings_kuwo_login_success">酷我登录成功</string>
     <string name="settings_account_saved_generic_message">这里保存了该平台的登录状态。可以继续重新登录，或退出并清除。</string>
     <string name="login_generic_qq_hint">在页面右上角点「登录」，弹出二维码后用手机 QQ 或微信扫码授权，成功后点右上角「完成登录」保存。</string>
-    <string name="login_generic_qq_cookie_hint">粘贴 Cookie（需包含 uin 和 qqmusic_key 或 qm_keystore）</string>
-    <string name="login_generic_kugou_cookie_hint">粘贴 Cookie（需包含 token 或 kg_mid 与 userid）</string>
-    <string name="login_generic_kuwo_cookie_hint">粘贴 Cookie（需包含 uid 与 token）</string>
+    <string name="login_generic_qq_cookie_hint">粘贴 Cookie（需包含 uin 和 qqmusic_key 或 qm_keyst）</string>
+    <string name="login_generic_kugou_cookie_hint">粘贴 Cookie（需包含 token 与 userid；官网登录的 t / KuGoo 也可识别）</string>
+    <string name="login_generic_kuwo_cookie_hint">粘贴 Cookie（需包含 userid）</string>
     <string name="login_generic_finish">完成登录</string>
     <string name="login_generic_kugou_hint">在页面右上角点「登录」，扫码或输入账号登录酷狗，成功后点右上角「完成登录」保存。若提示地区限制，请关闭代理后重试，或改用 Cookie 导入。</string>
     <string name="login_generic_kuwo_hint">酷我官网服务不稳定，优先使用 Cookie 导入：在浏览器登录酷我后复制 Cookie 粘贴到下一栏。</string>
     <string name="settings_account_logout_short">退出</string>
+    <string name="auth_cookie_incomplete">未检测到有效登录凭证，请检查 Cookie 是否完整</string>
+    <string name="settings_qishui_login_success">汽水音乐登录成功</string>
+    <string name="login_qishui_start_qr">生成登录二维码</string>
+    <string name="login_generic_qishui_hint">点击下方按钮生成登录二维码，使用已登录汽水音乐的抖音 App 扫码并在手机上确认授权，成功后会自动完成登录。</string>
+    <string name="login_generic_qishui_cookie_hint">粘贴汽水音乐登录凭据（JSON 或 k=v; 分号格式，需包含 qishui_ticket 等完整字段）</string>
 </resources>

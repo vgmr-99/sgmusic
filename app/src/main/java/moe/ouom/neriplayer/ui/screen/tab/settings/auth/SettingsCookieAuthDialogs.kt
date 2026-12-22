@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.activity.auth.BiliQrLoginActivity
 import moe.ouom.neriplayer.activity.auth.GenericWebLoginActivity
+import moe.ouom.neriplayer.activity.auth.PlatformQrLoginActivity
 import moe.ouom.neriplayer.activity.auth.YouTubeWebLoginActivity
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetDragBlocker
@@ -446,18 +447,59 @@ internal fun SettingsGenericAccountAuthDialogs(
     val dialogs = controller.dialogs
     var sheetInlineMsg by remember { mutableStateOf<String?>(null) }
     var pendingPlatform by rememberSaveable { mutableStateOf<SettingsAccountPlatform?>(null) }
+
+    fun onLoginSucceeded(platform: SettingsAccountPlatform) {
+        dialogs.showGenericSheet = false
+        dialogs.loginSuccessTitleRes = when (platform) {
+            SettingsAccountPlatform.QqMusic -> CoreCommonR.string.settings_qq_login_success
+            SettingsAccountPlatform.Kugou -> CoreCommonR.string.settings_kugou_login_success
+            SettingsAccountPlatform.Kuwo -> CoreCommonR.string.settings_kuwo_login_success
+            SettingsAccountPlatform.Qishui -> CoreCommonR.string.settings_qishui_login_success
+            else -> CoreCommonR.string.settings_kuwo_login_success
+        }
+    }
+
+    // 扫码登录（QQ / 酷狗）：返回 cookie JSON
+    val qrLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val platform = pendingPlatform
+        pendingPlatform = null
+        if (result.resultCode == android.app.Activity.RESULT_OK && platform != null) {
+            val cookieJson = result.data?.getStringExtra(PlatformQrLoginActivity.RESULT_COOKIE)
+            val cookies = if (cookieJson != null) {
+                runCatching {
+                    val obj = org.json.JSONObject(cookieJson)
+                    buildMap { for (key in obj.keys()) put(key, obj.optString(key)) }
+                }.getOrDefault(emptyMap())
+            } else emptyMap()
+            val repo = when (platform) {
+                SettingsAccountPlatform.QqMusic -> AppContainer.qqCookieRepo
+                SettingsAccountPlatform.Kugou -> AppContainer.kugouCookieRepo
+                SettingsAccountPlatform.Kuwo -> AppContainer.kuwoCookieRepo
+                SettingsAccountPlatform.Qishui -> AppContainer.qishuiCookieRepo
+                else -> null
+            }
+            if (repo != null && cookies.isNotEmpty() && repo.hasRequiredCookies(cookies)) {
+                repo.saveCookies(cookies)
+                onLoginSucceeded(platform)
+            } else {
+                sheetInlineMsg = if (cookies.isEmpty()) {
+                    context.getString(CoreCommonR.string.settings_cookie_cancelled)
+                } else {
+                    "登录凭证不完整，请重试（未获取到音乐密钥）"
+                }
+            }
+        }
+    }
+
     val launcher = rememberLauncherForActivityResult(
         contract = GenericWebLoginActivity.contract
     ) { success ->
         val platform = pendingPlatform
         pendingPlatform = null
         if (success && platform != null) {
-            dialogs.showGenericSheet = false
-            dialogs.loginSuccessTitleRes = when (platform) {
-                SettingsAccountPlatform.QqMusic -> CoreCommonR.string.settings_qq_login_success
-                SettingsAccountPlatform.Kugou -> CoreCommonR.string.settings_kugou_login_success
-                else -> CoreCommonR.string.settings_kuwo_login_success
-            }
+            onLoginSucceeded(platform)
         } else {
             sheetInlineMsg = context.getString(CoreCommonR.string.settings_cookie_cancelled)
         }
@@ -465,10 +507,12 @@ internal fun SettingsGenericAccountAuthDialogs(
 
     val sheetPlatform = dialogs.genericSheetPlatform
     if (dialogs.showGenericSheet && sheetPlatform != null) {
+        val isQishui = sheetPlatform == SettingsAccountPlatform.Qishui
         val webPlatform = when (sheetPlatform) {
             SettingsAccountPlatform.QqMusic -> GenericWebLoginActivity.Platform.QQ
             SettingsAccountPlatform.Kugou -> GenericWebLoginActivity.Platform.KUGOU
-            else -> GenericWebLoginActivity.Platform.KUWO
+            SettingsAccountPlatform.Kuwo -> GenericWebLoginActivity.Platform.KUWO
+            else -> null
         }
         val storage = rememberAuthLoginStorageStatus(sheetPlatform)
         SettingsCookieLoginSheet(
@@ -480,20 +524,65 @@ internal fun SettingsGenericAccountAuthDialogs(
                 sheetInlineMsg = null
                 controller.dismissGenericSheet()
             },
-            browserTabLabel = stringResource(CoreCommonR.string.login_browser),
-            browserButtonLabel = stringResource(CoreCommonR.string.login_start_browser),
+            browserTabLabel = stringResource(
+                if (isQishui) CoreCommonR.string.login_qr else CoreCommonR.string.login_browser
+            ),
+            browserButtonLabel = stringResource(
+                if (isQishui) CoreCommonR.string.login_qishui_start_qr else CoreCommonR.string.login_start_browser
+            ),
             browserHintContent = {
-                Text(
-                    text = stringResource(webPlatform.hintRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (isQishui) {
+                    Text(
+                        text = stringResource(CoreCommonR.string.login_generic_qishui_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        text = stringResource(webPlatform!!.hintRes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    // QQ 音乐与酷狗支持原生扫码登录（微信/QQ 或酷狗 App 扫码授权）
+                    val qrPlatform = when (sheetPlatform) {
+                        SettingsAccountPlatform.QqMusic -> "qq"
+                        SettingsAccountPlatform.Kugou -> "kugou"
+                        else -> null
+                    }
+                    if (qrPlatform != null) {
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                sheetInlineMsg = null
+                                pendingPlatform = sheetPlatform
+                                qrLauncher.launch(
+                                    Intent(context, PlatformQrLoginActivity::class.java).apply {
+                                        putExtra(PlatformQrLoginActivity.EXTRA_PLATFORM, qrPlatform)
+                                    }
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("扫码登录（推荐）")
+                        }
+                    }
+                }
             },
-            cookieLabel = stringResource(webPlatform.cookieHintRes),
+            cookieLabel = stringResource(
+                if (isQishui) CoreCommonR.string.login_generic_qishui_cookie_hint
+                else webPlatform!!.cookieHintRes
+            ),
             onBrowserLogin = {
                 sheetInlineMsg = null
                 pendingPlatform = sheetPlatform
-                launcher.launch(webPlatform)
+                if (isQishui) {
+                    qrLauncher.launch(
+                        Intent(context, PlatformQrLoginActivity::class.java).apply {
+                            putExtra(PlatformQrLoginActivity.EXTRA_PLATFORM, "qishui")
+                        }
+                    )
+                } else {
+                    launcher.launch(webPlatform!!)
+                }
             },
             onSaveCookie = { raw ->
                 val saved = controller.importGenericCookies(sheetPlatform, raw)
@@ -503,10 +592,15 @@ internal fun SettingsGenericAccountAuthDialogs(
                     dialogs.loginSuccessTitleRes = when (sheetPlatform) {
                         SettingsAccountPlatform.QqMusic -> CoreCommonR.string.settings_qq_login_success
                         SettingsAccountPlatform.Kugou -> CoreCommonR.string.settings_kugou_login_success
+                        SettingsAccountPlatform.Kuwo -> CoreCommonR.string.settings_kuwo_login_success
+                        SettingsAccountPlatform.Qishui -> CoreCommonR.string.settings_qishui_login_success
                         else -> CoreCommonR.string.settings_kuwo_login_success
                     }
                 } else {
-                    sheetInlineMsg = context.getString(CoreCommonR.string.auth_cookie_empty)
+                    sheetInlineMsg = context.getString(
+                        if (raw.isBlank()) CoreCommonR.string.auth_cookie_empty
+                        else CoreCommonR.string.auth_cookie_incomplete
+                    )
                 }
             },
             requiresCompatibilityStorageWarning = storage?.requiresCompatibilityWarning ?: false,
