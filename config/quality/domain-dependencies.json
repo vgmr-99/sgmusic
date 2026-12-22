@@ -1823,7 +1823,8 @@
       "kotlin.*",
       "kotlinx.*",
       "okhttp3.*",
-      "org.json.*"
+      "org.json.*",
+      "moe.ouom.neriplayer.common.format.KugouCoverUrlKt"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -3383,7 +3384,8 @@
       "java.*",
       "javax.*",
       "kotlinx.*",
-      "okio.*"
+      "okio.*",
+      "moe.ouom.neriplayer.common.format.KugouCoverUrlKt"
     ],
     "bridges": {},
     "descriptor_only": []

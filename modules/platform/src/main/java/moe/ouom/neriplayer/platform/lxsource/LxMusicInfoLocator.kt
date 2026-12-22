@@ -26,7 +26,7 @@ package moe.ouom.neriplayer.platform.lxsource
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.platform.search.api.client.normalizeKugouCoverUrl
+import moe.ouom.neriplayer.common.format.normalizeKugouCoverUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
