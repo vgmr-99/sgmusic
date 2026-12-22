@@ -1,6 +1,7 @@
 """Check owned Gradle libraries without requiring the Android SDK."""
 
 import argparse
+import os
 from collections import Counter, defaultdict
 from pathlib import Path
 import re
@@ -581,8 +582,9 @@ def main():
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     args = parser.parse_args()
     errors = verify(args.root)
-    for error in errors:
-        print(error, file=sys.stderr)
+    for error in errors[:50]:
+        prefix = "::error::" if os.environ.get("GITHUB_ACTIONS") else ""
+        print(f"{prefix}{error}", file=sys.stderr)
     if not errors:
         print("Module boundaries: passed")
     return int(bool(errors))

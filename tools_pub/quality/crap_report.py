@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -140,7 +141,8 @@ def run(args):
           f"{len(scoped)} scoped methods, {len(failures)} > 9")
     print(f"Reports: {args.output}")
     for row in failures:
-        print(f"FAIL {row['source']}:{row['line']} {row['class']}#"
+        prefix = "::error::" if os.environ.get("GITHUB_ACTIONS") else ""
+        print(f"{prefix}FAIL {row['source']}:{row['line']} {row['class']}#"
               f"{row['method']}{row['descriptor']} CRAP={row['crap']:.6f}")
     return 1 if failures and not args.report_only else 0
 
@@ -155,7 +157,8 @@ def main():
     try:
         return run(parser.parse_args())
     except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as error:
-        print(f"CRAP report error: {error}", file=sys.stderr)
+        prefix = "::error::" if os.environ.get("GITHUB_ACTIONS") else ""
+        print(f"{prefix}CRAP report error: {error}", file=sys.stderr)
         return 2
 
 
