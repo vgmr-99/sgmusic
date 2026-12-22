@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.platform.account
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.json.JSONObject
@@ -86,5 +87,64 @@ class AccountPlaylistApiTest {
         val privacy = JSONObject("""{"code":4000,"subcode":4000,"msg":"privacy","data":{}}""")
         assertTrue(api.parseProfileSongs(privacy).isEmpty())
         assertTrue(api.parseCreatedPlaylists(privacy, "10000").isEmpty())
+    }
+
+    @Test
+    fun `qq playlist tracks parsed from cdlist not data`() {
+        // getcdinfo 实测结构：cdlist[0].songlist；new_format=1 字段 mid/name/album.mid，
+        // 旧格式 songmid/songname/albummid 也要兼容
+        val sample = JSONObject(
+            """{"code":0,"cdlist":[{"dissname":"收藏的歌单","songlist":[{"mid":"M1","name":"新格式歌","interval":200,"singer":[{"name":"歌手甲"}],"album":{"mid":"AL1","name":"专辑甲"}},{"songmid":"M2","songname":"旧格式歌","interval":180,"singer":[{"name":"歌手乙"}],"albummid":"AL2","albumname":"专辑乙"}]}]}"""
+        )
+        val songs = api.parseQqPlaylistTracks(sample)
+        assertEquals(2, songs.size)
+        assertEquals("M1", songs[0].audioId)
+        assertEquals("新格式歌", songs[0].name)
+        assertEquals("歌手甲", songs[0].artist)
+        assertEquals("专辑甲", songs[0].album)
+        assertEquals(200_000L, songs[0].durationMs)
+        assertTrue(songs[0].coverUrl!!.contains("AL1"))
+        assertEquals("M2", songs[1].audioId)
+        assertEquals("旧格式歌", songs[1].name)
+        assertEquals("专辑乙", songs[1].album)
+    }
+
+    @Test
+    fun `qq playlist tracks empty on error or missing cdlist`() {
+        assertTrue(api.parseQqPlaylistTracks(JSONObject("""{"code":4000,"cdlist":[]}""")).isEmpty())
+        // 旧代码误读的 data.songlist 结构不应被当成歌单曲目
+        assertTrue(
+            api.parseQqPlaylistTracks(JSONObject("""{"code":0,"data":{"songlist":[]}}""")).isEmpty()
+        )
+        assertTrue(api.parseQqPlaylistTracks(null).isEmpty())
+    }
+
+    @Test
+    fun `qq dir playlist id and favorite mapping`() {
+        assertEquals(205L, api.qqDirId("dir:205"))
+        assertNull(api.qqDirId("123456"))
+        assertNull(api.qqDirId("dir:abc"))
+        assertTrue(api.isQqFavoritePlaylistId("favorite"))
+        assertTrue(api.isQqFavoritePlaylistId("dir:201"))
+        assertTrue(!api.isQqFavoritePlaylistId("dir:205"))
+    }
+
+    @Test
+    fun `jsonp response stripped`() {
+        assertEquals(0, api.parseJsonOrJsonp("""callback({"code":0})""")!!.optInt("code"))
+        assertEquals(0, api.parseJsonOrJsonp("""{"code":0}""")!!.optInt("code"))
+        assertNull(api.parseJsonOrJsonp("not json"))
+    }
+
+    @Test
+    fun `qq album tracks parsed from songInfo wrapper`() {
+        val list = org.json.JSONArray(
+            """[{"songInfo":{"mid":"M3","name":"专辑歌","interval":190,"singer":[{"name":"歌手丙"}],"album":{"mid":"AL3","name":"专辑丙"}}}]"""
+        )
+        val songs = api.parseQqSongs(list)
+        assertEquals(1, songs.size)
+        assertEquals("M3", songs[0].audioId)
+        assertEquals("专辑歌", songs[0].name)
+        assertEquals("专辑丙", songs[0].album)
     }
 }

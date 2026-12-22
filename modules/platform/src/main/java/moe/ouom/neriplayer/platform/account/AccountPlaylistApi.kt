@@ -30,6 +30,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -166,7 +167,10 @@ class AccountPlaylistApi(
      */
     suspend fun accountTracks(channel: String, playlistId: String): List<AccountSong>? {
         if (channel.equals("qq", true)) {
-            if (playlistId == "favorite" || playlistId.endsWith(":favorite")) {
+            if (playlistId.startsWith("album:")) {
+                return qqAlbumTracks(playlistId.removePrefix("album:"))
+            }
+            if (isQqFavoritePlaylistId(playlistId)) {
                 // 我喜欢可能上千首，分页拉全（每页 100，上限 20 页兜底）
                 val first = qqFavoriteSongs(page = 1, pageSize = 100) ?: return null
                 val all = first.toMutableList()
@@ -245,53 +249,223 @@ class AccountPlaylistApi(
         val avatarUrl: String?
     )
 
-    /** 拉取歌单内的歌曲；失败返回 null */
+    /** 拉取歌单内的歌曲；失败返回 null。dir:<dirid> 为自建目录型歌单，走 DissInfo 按 dirid 读。 */
     suspend fun qqPlaylistTracks(playlistId: String): List<AccountSong>? {
         val repo = qqCookieRepo ?: return null
         val cookies = repo.getCookiesOnce()
-        val uin = cookies.entries.firstOrNull { it.key.equals("uin", true) }?.value ?: return null
-        val cookieString = cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
-        val url = "https://i.y.qq.com/qzone-music/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg".toHttpUrl().newBuilder()
+        val uin = qqUin(cookies) ?: return null
+        val cookieString = cookieHeader(cookies)
+        qqDirId(playlistId)?.let { dirId ->
+            return withContext(Dispatchers.IO) { qqDirPlaylistTracks(dirId, uin, cookieString) }
+        }
+        val url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg".toHttpUrl().newBuilder()
             .addQueryParameter("type", "1")
             .addQueryParameter("json", "1")
             .addQueryParameter("utf8", "1")
             .addQueryParameter("onlysong", "0")
+            .addQueryParameter("new_format", "1")
             .addQueryParameter("disstid", playlistId)
-            .addQueryParameter("format", "json")
-            .addQueryParameter("g_tk", "5381")
             .addQueryParameter("loginUin", uin)
-            .addQueryParameter("hostUin", uin)
+            .addQueryParameter("hostUin", "0")
+            .addQueryParameter("format", "json")
+            .addQueryParameter("inCharset", "utf8")
+            .addQueryParameter("outCharset", "utf-8")
+            .addQueryParameter("notice", "0")
+            .addQueryParameter("platform", "yqq.json")
+            .addQueryParameter("needNewCode", "0")
             .build()
         return withContext(Dispatchers.IO) {
             val root = fetchList(url, cookieString) ?: return@withContext null
-            val list = root.optJSONObject("data")?.optJSONArray("songlist") ?: return@withContext null
-            buildList {
-                for (index in 0 until list.length()) {
-                    val song = list.optJSONObject(index) ?: continue
-                    val mid = song.optString("songmid").trim()
-                    val name = song.optString("songname").trim()
-                    if (mid.isEmpty() || name.isEmpty()) continue
-                    val singers = song.optJSONArray("singer")
-                    val artist = buildList {
-                        for (i in 0 until (singers?.length() ?: 0)) {
-                            singers?.optJSONObject(i)?.optString("name")?.trim()?.takeIf { it.isNotEmpty() }
-                                ?.let { add(it) }
-                        }
-                    }.joinToString("/")
-                    val albumMid = song.optString("albummid").trim()
-                    add(
-                        AccountSong(
-                            audioId = mid,
-                            name = name,
-                            artist = artist,
-                            album = song.optString("albumname").trim(),
-                            durationMs = song.optInt("interval") * 1000L,
-                            coverUrl = albumMid.takeIf { it.isNotEmpty() }
-                                ?.let { "https://y.qq.com/music/photo_new/T002R800x800M000$it.jpg" }
-                        )
-                    )
-                }
+            if (root.optInt("code", -1) != 0) {
+                NPLogger.w(
+                    "NERI-AccountPlaylist",
+                    "qq playlist tracks failed: code=${root.optInt("code", -1)}"
+                )
+                return@withContext null
             }
+            parseQqPlaylistTracks(root)
+        }
+    }
+
+    /** 自建目录型歌单（dirid，如 QZone背景音乐 205）曲目：DissInfo 按 dirid 读，分页拉全。 */
+    private fun qqDirPlaylistTracks(
+        dirId: Long,
+        uin: String,
+        cookieString: String
+    ): List<AccountSong>? {
+        val songs = mutableListOf<AccountSong>()
+        var begin = 0
+        while (begin < QQ_DIR_MAX_TRACKS) {
+            val payload = JSONObject()
+                .put(
+                    "comm",
+                    JSONObject().put("cv", 1602).put("ct", 20).put("uin", uin).put("format", "json")
+                )
+                .put(
+                    "req_1",
+                    JSONObject()
+                        .put("module", "music.srfDissInfo.DissInfo")
+                        .put("method", "CgiGetDiss")
+                        .put(
+                            "param",
+                            JSONObject()
+                                .put("disstid", 0)
+                                .put("dirid", dirId)
+                                .put("tag", 1)
+                                .put("userinfo", 1)
+                                .put("orderlist", 1)
+                                .put("song_begin", begin)
+                                .put("song_num", QQ_PAGE_SIZE)
+                                .put("onlysonglist", 0)
+                        )
+                )
+                .toString()
+            val root = postMusicu(payload, cookieString)
+                ?: return if (songs.isEmpty()) null else songs
+            val node = root.optJSONObject("req_1")
+                ?: return if (songs.isEmpty()) null else songs
+            if (node.optInt("code", -1) != 0) {
+                NPLogger.w(
+                    "NERI-AccountPlaylist",
+                    "qq dir playlist tracks failed: code=${node.optInt("code", -1)}"
+                )
+                return if (songs.isEmpty()) null else songs
+            }
+            val data = node.optJSONObject("data")
+                ?: return if (songs.isEmpty()) null else songs
+            val list = data.optJSONArray("songlist")
+                ?: return if (songs.isEmpty()) null else songs
+            val page = parseQqSongs(list)
+            if (page.isEmpty()) break
+            songs += page
+            begin += list.length()
+            val total = data.optInt("total_song_num", data.optInt("total", 0))
+            if (list.length() < QQ_PAGE_SIZE || (total > 0 && begin >= total)) break
+        }
+        return songs
+    }
+
+    /** 收藏专辑曲目（musicu AlbumSongList，免签）；失败返回 null。 */
+    suspend fun qqAlbumTracks(albumMid: String): List<AccountSong>? {
+        if (albumMid.isBlank()) return null
+        val cookieString = qqCookieRepo?.let { cookieHeader(it.getCookiesOnce()) }.orEmpty()
+        return withContext(Dispatchers.IO) {
+            val songs = mutableListOf<AccountSong>()
+            var begin = 0
+            var total = Int.MAX_VALUE
+            while (begin < total && begin < QQ_ALBUM_MAX_TRACKS) {
+                val payload = JSONObject()
+                    .put(
+                        QQ_ALBUM_MODULE,
+                        JSONObject()
+                            .put("module", QQ_ALBUM_MODULE)
+                            .put("method", "GetAlbumSongList")
+                            .put(
+                                "param",
+                                JSONObject()
+                                    .put("albumMid", albumMid)
+                                    .put("begin", begin)
+                                    .put("num", QQ_ALBUM_PAGE_SIZE)
+                            )
+                    )
+                    .put(
+                        "comm",
+                        JSONObject()
+                            .put("ct", "19")
+                            .put("cv", "1859")
+                            .put("uin", "0")
+                            .put("format", "json")
+                    )
+                    .toString()
+                val root = postMusicu(payload, cookieString) ?: break
+                val node = root.optJSONObject(QQ_ALBUM_MODULE) ?: break
+                if (node.optInt("code", -1) != 0) {
+                    NPLogger.w(
+                        "NERI-AccountPlaylist",
+                        "qq album tracks failed: code=${node.optInt("code", -1)}"
+                    )
+                    break
+                }
+                val data = node.optJSONObject("data") ?: break
+                total = data.optInt("totalNum", 0)
+                val list = data.optJSONArray("songList") ?: break
+                if (list.length() == 0) break
+                songs += parseQqSongs(list)
+                begin += list.length()
+            }
+            if (songs.isEmpty()) null else songs
+        }
+    }
+
+    private fun postMusicu(payload: String, cookieString: String): JSONObject? {
+        val request = Request.Builder()
+            .url("https://u.y.qq.com/cgi-bin/musicu.fcg")
+            .header("Referer", "https://y.qq.com/")
+            .header("Content-Type", "application/json")
+            .apply { if (cookieString.isNotBlank()) header("Cookie", cookieString) }
+            .post(payload.toRequestBody("application/json".toMediaType()))
+            .build()
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                response.body.string().takeIf { it.isNotBlank() }?.let { parseJsonOrJsonp(it) }
+            }
+        }.onFailure {
+            NPLogger.w("NERI-AccountPlaylist", "musicu fetch failed: ${it.message}")
+        }.getOrNull()
+    }
+
+    internal fun isQqFavoritePlaylistId(playlistId: String): Boolean =
+        playlistId == "favorite" || playlistId.endsWith(":favorite") || playlistId == "dir:201"
+
+    internal fun qqDirId(playlistId: String): Long? =
+        if (playlistId.startsWith("dir:")) {
+            playlistId.removePrefix("dir:").toLongOrNull()?.takeIf { it > 0 }
+        } else {
+            null
+        }
+
+    /** getcdinfo 响应解析：歌曲在 cdlist[0].songlist，不在 data.songlist。 */
+    internal fun parseQqPlaylistTracks(root: JSONObject?): List<AccountSong> {
+        if (root == null || root.optInt("code", -1) != 0) return emptyList()
+        val list = root.optJSONArray("cdlist")?.optJSONObject(0)?.optJSONArray("songlist")
+            ?: return emptyList()
+        return parseQqSongs(list)
+    }
+
+    /** QQ 歌曲数组解析，兼容新格式（mid/name/album.mid）与旧格式（songmid/songname/albummid）。 */
+    internal fun parseQqSongs(list: JSONArray): List<AccountSong> = buildList {
+        for (index in 0 until list.length()) {
+            val item = list.optJSONObject(index) ?: continue
+            val song = item.optJSONObject("songInfo") ?: item.optJSONObject("data") ?: item
+            val mid = song.optString("songmid").ifBlank { song.optString("mid") }.trim()
+            val name = song.optString("songname").ifBlank { song.optString("name") }.trim()
+            if (mid.isEmpty() || name.isEmpty()) continue
+            val singers = song.optJSONArray("singer")
+            val artist = buildList {
+                for (i in 0 until (singers?.length() ?: 0)) {
+                    singers?.optJSONObject(i)?.optString("name")?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { add(it) }
+                }
+            }.joinToString("/")
+            val album = song.optJSONObject("album")
+            val albumMid = song.optString("albummid")
+                .ifBlank { album?.optString("mid").orEmpty() }
+                .trim()
+            add(
+                AccountSong(
+                    audioId = mid,
+                    name = name,
+                    artist = artist,
+                    album = song.optString("albumname")
+                        .ifBlank { album?.optString("name").orEmpty() }
+                        .trim(),
+                    durationMs = song.optInt("interval") * 1000L,
+                    coverUrl = albumMid.takeIf { it.isNotEmpty() }
+                        ?.let { "https://y.qq.com/music/photo_new/T002R800x800M000$it.jpg" }
+                )
+            )
         }
     }
 
@@ -524,11 +698,26 @@ class AccountPlaylistApi(
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 response.body.string().takeIf { it.isNotBlank() }
-                    ?.let { runCatching { JSONObject(it) }.getOrNull() }
+                    ?.let { parseJsonOrJsonp(it) }
             }
         }.onFailure {
             NPLogger.w("NERI-AccountPlaylist", "fetch failed: ${it.message}")
         }.getOrNull()
+    }
+
+    /** QQ 部分接口返回 JSONP（callback({...})），剥壳后再解析；纯 JSON 直接解析。 */
+    internal fun parseJsonOrJsonp(text: String): JSONObject? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return null
+        val json = if (trimmed.startsWith("{")) {
+            trimmed
+        } else {
+            val start = trimmed.indexOf('{')
+            val end = trimmed.lastIndexOf('}')
+            if (start < 0 || end <= start) return null
+            trimmed.substring(start, end + 1)
+        }
+        return runCatching { JSONObject(json) }.getOrNull()
     }
 
     private fun parsePlaylists(root: JSONObject): List<AccountPlaylist> {
@@ -552,6 +741,12 @@ class AccountPlaylistApi(
     }
 
     companion object {
+        private const val QQ_PAGE_SIZE = 300
+        private const val QQ_DIR_MAX_TRACKS = 2000
+        private const val QQ_ALBUM_MODULE = "music.musichallAlbum.AlbumSongList"
+        private const val QQ_ALBUM_PAGE_SIZE = 100
+        private const val QQ_ALBUM_MAX_TRACKS = 500
+
         /** 酷狗 android 签名：保留旧入口，委托到协议实现。 */
         internal fun kugouAndroidSignature(params: Map<String, String>, body: String): String =
             moe.ouom.neriplayer.platform.auth.KugouProtocol.androidSignature(params, body)

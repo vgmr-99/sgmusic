@@ -810,6 +810,8 @@ internal fun QqMusicPlaylistList(
         errorHint = if (playlistResult == null && !isQq && !isQishui) api.kugouLastErrorHint else null
         loading = false
     }
+    // 关注歌手暂无详情页，先不展示，避免卡片点了没反应
+    val visibleProfileItems = profileItems.filterNot { it.kind == moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.FOLLOWED_ARTIST }
 
     LazyColumn(
         state = listState,
@@ -884,7 +886,7 @@ internal fun QqMusicPlaylistList(
                     }
                 }
             }
-            if (profileItems.isNotEmpty()) {
+            if (visibleProfileItems.isNotEmpty()) {
                 item {
                     Text(
                         text = "我的音乐资料",
@@ -898,15 +900,14 @@ internal fun QqMusicPlaylistList(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        items(profileItems, key = { it.routeKey }) { entry ->
+                        items(visibleProfileItems, key = { it.routeKey }) { entry ->
                             ProfileCard(entry, cardShape, onClick = {
-                                if (entry.kind == moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.COLLECTED_ALBUM ||
-                                    entry.kind == moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.FOLLOWED_ARTIST
-                                ) return@ProfileCard
-                                val routeId = if (entry.kind == moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.FAVORITE_SONGS && (isQq || isQishui)) {
-                                    "favorite"
-                                } else {
-                                    entry.id
+                                val routeId = when {
+                                    entry.kind == moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.FAVORITE_SONGS && (isQq || isQishui) -> "favorite"
+                                    entry.kind == moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.COLLECTED_ALBUM && isQq -> "album:${entry.id}"
+                                    entry.kind == moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.COLLECTED_ALBUM ||
+                                        entry.kind == moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.FOLLOWED_ARTIST -> return@ProfileCard
+                                    else -> entry.id
                                 }
                                 onPlaylistClick("$channel:$routeId", entry.name)
                             })
@@ -972,11 +973,17 @@ private fun ProfileCard(
         moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.COLLECTED_ALBUM -> Icons.Filled.Album
         moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.FOLLOWED_ARTIST -> Icons.Filled.AccountCircle
     }
-    val label = when (entry.kind) {
+    val kindLabel = when (entry.kind) {
         moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.FAVORITE_SONGS -> "我喜欢"
         moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.COLLECTED_PLAYLIST -> "收藏歌单"
         moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.COLLECTED_ALBUM -> "收藏专辑"
         moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.FOLLOWED_ARTIST -> "关注歌手"
+    }
+    // 收藏歌单/专辑显示真实名称，避免多张卡片长得一模一样
+    val label = if (entry.kind == moe.ouom.neriplayer.platform.account.AccountPlaylistApi.ProfileKind.FAVORITE_SONGS) {
+        kindLabel
+    } else {
+        entry.name.ifBlank { kindLabel }
     }
     Card(
         shape = shape,
