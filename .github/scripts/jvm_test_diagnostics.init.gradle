@@ -5,12 +5,6 @@ allprojects {
         testLogging {
             events "started", "passed", "skipped", "failed"
         }
-        afterTest { descriptor, result ->
-            if (result.resultType.toString() == "FAILURE") {
-                def first = result.exception?.toString()?.readLines()?.find { it.trim() } ?: ""
-                println "::error::Unit test failure ${descriptor.className}#${descriptor.name}: ${first.take(300)}"
-            }
-        }
     }
 }
 
@@ -20,21 +14,41 @@ gradle.buildFinished { buildResult ->
     }
     def shown = 0
     gradle.rootProject.allprojects.each { project ->
-        def reports = new File(project.projectDir, "build/reports")
-        if (!reports.isDirectory()) {
-            return
-        }
-        reports.eachFileMatch(~/lint-results.*\.xml/) { file ->
-            try {
-                def issues = new XmlParser().parse(file)
-                issues.issue.each { issue ->
-                    if (issue.@severity == "Error" && shown < 50) {
-                        def location = issue.location[0]
-                        println "::error::Lint ${issue.@id} ${location?.@file}:${location?.@line} ${issue.@message?.take(250)}"
-                        shown++
+        // 单测失败：解析 JUnit XML
+        def testResults = new File(project.projectDir, "build/test-results")
+        if (testResults.isDirectory()) {
+            testResults.eachFileRecurse { file ->
+                if (file.name.startsWith("TEST-") && file.name.endsWith(".xml") && shown < 50) {
+                    try {
+                        def suite = new groovy.xml.XmlParser().parse(file)
+                        suite.testcase.each { testcase ->
+                            def failure = testcase.failure[0] ?: testcase.error[0]
+                            if (failure != null && shown < 50) {
+                                def first = failure.text()?.readLines()?.find { it.trim() } ?: failure.@message ?: ""
+                                println "::error::Unit test failure ${testcase.@classname}#${testcase.@name}: ${first.take(300)}"
+                                shown++
+                            }
+                        }
+                    } catch (Exception ignored) {
                     }
                 }
-            } catch (Exception ignored) {
+            }
+        }
+        // lint 失败：解析 lint 报告 XML
+        def reports = new File(project.projectDir, "build/reports")
+        if (reports.isDirectory()) {
+            reports.eachFileMatch(~/lint-results.*\.xml/) { file ->
+                try {
+                    def issues = new groovy.xml.XmlParser().parse(file)
+                    issues.issue.each { issue ->
+                        if (issue.@severity == "Error" && shown < 50) {
+                            def location = issue.location[0]
+                            println "::error::Lint ${issue.@id} ${location?.@file}:${location?.@line} ${issue.@message?.take(250)}"
+                            shown++
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
             }
         }
     }
