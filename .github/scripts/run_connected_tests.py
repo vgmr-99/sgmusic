@@ -140,7 +140,9 @@ def print_failures(cases: dict):
             if is_assumption_failure(failure):
                 continue
             lines = (failure.text or "").strip().splitlines()
-            first = lines[0][:300] if lines else failure.get("type", "")
+            first = lines[0][:300] if lines else ""
+            if failure.get("type") and failure.get("type") not in first:
+                first = f"{failure.get('type')}: {first}"[:300]
             print(f"::error::Instrumented failure {module} {classname}#{name}: {first}", flush=True)
             shown += 1
             if shown >= 50:

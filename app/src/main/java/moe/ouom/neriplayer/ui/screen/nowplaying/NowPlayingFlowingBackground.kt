@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import android.animation.ValueAnimator
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -361,7 +362,8 @@ internal fun NowPlayingFlowingBackground(
 
         val phaseState = remember { mutableFloatStateOf(0f) }
         LaunchedEffect(flowEnabled) {
-            if (!flowEnabled) {
+            // 系统关动画/减动效时不跑无限帧循环：既省电，也让界面能真正 idle
+            if (!flowEnabled || !ValueAnimator.areAnimatorsEnabled()) {
                 phaseState.floatValue = 0f
                 return@LaunchedEffect
             }

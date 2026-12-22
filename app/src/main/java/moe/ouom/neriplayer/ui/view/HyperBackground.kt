@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.view
  * Created: 2025/8/10
  */
 
+import android.animation.ValueAnimator
 import android.os.Build
 import android.util.LruCache
 import android.view.View
@@ -351,7 +352,10 @@ fun HyperBackground(
                     }
                 }
                 try {
-                    while (isActive) {
+                    // 系统关动画/减动效时只渲染一帧静态背景，不跑无限帧循环
+                    var renderedStaticFrame = false
+                    while (isActive && (ValueAnimator.areAnimatorsEnabled() || !renderedStaticFrame)) {
+                        renderedStaticFrame = true
                         withFrameNanos { t ->
                             if (!isNewAmbientFrameSlot(lastRenderedNs, t, DynamicBackgroundFrameIntervalNs)) {
                                 return@withFrameNanos

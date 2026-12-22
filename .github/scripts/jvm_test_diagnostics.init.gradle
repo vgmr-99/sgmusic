@@ -1,7 +1,57 @@
+// CI 诊断：把单测与 lint 失败明细提升为 annotation，
+// 否则失败原因只锁在日志/报告 artifact 里，定位一轮要等很久。
 allprojects {
     tasks.withType(Test).configureEach {
         testLogging {
             events "started", "passed", "skipped", "failed"
+        }
+        afterSuite { descriptor, result ->
+            if (descriptor.parent == null && result.failedTestCount > 0) {
+                println "::error::Unit tests failed in ${project.path}: ${result.failedTestCount} of ${result.testCount}"
+            }
+        }
+        onOutput { descriptor, event ->
+            // 失败堆栈首行随 failed 事件一起输出在日志中，这里只补 annotation
+        }
+        addTestListener(new org.gradle.api.tasks.testing.TestListener() {
+            void beforeSuite(org.gradle.api.tasks.testing.TestDescriptor suite) {}
+            void afterSuite(org.gradle.api.tasks.testing.TestDescriptor suite,
+                            org.gradle.api.tasks.testing.TestResult result) {}
+            void beforeTest(org.gradle.api.tasks.testing.TestDescriptor test) {}
+            void afterTest(org.gradle.api.tasks.testing.TestDescriptor test,
+                           org.gradle.api.tasks.testing.TestResult result) {
+                if (result.resultType == org.gradle.api.tasks.testing.TestResult.ResultType.FAILURE) {
+                    def first = result.exception?.toString()?.readLines()?.find { it.trim() } ?: ""
+                    println "::error::Unit test failure ${test.className}#${test.name}: ${first.take(300)}"
+                }
+            }
+        })
+    }
+}
+
+gradle.buildFinished { buildResult ->
+    if (buildResult.failure == null) {
+        return
+    }
+    // lint 失败时报告 XML 已落盘，汇总 error 级别问题
+    def shown = 0
+    gradle.rootProject.allprojects.each { project ->
+        def reports = new File(project.projectDir, "build/reports")
+        if (!reports.isDirectory()) {
+            return
+        }
+        reports.eachFileMatch(~/lint-results.*\.xml/) { file ->
+            try {
+                def issues = new XmlParser().parse(file)
+                issues.issue.each { issue ->
+                    if (issue.@severity == "Error" && shown < 50) {
+                        def location = issue.location[0]
+                        println "::error::Lint ${issue.@id} ${location?.@file}:${location?.@line} ${issue.@message?.take(250)}"
+                        shown++
+                    }
+                }
+            } catch (Exception ignored) {
+            }
         }
     }
 }
