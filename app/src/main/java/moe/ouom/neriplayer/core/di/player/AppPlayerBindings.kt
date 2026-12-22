@@ -49,6 +49,7 @@ private object AppPlayerRepositories : PlayerRepositoryDependencies {
     override val qqCookieRepo get() = AppContainer.qqCookieRepo
     override val kugouCookieRepo get() = AppContainer.kugouCookieRepo
     override val kuwoCookieRepo get() = AppContainer.kuwoCookieRepo
+    override val qishuiCookieRepo get() = AppContainer.qishuiCookieRepo
 }
 
 private object AppPlayerListenTogether : PlayerListenTogetherAccess {

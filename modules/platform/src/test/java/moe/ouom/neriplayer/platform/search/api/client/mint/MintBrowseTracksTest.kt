@@ -3,7 +3,9 @@ package moe.ouom.neriplayer.platform.search.api.client.mint
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.platform.search.api.PlatformBrowseCard
+import moe.ouom.neriplayer.platform.search.api.PlatformBrowseKind
 import moe.ouom.neriplayer.platform.search.api.PlatformSearchProvider
+import moe.ouom.neriplayer.platform.search.api.client.QishuiBrowseApi
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -92,6 +94,72 @@ class MintBrowseTracksTest {
             .tracks(PlatformBrowseCard(id = "1", title = "空歌单", provider = PlatformSearchProvider.KUGOU))
 
         assertEquals(emptyList<Any>(), tracks)
+    }
+
+    // ── QQ / 汽水 ───────────────────────────────────────────────
+
+    @Test
+    fun `qq chart tracks use GET with data query`() = runTest {
+        bodies["musicu.fcg"] = """
+            {"code":0,"toplist":{"code":0,"data":{"songInfoList":[
+              {"mid":"mid-1","name":"晴天","interval":269,
+               "singer":[{"name":"周杰伦","mid":"s1"}],
+               "album":{"mid":"alb","name":"叶惠美"}}
+            ]}}}
+        """.trimIndent()
+
+        val tracks = MintQqBrowseApi(MintHttp(client = client)).tracks(
+            PlatformBrowseCard(
+                id = "62",
+                title = "飙升榜",
+                kind = PlatformBrowseKind.CHART,
+                provider = PlatformSearchProvider.QQ
+            )
+        )
+
+        assertEquals(1, tracks.size)
+        assertEquals("mid-1", tracks.single().id)
+        assertEquals("晴天", tracks.single().name)
+        assertEquals("周杰伦", tracks.single().subtitle)
+        val request = requests.single()
+        assertEquals("GET", request.method)
+        assertTrue(request.url.encodedPath.contains("musicu.fcg"))
+        val data = request.url.queryParameter("data").orEmpty()
+        assertTrue(data.contains("musicToplist.ToplistInfoServer"))
+        assertTrue(data.contains("\"topid\":62"))
+    }
+
+    @Test
+    fun `qishui playlist detail uses PC GET endpoint`() = runTest {
+        bodies["/luna/playlist/detail"] = """
+            {"status_code":0,"playlist":{"id":"7245125739807244292","title":"测试歌单"},
+             "media_resources":[{"entity":{"track_wrapper":{"track":{
+               "id":"7358182710801942547","name":"歌曲A","duration":180000,
+               "artists":[{"name":"歌手A"}],
+               "album":{"name":"专辑A","url_cover":null}
+             }}}}],"next_cursor":50}
+        """.trimIndent()
+
+        val tracks = QishuiBrowseApi(client).tracks(
+            PlatformBrowseCard(
+                id = "7245125739807244292",
+                title = "测试歌单",
+                trackCount = 1,
+                provider = PlatformSearchProvider.QISHUI
+            )
+        )
+
+        assertEquals(1, tracks.size)
+        assertEquals("7358182710801942547", tracks.single().id)
+        assertEquals("歌曲A", tracks.single().name)
+        assertEquals("歌手A", tracks.single().subtitle)
+        val request = requests.single()
+        assertEquals("GET", request.method)
+        assertEquals("api.qishui.com", request.url.host)
+        assertEquals("/luna/playlist/detail", request.url.encodedPath)
+        assertEquals("7245125739807244292", request.url.queryParameter("playlist_id"))
+        assertEquals("0", request.url.queryParameter("cursor"))
+        assertEquals("LunaPC/3.0.0(290101097)", request.header("User-Agent"))
     }
 
     // ── 网易云 ──────────────────────────────────────────────────

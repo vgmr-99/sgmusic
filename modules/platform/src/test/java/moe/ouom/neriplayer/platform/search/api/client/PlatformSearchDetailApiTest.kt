@@ -122,10 +122,11 @@ class PlatformSearchDetailApiTest {
         assertEquals(listOf("西西里", "太阳之子"), tracks?.map { it.name })
         assertEquals("太阳之子", tracks!!.first().album)
         assertEquals(229_000L, tracks.first().durationMs)
-        // 一页拿完就不再翻页
+        // 一页拿完就不再翻页；musicu 必须走 GET + data 查询参数（POST 会 500001）
         val request = requests.single()
+        assertEquals("GET", request.method)
         assertTrue(request.url.encodedPath.contains("musicu.fcg"))
-        assertTrue(requestBody(request).contains("GetAlbumSongList"))
+        assertTrue(request.url.queryParameter("data")?.contains("GetAlbumSongList") == true)
     }
 
     @Test
@@ -184,6 +185,19 @@ class PlatformSearchDetailApiTest {
     }
 
     @Test
+    fun `kugou detail falls back to the backup cdn host`() = runTest {
+        replies += """{"status":0,"error":"reset"}"""
+        replies += """{"status":1,"data":{"info":[{"filename":"周杰伦 - 晴天","audio_id":"1","hash":"h1","duration":269}]}}"""
+
+        val tracks = KugouSearchDetailApi(client).artistTracks("3520", "周杰伦", page = 1)
+
+        assertEquals(listOf("晴天"), tracks?.map { it.name })
+        assertEquals(2, requests.size)
+        assertEquals("mobilecdnbj.kugou.com", requests[0].url.host)
+        assertEquals("mobilecdn.kugou.com", requests[1].url.host)
+    }
+
+    @Test
     fun `kuwo artist reads the single quote literal while album by id stays unsupported`() = runTest {
         val api = KuwoSearchDetailApi(client)
 
@@ -198,13 +212,18 @@ class PlatformSearchDetailApiTest {
         assertNull(api.albumTracks("69918657", "即兴曲"))
         assertEquals(0, requests.size)
 
-        replies += "{'abslist':[{'DC_TARGETID':'166031326','NAME':'烟花易冷','ARTIST':'周杰伦','ALBUM':'','DURATION':'24'}]}"
+        // 实测 artistid 返回体里 DC_TARGETID 是空数组，rid 只在 MUSICRID / MP3RID 里
+        replies += "{'abslist':[{'DC_TARGETID':[],'MUSICRID':'MUSIC_166031326','MP3RID':'MP3_166031326','NAME':'烟花易冷','ARTIST':'周杰伦','ALBUM':'','DURATION':'24'}]}"
         val results = api.artistTracks("336", "周杰伦", page = 1)
 
         assertEquals(1, results?.size)
         assertEquals("166031326", results!!.single().id)
         assertEquals("烟花易冷", results.single().name)
         assertEquals(24_000L, results.single().durationMs)
+
+        replies += "{'abslist':[{'MP3RID':'MP3_998877','NAME':'稻香','ARTIST':'周杰伦','DURATION':'223'}]}"
+        val mp3RidFallback = api.artistTracks("336", "周杰伦", page = 1)
+        assertEquals("998877", mp3RidFallback?.single()?.id)
     }
 
     @Test

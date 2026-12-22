@@ -27,10 +27,8 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.auth.GenericCookieAuthRepository
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -398,12 +396,23 @@ class AccountPlaylistApi(
     }
 
     private fun postMusicu(payload: String, cookieString: String): JSONObject? {
+        // 实测 POST JSON 会被 musicu.fcg 拒绝（500001），统一走 GET + data 查询参数
+        val url = "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl().newBuilder()
+            .addQueryParameter("format", "json")
+            .addQueryParameter("inCharset", "utf-8")
+            .addQueryParameter("outCharset", "utf-8")
+            .addQueryParameter("notice", "0")
+            .addQueryParameter("platform", "yqq.json")
+            .addQueryParameter("needNewCode", "0")
+            .addQueryParameter("data", payload)
+            .build()
         val request = Request.Builder()
-            .url("https://u.y.qq.com/cgi-bin/musicu.fcg")
+            .url(url)
             .header("Referer", "https://y.qq.com/")
-            .header("Content-Type", "application/json")
+            .header("User-Agent", QQ_MUSICU_UA)
+            .header("Accept", "application/json, text/plain, */*")
             .apply { if (cookieString.isNotBlank()) header("Cookie", cookieString) }
-            .post(payload.toRequestBody("application/json".toMediaType()))
+            .get()
             .build()
         return runCatching {
             client.newCall(request).execute().use { response ->
@@ -746,6 +755,9 @@ class AccountPlaylistApi(
         private const val QQ_ALBUM_MODULE = "music.musichallAlbum.AlbumSongList"
         private const val QQ_ALBUM_PAGE_SIZE = 100
         private const val QQ_ALBUM_MAX_TRACKS = 500
+        private const val QQ_MUSICU_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
         /** 酷狗 android 签名：保留旧入口，委托到协议实现。 */
         internal fun kugouAndroidSignature(params: Map<String, String>, body: String): String =

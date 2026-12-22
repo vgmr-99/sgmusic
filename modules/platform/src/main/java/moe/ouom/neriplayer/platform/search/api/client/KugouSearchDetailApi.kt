@@ -22,6 +22,7 @@ package moe.ouom.neriplayer.platform.search.api.client
  * Created: 2026/12/15
  */
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.platform.search.api.PlatformSearchDetailApi
@@ -88,13 +89,14 @@ class KugouSearchDetailApi(
         page: Int
     ): List<PlatformSearchResult>? = withContext(Dispatchers.IO) {
         if (rawId.isBlank()) return@withContext null
-        val url = "http://mobilecdn.kugou.com/api/v3/singer/album".toHttpUrl().newBuilder()
-            .addQueryParameter("singerid", rawId)
-            .addQueryParameter("page", page.coerceAtLeast(1).toString())
-            .addQueryParameter("pagesize", ARTIST_ALBUM_PAGE_SIZE.toString())
-            .build()
-        val root = requestJson(url.toString()) ?: return@withContext null
-        if (root.optInt("status", 0) != 1) return@withContext null
+        val root = requestApi(
+            path = "singer/album",
+            params = listOf(
+                "singerid" to rawId,
+                "page" to page.coerceAtLeast(1).toString(),
+                "pagesize" to ARTIST_ALBUM_PAGE_SIZE.toString()
+            )
+        ) ?: return@withContext null
         val info = root.optJSONObject("data")?.optJSONArray("info") ?: return@withContext null
         buildList {
             for (index in 0 until info.length()) {
@@ -133,13 +135,14 @@ class KugouSearchDetailApi(
         page: Int,
         pageSize: Int
     ): List<PlatformSearchResult>? {
-        val url = "http://mobilecdn.kugou.com/api/v3/$path".toHttpUrl().newBuilder()
-            .addQueryParameter(idKey, id)
-            .addQueryParameter("page", page.toString())
-            .addQueryParameter("pagesize", pageSize.toString())
-            .build()
-        val root = requestJson(url.toString()) ?: return null
-        if (root.optInt("status", 0) != 1) return null
+        val root = requestApi(
+            path = path,
+            params = listOf(
+                idKey to id,
+                "page" to page.toString(),
+                "pagesize" to pageSize.toString()
+            )
+        ) ?: return null
         val info = root.optJSONObject("data")?.optJSONArray("info") ?: return null
         return buildList {
             for (index in 0 until info.length()) {
@@ -181,21 +184,42 @@ class KugouSearchDetailApi(
         return fileName.substring(0, separator).trim() to fileName.substring(separator + 3).trim()
     }
 
+    /**
+     * mobilecdn.kugou.com 会间歇性在建连后直接 reset（实测同一请求时好时坏），
+     * mobilecdnbj.kugou.com 稳定返回同一份数据，所以两个域名依次兜底。
+     */
+    private fun requestApi(path: String, params: List<Pair<String, String>>): JSONObject? {
+        for (host in API_HOSTS) {
+            val url = "http://$host/api/v3/$path".toHttpUrl().newBuilder()
+                .apply { params.forEach { (key, value) -> addQueryParameter(key, value) } }
+                .build()
+            val root = requestJson(url.toString()) ?: continue
+            if (root.optInt("status", 0) == 1) return root
+        }
+        return null
+    }
+
     private fun requestJson(url: String): JSONObject? {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
             .header("Referer", "https://www.kugou.com/")
             .build()
-        return runCatching {
+        val text = try {
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                response.body.string().takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
+                if (!response.isSuccessful) return null
+                response.body.string().takeIf { it.isNotBlank() }
             }
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        return text?.let { runCatching { JSONObject(it) }.getOrNull() }
     }
 
     private companion object {
+        val API_HOSTS = listOf("mobilecdnbj.kugou.com", "mobilecdn.kugou.com")
         const val PAGE_SIZE = 100
         const val ARTIST_PAGE_SIZE = 50
         const val ARTIST_ALBUM_PAGE_SIZE = 30

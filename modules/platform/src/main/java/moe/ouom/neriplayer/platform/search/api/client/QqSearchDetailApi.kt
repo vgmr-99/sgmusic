@@ -254,7 +254,7 @@ class QqSearchDetailApi(
         return service.optJSONObject("data")?.optJSONObject("body")
     }
 
-    /** 专辑曲目分页（免签 musicu.fcg），返回 `data` */
+    /** 专辑曲目分页（免签 musicu.fcg，GET + data 查询参数），返回 `data` */
     private fun requestAlbumSongPage(albumMid: String, begin: Int, num: Int): JSONObject? {
         val payload = JSONObject()
             .put(
@@ -279,12 +279,21 @@ class QqSearchDetailApi(
                     .put("format", "json")
             )
             .toString()
+        // 实测该接口 POST 会返回 code=500001，必须走 GET + data 查询参数
+        val url = "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl().newBuilder()
+            .addQueryParameter("format", "json")
+            .addQueryParameter("inCharset", "utf-8")
+            .addQueryParameter("outCharset", "utf-8")
+            .addQueryParameter("notice", "0")
+            .addQueryParameter("platform", "yqq.json")
+            .addQueryParameter("needNewCode", "0")
+            .addQueryParameter("data", payload)
+            .build()
         val request = Request.Builder()
-            .url("https://u.y.qq.com/cgi-bin/musicu.fcg")
+            .url(url)
             .header("User-Agent", DESKTOP_USER_AGENT)
-            .header("Content-Type", "application/json")
             .header("Referer", "https://y.qq.com/")
-            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .get()
             .build()
         val root = runCatching {
             client.newCall(request).execute().use { response ->

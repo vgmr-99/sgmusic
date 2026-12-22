@@ -37,10 +37,8 @@ import moe.ouom.neriplayer.platform.search.api.PlatformSearchResult
 import moe.ouom.neriplayer.platform.search.api.PlatformSearchType
 import moe.ouom.neriplayer.platform.search.api.client.mint.decodeHtmlEntities
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /**
@@ -175,22 +173,25 @@ class QishuiBrowseApi(
         )
     }
 
-    /** 歌单详情（含曲目列表） */
+    /**
+     * 歌单详情（含曲目列表）。
+     *
+     * 实测旧版 POST `beta-luna.douyin.com/luna/playlist/detail` 已返回
+     * `status_code=1000005 ERR_RESOURCE_NOT_FOUND`；当前可用的是
+     * GET `api.qishui.com/luna/playlist/detail?playlist_id=&cursor=&count=`
+     * （PC 版 LunaPC UA，游客态即可，cursor 为偏移量）。
+     */
     private fun playlistDetail(playlistId: String, cursor: Int, count: Int): JSONObject? {
-        // 老接口 GET api.qishui.com/luna/playlist/detail 已被服务端降级为返回 1000005。
-        // 现行 App 协议是 POST beta-luna.douyin.com/luna/playlist/detail（JSON body），
-        // 免签名、游客态可用，media_resources 里直接带曲目列表。
-        val body = JSONObject()
-            .put("playlist_id", playlistId)
-            .put("cursor", cursor.toString())
-            .put("count", count)
-            .toString()
-            .toRequestBody(JSON_MEDIA_TYPE)
+        val url = "$LUNA_API_HOST/luna/playlist/detail".toHttpUrl().newBuilder()
+            .addQueryParameter("playlist_id", playlistId)
+            .addQueryParameter("cursor", cursor.toString())
+            .addQueryParameter("count", count.toString())
+            .build()
         val request = Request.Builder()
-            .url(LUNA_HOST + "/luna/playlist/detail")
-            .header("User-Agent", LUNA_APP_UA)
-            .header("Content-Type", "application/json; charset=utf-8")
-            .post(body)
+            .url(url)
+            .header("User-Agent", LUNA_PC_UA)
+            .header("Accept", "application/json, text/plain, */*")
+            .get()
             .build()
         return requestJson(request)
     }
@@ -267,15 +268,10 @@ class QishuiBrowseApi(
         /** 歌单曲目最多并发拉几页，避免超大歌单把界面撑爆 */
         const val MAX_TRACK_PAGES = 5
 
-        /** 免签名的 luna H5/App 网关：discover、playlist/detail、seo_track 都走这里 */
-        const val LUNA_HOST = "https://beta-luna.douyin.com"
-
-        /** postLuna 的 UA，参考 qishui-api：Luna/19.1.0 Android */
-        const val LUNA_APP_UA = "Luna/19.1.0 Android"
+        /** 汽水 PC 端接口域名（歌单详情、PC 搜索） */
+        const val LUNA_API_HOST = "https://api.qishui.com"
 
         /** PC 搜索/详情的 UA，服务端据此放行匿名请求 */
         const val LUNA_PC_UA = "LunaPC/3.0.0(290101097)"
-
-        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }

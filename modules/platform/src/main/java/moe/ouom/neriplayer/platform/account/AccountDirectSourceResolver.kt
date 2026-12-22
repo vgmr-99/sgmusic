@@ -22,30 +22,31 @@ package moe.ouom.neriplayer.platform.account
  * Created: 2026/12/14
  */
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.auth.GenericCookieAuthRepository
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /**
  * 账号直连音源解析：平台有登录 cookie 时优先走官方取流接口，
  * 不经过 LX 音源脚本。失败返回 null，由播放链回退到 LX。
  *
- * 现阶段实现 QQ 音乐（vkey.GetVkeyServer.CgiGetVkey，网页登录 cookie 即可用）
- * 与汽水音乐（h5/seo_track 匿名即可取到 higher 档 m4a 直链，不依赖登录与 LX 脚本）；
- * 酷狗/酷我的直链协议涉及独立签名，后续轮次接入。
+ * 统一策略（与 QQ 音乐一致）：只有该平台**已登录**才允许走账号直连，
+ * 未登录一律只走 LX 第三方源。已登录且有第三方源时由播放链发起竞速。
+ * 四个平台（QQ / 酷狗 / 酷我 / 汽水）都遵循这一条，避免未登录时
+ * 出现「账号直连」的来源标记。
  */
 class AccountDirectSourceResolver(
     private val client: OkHttpClient,
     private val qqCookieRepo: GenericCookieAuthRepository?,
     private val kugouCookieRepo: GenericCookieAuthRepository?,
-    private val kuwoCookieRepo: GenericCookieAuthRepository?
+    private val kuwoCookieRepo: GenericCookieAuthRepository?,
+    private val qishuiCookieRepo: GenericCookieAuthRepository? = null
 ) {
     data class Resolved(
         val url: String,
@@ -54,9 +55,28 @@ class AccountDirectSourceResolver(
         val bitrateKbps: Int?
     )
 
-    /** 按 channelId 分发；无登录态或无实现返回 null */
-    suspend fun resolve(channelId: String?, audioId: String?, name: String): Resolved? {
+    /**
+     * 按 channelId 分发；无登录态或无实现返回 null。
+     *
+     * 统一门禁：四个平台都必须先确认已登录（存在有效凭证），未登录时
+     * 一律返回 null，让播放链只走 LX 第三方源。避免汽水的匿名 seo_track
+     * 在未登录时抢赢竞速、显示「账号直连」标记。
+     */
+    suspend fun resolve(channelId: String?, audioId: String?, name: String): Resolved? =
+        resolve(channelId, audioId, name, hasLogin(channelId))
+
+    /** 供单测显式指定登录态，覆盖「未登录门禁」与「已登录解析」两条路径。 */
+    internal suspend fun resolve(
+        channelId: String?,
+        audioId: String?,
+        name: String,
+        loggedIn: Boolean
+    ): Resolved? {
         if (audioId.isNullOrBlank()) return null
+        if (!loggedIn) {
+            NPLogger.d("NERI-AccountDirect", "no login for channel=$channelId, use LX only")
+            return null
+        }
         return when (channelId?.trim()?.lowercase()) {
             "qq", "tx", "qqmusic", "tencent" -> resolveQQ(audioId, name)
             "kugou", "kg" -> resolveKugou(audioId, name)
@@ -64,6 +84,22 @@ class AccountDirectSourceResolver(
             "qishui", "qs" -> resolveQishui(audioId, name)
             else -> null
         }
+    }
+
+    /**
+     * 该平台是否已登录（存在有效凭证）。与设置页账号卡片、账号歌单使用同一个
+     * [GenericCookieAuthRepository.hasSavedCookies] 判定，保证「显示已登录」与
+     * 「允许账号直连」一致。未实现账号直连的平台（网易云/咪咕等）返回 false。
+     */
+    fun hasLogin(channelId: String?): Boolean {
+        val repo = when (channelId?.trim()?.lowercase()) {
+            "qq", "tx", "qqmusic", "tencent" -> qqCookieRepo
+            "kugou", "kg" -> kugouCookieRepo
+            "kuwo", "kw" -> kuwoCookieRepo
+            "qishui", "qs" -> qishuiCookieRepo
+            else -> null
+        } ?: return false
+        return runCatching { repo.hasSavedCookies }.getOrDefault(false)
     }
 
     // ---------- 汽水音乐 ----------
@@ -153,6 +189,25 @@ class AccountDirectSourceResolver(
 
     private suspend fun resolveQQ(songmid: String, name: String): Resolved? {
         val cookies = qqCookieRepo?.getCookiesOnce().orEmpty()
+        return resolveQQ(songmid, name, cookies)
+    }
+
+    /**
+     * QQ 直链解析（cookie 显式传入，便于单测）。
+     *
+     * 两个实测结论决定了这里的请求方式：
+     * 1. `musicu.fcg` 必须用 GET + `data=<JSON>` 才稳定（POST 会返回 500001），
+     *    因此走和发现页一致的 query 形式；
+     * 2. 一次请求塞多个 filename 时，服务端只会给第一档填 `purl`，其余档位是空的；
+     *    而对付费曲目，第一档（Hi-Res）单独请求也会返回一个非空但实际 404 的
+     *    `purl`。所以必须逐档单独请求，并用 Range GET 探活，跳过不可播的档位
+     *    （非会员/无权益时不会再把坏地址当成成功结果丢给播放器）。
+     */
+    internal suspend fun resolveQQ(
+        songmid: String,
+        name: String,
+        cookies: Map<String, String>
+    ): Resolved? {
         val uin = cookies.entries.firstOrNull { it.key.equals("uin", true) }?.value ?: return null
         val hasKey = cookies.entries.any { (key, value) ->
             value.isNotBlank() && (
@@ -166,8 +221,44 @@ class AccountDirectSourceResolver(
         }
         val cookieString = cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
 
-        val filenameList = QQ_QUALITIES.map { it.prefix + songmid + it.suffix }
-        val body = JSONObject().apply {
+        return withContext(Dispatchers.IO) {
+            for (quality in QQ_QUALITIES) {
+                val url = requestQQPlayUrl(songmid, quality, uin, cookieString)
+                if (url == null) {
+                    NPLogger.d("NERI-AccountDirect", "qq: ${quality.key} unavailable for song=$name")
+                    continue
+                }
+                if (!isPlayableAudioUrl(url, cookieString)) {
+                    NPLogger.w(
+                        "NERI-AccountDirect",
+                        "qq: ${quality.key} purl not playable, try lower quality: song=$name"
+                    )
+                    continue
+                }
+                NPLogger.d(
+                    "NERI-AccountDirect",
+                    "qq direct ok: song=$name quality=${quality.key}"
+                )
+                return@withContext Resolved(
+                    url = url,
+                    mimeType = quality.mimeType,
+                    qualityKey = quality.key,
+                    bitrateKbps = quality.bitrateKbps
+                )
+            }
+            null
+        }
+    }
+
+    /** 单档请求 QQ vkey，返回拼好域名的播放地址；没有 purl 或请求失败返回 null。 */
+    private fun requestQQPlayUrl(
+        songmid: String,
+        quality: QQQuality,
+        uin: String,
+        cookieString: String
+    ): String? {
+        val filename = quality.prefix + songmid + quality.suffix
+        val payload = JSONObject().apply {
             put("comm", JSONObject().put("uin", uin).put("format", "json").put("ct", 24).put("cv", 0))
             put("req_1", JSONObject().apply {
                 put("module", "vkey.GetVkeyServer")
@@ -179,64 +270,88 @@ class AccountDirectSourceResolver(
                     put("uin", uin)
                     put("loginflag", 1)
                     put("platform", "20")
-                    put("filename", org.json.JSONArray(filenameList))
+                    put("filename", org.json.JSONArray().put(filename))
                 })
             })
         }.toString()
 
+        val url = "https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl().newBuilder()
+            .addQueryParameter("format", "json")
+            .addQueryParameter("inCharset", "utf-8")
+            .addQueryParameter("outCharset", "utf-8")
+            .addQueryParameter("notice", "0")
+            .addQueryParameter("platform", "yqq.json")
+            .addQueryParameter("needNewCode", "0")
+            .addQueryParameter("data", payload)
+            .build()
         val request = Request.Builder()
-            .url("https://u.y.qq.com/cgi-bin/musicu.fcg".toHttpUrl())
+            .url(url)
             .header("Referer", "https://y.qq.com/")
-            .header("Content-Type", "application/json")
+            .header("User-Agent", QQ_WEB_UA)
+            .header("Accept", "application/json, text/plain, */*")
             .header("Cookie", cookieString)
-            .post(body.toRequestBody("application/json".toMediaType()))
+            .get()
             .build()
 
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use null
-                    val root = response.body.string().takeIf { it.isNotBlank() }
-                        ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@use null
-                    val infos = root.optJSONObject("req_1")
-                        ?.optJSONObject("data")
-                        ?.optJSONArray("midurlinfo") ?: return@use null
-                    for (index in 0 until infos.length()) {
-                        val info = infos.optJSONObject(index) ?: continue
-                        val purl = info.optString("purl").trim()
-                        if (purl.isEmpty()) continue
-                        val filename = info.optString("filename").trim()
-                        val quality = QQ_QUALITIES.firstOrNull {
-                            filename.startsWith(it.prefix, ignoreCase = true)
-                        } ?: continue
-                        val host = root.optJSONObject("req_1")
-                            ?.optJSONObject("data")
-                            ?.optJSONArray("sip")
-                            ?.optString(0)
-                            .orEmpty()
-                        val url = if (host.isNotEmpty() && !purl.startsWith("http")) host + purl else purl
-                        NPLogger.d(
-                            "NERI-AccountDirect",
-                            "qq direct ok: song=$name quality=${quality.key}"
-                        )
-                        return@runCatching Resolved(
-                            url = url,
-                            mimeType = quality.mimeType,
-                            qualityKey = quality.key,
-                            bitrateKbps = quality.bitrateKbps
-                        )
-                    }
-                    null
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val root = response.body.string().takeIf { it.isNotBlank() }
+                    ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@use null
+                val data = root.optJSONObject("req_1")?.optJSONObject("data") ?: return@use null
+                val info = data.optJSONArray("midurlinfo")?.optJSONObject(0) ?: return@use null
+                val purl = info.optString("purl").trim()
+                if (purl.isEmpty()) return@use null
+                val host = data.optJSONArray("sip")?.optString(0).orEmpty()
+                if (purl.startsWith("http")) {
+                    purl
+                } else if (host.isNotEmpty()) {
+                    host.trimEnd('/') + "/" + purl.trimStart('/')
+                } else {
+                    purl
                 }
-            }.onFailure {
-                NPLogger.w("NERI-AccountDirect", "qq direct failed: ${it.message}")
-            }.getOrNull()
+            }
+        }.onFailure {
+            NPLogger.w("NERI-AccountDirect", "qq vkey request failed: ${it.message}")
+        }.getOrNull()
+    }
+
+    /** 用 1KB Range GET 探活：只有 200/206 才算真能拉到音频。 */
+    private fun isPlayableAudioUrl(url: String, cookieString: String): Boolean {
+        val request = try {
+            Request.Builder()
+                .url(url)
+                .header("Referer", "https://y.qq.com/")
+                .header("User-Agent", QQ_WEB_UA)
+                .header("Range", "bytes=0-1023")
+                .header("Accept", "*/*")
+                .header("Accept-Encoding", "identity")
+                .header("Cookie", cookieString)
+                .get()
+                .build()
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        return try {
+            client.newCall(request).execute().use { response ->
+                response.code == 200 || response.code == 206
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            NPLogger.w("NERI-AccountDirect", "qq url probe failed: ${e.message}")
+            false
         }
     }
 
     private companion object {
         /** 网页版固定 guid 形状；服务端只用于会话标识 */
         const val GUID = "1F70E520B2EAA7D25E11760783C53CA9"
+
+        /** QQ 音乐网页接口 UA */
+        const val QQ_WEB_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
         /** 酷狗 web 接口的公开签名盐 */
         const val KUGOU_SIGN_SALT = "NVPh5oo715z2DIWA5Q9nJ6LFh5ALdNdM"

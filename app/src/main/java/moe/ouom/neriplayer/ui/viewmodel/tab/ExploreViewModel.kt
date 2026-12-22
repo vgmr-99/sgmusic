@@ -94,6 +94,16 @@ private const val PLATFORM_BROWSE_CACHE_TTL_MS = 5 * 60 * 1000L
  */
 private const val PLATFORM_BROWSE_TIMEOUT_MS = 12_000L
 
+/**
+ * 歌单曲目展开的整体超时。
+ *
+ * tracks() 内部同样有多层兜底（汽水并发拉多页、网易云按 trackIds 分批补详情、
+ * QQ/酷狗/酷我失败退代理），且此前没有超时保护：接口卡住时界面会一直停在
+ * 「加载中」转圈，用户上滑/反复点开都无响应。这里给整条链加硬上限，
+ * 超时落到可重试的错误态。
+ */
+private const val PLATFORM_TRACKS_TIMEOUT_MS = 12_000L
+
 /** 分类标签刷新是非关键路径，超时更短，失败也不影响卡片展示。 */
 private const val PLATFORM_CATEGORY_TIMEOUT_MS = 8_000L
 
@@ -1264,7 +1274,19 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         )
         viewModelScope.launch {
             try {
-                val tracks = api.tracks(card)
+                val tracks = withTimeoutOrNull(PLATFORM_TRACKS_TIMEOUT_MS) { api.tracks(card) }
+                if (tracks == null) {
+                    NPLogger.w(TAG, "platform tracks timeout: $card")
+                    _uiState.value = _uiState.value.copy(
+                        platformBrowseTracksLoading = false,
+                        platformBrowseTracks = emptyList(),
+                        platformBrowseError = feedbackText(
+                            CoreCommonR.string.error_load_playlist,
+                            feedbackText(CoreCommonR.string.github_sync_failed_message)
+                        )
+                    )
+                    return@launch
+                }
                 _uiState.value = _uiState.value.copy(
                     platformBrowseTracksLoading = false,
                     platformBrowseTracks = tracks

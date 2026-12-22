@@ -15,6 +15,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -319,20 +320,17 @@ class PlatformBrowseContentTest {
         // 多歌手用 / 连接
         assertEquals("李荣浩/黑马", tracks[1].subtitle)
 
-        // 回归：详情必须走 POST beta-luna.douyin.com/luna/playlist/detail，
-        // playlist_id 放在 JSON body；老的 GET api.qishui.com/luna/playlist/detail 已失效
+        // 回归：详情走 GET api.qishui.com/luna/playlist/detail（PC 端 LunaPC UA），
+        // playlist_id/cursor/count 放在 query；beta-luna.douyin.com 的 POST 接口已失效
         val request = requests.first()
-        assertEquals("POST", request.method)
+        assertEquals("GET", request.method)
         assertEquals("https", request.url.scheme)
-        assertEquals("beta-luna.douyin.com", request.url.host)
+        assertEquals("api.qishui.com", request.url.host)
         assertEquals("/luna/playlist/detail", request.url.encodedPath)
-        assertEquals("Luna/19.1.0 Android", request.header("User-Agent"))
-        val bodyJson = okio.Buffer().let { buffer ->
-            request.body!!.writeTo(buffer)
-            buffer.readUtf8()
-        }
-        assertTrue(bodyJson.contains("7200303561195061287"))
-        assertTrue(bodyJson.contains("playlist_id"))
+        assertEquals("LunaPC/3.0.0(290101097)", request.header("User-Agent"))
+        assertEquals("7200303561195061287", request.url.queryParameter("playlist_id"))
+        assertNotNull(request.url.queryParameter("cursor"))
+        assertNotNull(request.url.queryParameter("count"))
     }
 
     @Test

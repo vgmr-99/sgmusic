@@ -64,6 +64,10 @@ import moe.ouom.neriplayer.core.player.quality.effectiveYouTubeQuality
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
 import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseAutoBiliSource
 import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseMatchedLocalSource
+import moe.ouom.neriplayer.core.player.resolver.lxsource.SelectedResolutionSource
+import moe.ouom.neriplayer.core.player.resolver.lxsource.SourceRaceWinner
+import moe.ouom.neriplayer.core.player.resolver.lxsource.hasAccountDirectLogin
+import moe.ouom.neriplayer.core.player.resolver.lxsource.raceAccountDirectAndLx
 import moe.ouom.neriplayer.core.player.resolver.lxsource.tryResolveAccountDirectSource
 import moe.ouom.neriplayer.core.player.resolver.lxsource.tryResolveLxSource
 import moe.ouom.neriplayer.core.player.engine.datasource.PlatformStreamContext
@@ -309,27 +313,29 @@ internal suspend fun PlayerManager.resolveSongUrl(
     // 注意：B 站不能走这条前置分支。LX 平台映射没有 bilibili，会兜底成 WY，
     // 把 avid 当成网易云歌曲 id 解析，导致取流报错或播放出与曲目不一致的另一首歌。
     if (!isYouTubeTrack && !isBiliTrack(song)) {
-        // 账号直连：平台有登录 cookie 时优先走官方取流（不走 LX），失败回退 LX
-        val accountResult = tryResolveAccountDirectSource(song)
-        if (accountResult != null) {
-            NPLogger.w(
+        // 统一策略（与 QQ 音乐一致）：只有该平台已登录账号，账号直连才参与竞速；
+        // 未登录一律只走 LX 第三方源，避免匿名接口（如汽水 seo_track）抢赢竞速、
+        // 在播放页错误显示「账号直连」。
+        val accountLoggedIn = hasAccountDirectLogin(song.channelId)
+        val raced = if (accountLoggedIn) {
+            raceAccountDirectAndLx(
+                resolveAccountDirect = { tryResolveAccountDirectSource(song) },
+                resolveLx = { tryResolveLxSource(song) }
+            )
+        } else {
+            NPLogger.d(
                 "NERI-PlayerManager",
-                "Account direct source selected: song=${song.name}, channel=${song.channelId}"
+                "no account login for channel=${song.channelId}, use LX only: song=${song.name}"
             )
-            return mergeListenTogetherFallbackResult(
-                localResult = accountResult,
-                listenTogetherFallback = initialListenTogetherFallback,
-                preferredQualityKey = listenTogetherPreferredQualityKey(song)
-            )
+            tryResolveLxSource(song)?.let { SourceRaceWinner(it, SelectedResolutionSource.LX) }
         }
-        val lxResult = tryResolveLxSource(song)
-        if (lxResult != null) {
+        if (raced != null) {
             NPLogger.w(
                 "NERI-PlayerManager",
-                "LX source preferred: song=${song.name}, channel=${song.channelId}"
+                "${raced.source.label} source selected (race): song=${song.name}, channel=${song.channelId}"
             )
             return mergeListenTogetherFallbackResult(
-                localResult = lxResult,
+                localResult = raced.result,
                 listenTogetherFallback = initialListenTogetherFallback,
                 preferredQualityKey = listenTogetherPreferredQualityKey(song)
             )

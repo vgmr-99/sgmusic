@@ -43,7 +43,7 @@ import java.net.URLEncoder
  * - 分类标签           `GET https://u.y.qq.com/cgi-bin/musicu.fcg`（get_all_categories）
  * - 热门标签           `GET https://c.y.qq.com/node/pc/wk_v15/category_playlist.html`
  * - 排行榜             `GET https://c.y.qq.com/v8/fcg-bin/fcg_myqq_toplist.fcg`
- * - 榜单详情           `POST https://u.y.qq.com/cgi-bin/musicu.fcg`
+ * - 榜单详情           `GET https://u.y.qq.com/cgi-bin/musicu.fcg`（data 查询参数）
  * - 歌单详情           `GET https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg`
  */
 class MintQqBrowseApi(
@@ -311,8 +311,8 @@ class MintQqBrowseApi(
                 "cv" to 1859
             )
         )
-        val text = http.postJson(MUSIC_U_URL, MiniJson.encode(body), QQ_HEADERS) ?: return emptyList()
-        val root = MintJson.parseObject(text) ?: return emptyList()
+        // 实测 POST 会返回 code=500001，统一走 GET + data 查询参数
+        val root = musicuGet(body) ?: return emptyList()
         val list = MintJson.obj(MintJson.obj(root, "toplist"), "data")
             ?.let { MintJson.array(it, "songInfoList") }
             ?: return emptyList()
