@@ -32,7 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -257,14 +256,9 @@ internal fun SettingsPageTransitionHost(
     )
     val transitionIdle = !pageTransition.isRunning &&
         pageTransition.currentState == pageTransition.targetState
-    // 连点时只保留最新请求，先完成当前交接，避免中断后旧场景被提前移除。
-    // 推进放在 effect 里并等一帧，让 AnimatedContent 的离场场景清理先提交，
-    // 避免切回上一页时新旧同名场景并存或返回场景尚未挂载
-    LaunchedEffect(transitionIdle, settledPage, activePage) {
-        if (transitionIdle && settledPage == pageTransition.currentState && displayedPage != activePage) {
-            withFrameNanos { }
-            if (displayedPage != activePage) displayedPage = activePage
-        }
+    // 连点时只保留最新请求，先完成当前交接，避免中断后旧场景被提前移除
+    if (transitionIdle && settledPage == pageTransition.currentState && displayedPage != activePage) {
+        displayedPage = activePage
     }
     pageTransition.AnimatedContent(
         modifier = modifier.fillMaxSize().clipToBounds(),

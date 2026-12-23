@@ -88,11 +88,20 @@ class AudioEffectsQuickChipLayoutTest {
                 bound.right > bound.left && bound.bottom > bound.top
             )
         }
-        val rows = bounds.groupBy { it.top.value }.toSortedMap().values
-        assertTrue("$group must wrap at this width", rows.size >= minRows)
+        // 同行 chip 的 top 可能有亚 dp 差异，按容差聚类成行
+        val rows = mutableListOf<MutableList<androidx.compose.ui.geometry.Rect>>()
+        bounds.sortedBy { it.top.value }.forEach { bound ->
+            val row = rows.lastOrNull()
+            if (row == null || bound.top.value - row.first().top.value > 4f) {
+                rows += mutableListOf(bound)
+            } else {
+                row += bound
+            }
+        }
+        assertTrue("$group must wrap at this width: $bounds", rows.size >= minRows)
         rows.zipWithNext().forEach { (previous, next) ->
             val gap = next.minOf { it.top.value } - previous.maxOf { it.bottom.value }
-            assertTrue("$group row gap was ${gap}dp", gap >= minGapDp)
+            assertTrue("$group row gap was ${gap}dp: $bounds", gap >= minGapDp)
         }
     }
 
@@ -131,6 +140,9 @@ class AudioEffectsQuickChipLayoutTest {
             ).map(::choice),
             minGapDp = 5.5f
         )
+        // 音调卡在倍速卡下方，先滚进视口再量 bounds，避免滚动容器外坐标异常
+        composeRule.onNode(choice("-3")).performScrollTo()
+        settle()
         assertWrappedRows(
             "pitch",
             listOf("-3", "-1", "0", "+1", "+3").map(::choice),
