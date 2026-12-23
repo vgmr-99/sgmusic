@@ -260,9 +260,9 @@ class SettingsPageTransitionTest {
                 "firstVisible=${listStates.getValue(SettingsPage.Storage).firstVisibleItemIndex} " +
                 "offset=${listStates.getValue(SettingsPage.Storage).firstVisibleItemScrollOffset}",
             storageRow != null &&
-                storageRow.boundsInRoot.width > 0f && storageRow.boundsInRoot.height > 0f
+                storageRow.boundsInRoot.width > 0f && storageRow.boundsInRoot.height > 0f &&
+                sceneBoundsOrNull(SettingsPage.Storage)?.contains(storageRow.boundsInRoot.center) == true
         )
-        composeRule.onNodeWithTag(rowTag(SettingsPage.Storage, 7)).assertIsDisplayed()
         composeRule.runOnIdle { selectedPage.value = SettingsPage.StorageCacheDetails }
         finishSplitTransitionTo(SettingsPage.StorageCacheDetails)
         composeRule.onNodeWithTag(rowTag(SettingsPage.StorageCacheDetails, 3)).assertIsDisplayed()
