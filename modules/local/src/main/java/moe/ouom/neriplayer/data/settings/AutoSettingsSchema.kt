@@ -724,7 +724,7 @@ object AutoSettingsSchema {
             defaultValue = false,
             titleRes = CoreCommonR.string.settings_nowplaying_immersive_mode,
             descriptionRes = CoreCommonR.string.settings_nowplaying_immersive_mode_desc,
-            icon = AutoSettingIcon.Layers
+            icon = AutoSettingIcon.Wallpaper
         )
 
         @AutoSetting(order = 44)

@@ -69,7 +69,7 @@ class ThemePreferenceSnapshotCacheTest {
 
             assertTrue(warmed.await(30, TimeUnit.SECONDS))
             assertEquals(
-                mapOf("dynamic_color" to false, "force_dark" to true, "follow_system_dark" to true, "ui_style" to "material"),
+                mapOf("dynamic_color" to false, "force_dark" to true, "follow_system_dark" to true, "ui_style" to "clean"),
                 cache.snapshot()
             )
         }
@@ -92,7 +92,7 @@ class ThemePreferenceSnapshotCacheTest {
 
             assertTrue(warmed.await(30, TimeUnit.SECONDS))
             assertEquals(
-                mapOf("force_dark" to false, "dynamic_color" to true, "follow_system_dark" to false, "ui_style" to "material"),
+                mapOf("force_dark" to false, "dynamic_color" to true, "follow_system_dark" to false, "ui_style" to "clean"),
                 cache.snapshot()
             )
         }
@@ -112,7 +112,7 @@ class ThemePreferenceSnapshotCacheTest {
 
             assertEquals(expected, readOffMainThread())
             assertEquals(
-                mapOf("dynamic_color" to false, "force_dark" to true, "follow_system_dark" to false, "ui_style" to "material"),
+                mapOf("dynamic_color" to false, "force_dark" to true, "follow_system_dark" to false, "ui_style" to "clean"),
                 preferences[THEME_CACHE].snapshot()
             )
         }
@@ -125,7 +125,7 @@ class ThemePreferenceSnapshotCacheTest {
 
             assertEquals(ThemePreferenceSnapshot(), readOffMainThread())
             assertEquals(
-                mapOf("dynamic_color" to true, "force_dark" to false, "follow_system_dark" to true, "ui_style" to "material"),
+                mapOf("dynamic_color" to true, "force_dark" to false, "follow_system_dark" to true, "ui_style" to "clean"),
                 preferences[THEME_CACHE].snapshot()
             )
         }
