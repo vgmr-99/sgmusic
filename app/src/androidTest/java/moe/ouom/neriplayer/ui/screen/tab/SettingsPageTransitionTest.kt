@@ -251,6 +251,17 @@ class SettingsPageTransitionTest {
 
         composeRule.runOnIdle { selectedPage.value = SettingsPage.Storage }
         finishSplitTransitionTo(SettingsPage.Storage)
+        val storageRow = composeRule
+            .onAllNodesWithTag(rowTag(SettingsPage.Storage, 7), useUnmergedTree = true)
+            .fetchSemanticsNodes().singleOrNull()
+        assertTrue(
+            "Storage row7 not displayed: scene=${sceneBoundsOrNull(SettingsPage.Storage)} " +
+                "row=${storageRow?.boundsInRoot} " +
+                "firstVisible=${listStates.getValue(SettingsPage.Storage).firstVisibleItemIndex} " +
+                "offset=${listStates.getValue(SettingsPage.Storage).firstVisibleItemScrollOffset}",
+            storageRow != null &&
+                storageRow.boundsInRoot.width > 0f && storageRow.boundsInRoot.height > 0f
+        )
         composeRule.onNodeWithTag(rowTag(SettingsPage.Storage, 7)).assertIsDisplayed()
         composeRule.runOnIdle { selectedPage.value = SettingsPage.StorageCacheDetails }
         finishSplitTransitionTo(SettingsPage.StorageCacheDetails)

@@ -93,10 +93,12 @@ class AudioEffectsQuickChipLayoutTest {
         // 或 bounds 间距判行距；按中心 y 聚类，行距用中心距减平均高度
         fun centerY(bound: androidx.compose.ui.unit.DpRect) =
             (bound.top.value + bound.bottom.value) / 2f
+        // 链式聚类：同行中心距逐步小、跨行跳变大；以首元素为参照会把
+        // 大字号下同行中心散布 >20dp 的 chip 误拆成两行
         val rows = mutableListOf<MutableList<androidx.compose.ui.unit.DpRect>>()
         bounds.sortedBy { centerY(it) }.forEach { bound ->
             val row = rows.lastOrNull()
-            if (row == null || centerY(bound) - centerY(row.first()) > 20f) {
+            if (row == null || centerY(bound) - centerY(row.last()) > 20f) {
                 rows += mutableListOf(bound)
             } else {
                 row += bound
