@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
+import android.os.Process
+import android.util.Log
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -85,6 +87,21 @@ class MainActivityLanguageContinuityTest {
 
     private fun markStage(stage: String) {
         currentStage = stage
+        // 空 failure（进程被杀/instrumentation 中断）时内存里的 stage 标记
+        // 带不出来；同步打 logcat，报告 artifact 的 logcat 文件可定位最后一步
+        Log.i("LanguageContinuity", "stage=$stage pid=${Process.myPid()}")
+    }
+
+    /**
+     * 语言切换经 LocaleManager.applicationLocales 同步到系统（API 33+），
+     * 配置变更广播异步到达；MainActivity 声明了 locale|layoutDirection
+     * configChanges 不 recreate，但整树重组/资源重载仍在广播后发生。
+     * 点击后先等系统 idle 再断言，避免广播与下一次点击/断言叠加放大
+     * 进程压力（空 failure 疑似进程级中断，见 markStage 注释）。
+     */
+    private fun settleAfterLanguageSwitch() {
+        instrumentation.waitForIdleSync()
+        composeRule.waitForIdle()
     }
 
     private fun <T> stage(stage: String, block: () -> T): T {
@@ -119,6 +136,7 @@ class MainActivityLanguageContinuityTest {
                     Language.SYSTEM -> error("此回归只切换显式语言")
                 }
                 composeRule.onNodeWithText(label(option, previous)).performScrollTo().performClick()
+                settleAfterLanguageSwitch()
                 waitForText(label(AppR.string.onboarding_language_title, language))
                 assertSameActivity(scenario, originalActivity)
                 assertStep(language, 1)
@@ -188,6 +206,7 @@ class MainActivityLanguageContinuityTest {
                     CoreCommonR.string.language_display_english
                 }
                 composeRule.onNodeWithText(label(option, previous)).performClick()
+                settleAfterLanguageSwitch()
                 awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
                 waitForText(label(CoreCommonR.string.language_setting_title, language))
                 waitForTag(detailScene)
@@ -256,6 +275,7 @@ class MainActivityLanguageContinuityTest {
                 waitForText(label(option, previous))
                 markStage("settings-search:click-language-option-${language.code}")
                 composeRule.onNodeWithText(label(option, previous)).performClick()
+                settleAfterLanguageSwitch()
                 awaitUi("settings-search:dialog-dismissed-${language.code}") {
                     composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
                 }
@@ -492,7 +512,11 @@ class MainActivityLanguageContinuityTest {
                 assertTrue("应恢复语言设置", editor.commit())
             }
             cleanup {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && savedPlatformLocales != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && savedPlatformLocales != null &&
+                    localeManager?.applicationLocales != savedPlatformLocales
+                ) {
+                    // setLanguage(savedLanguage) 已同步过一次；值相同再写会多触发
+                    // 一次全应用配置广播，cleanup 阶段无谓放大进程压力
                     localeManager?.applicationLocales = savedPlatformLocales
                     instrumentation.waitForIdleSync()
                     assertEquals("应恢复系统应用语言", savedPlatformLocales, localeManager?.applicationLocales)

@@ -175,7 +175,7 @@ class LibraryYouTubeCreatorScrollStateTest {
             val savedHorizontalOffset = horizontalOffset()
             compose.onNode(verticalList).performScrollToIndex(12)
             compose.waitUntil(SCROLL_TIMEOUT_MS) { verticalOffset() > 0f }
-            // 不用 performScrollTo（会改动待验证的滚动 offset）：等目标完全入窗、
+            // 不用 performScrollTo（会改动待验证的滚动 offset）：等目标中心入窗、
             // 滚动动画停稳后再采样 savedVerticalOffset 并点击
             awaitFullyDisplayed(hasText("Related creator B"))
             val savedVerticalOffset = verticalOffset()
@@ -248,26 +248,29 @@ class LibraryYouTubeCreatorScrollStateTest {
     }
 
     /**
-     * 等唯一匹配节点 bounds 完全进入窗口再返回：页面转场/滚动动画期间节点可能
-     * 只露出一部分（甚至与上一页同名节点并存），此时 performClick 会点偏或点到
-     * 正在退出的页面。只等待、不滚动，不改变待验证的滚动 offset。
+     * 等唯一匹配节点的中心点进入窗口再返回：页面转场/滚动动画期间可能与上一页
+     * 同名节点并存，此时 performClick 会点到正在退出的页面，故仍要求唯一。
+     * 不能要求 bounds 完全入窗：scrollToIndex 后目标行可能贴着底栏/迷你播放器
+     * 只露出一部分且不再滚动，完全入窗永远不满足（5s 超时即此）；performClick
+     * 点的正是中心点，中心入窗即可保证注入点在窗口内。只等待、不滚动，
+     * 不改变待验证的滚动 offset。
      */
     private fun awaitFullyDisplayed(matcher: SemanticsMatcher) {
-        compose.waitUntil(SCROLL_TIMEOUT_MS) {
+        compose.waitUntil(CLICK_TIMEOUT_MS) {
             val node = compose.onAllNodes(matcher).fetchSemanticsNodes().singleOrNull()
                 ?: return@waitUntil false
             val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
             val bounds = node.boundsInRoot
             bounds.width > 0f && bounds.height > 0f &&
-                bounds.left >= root.left && bounds.top >= root.top &&
-                bounds.right <= root.right && bounds.bottom <= root.bottom
+                bounds.center.x >= root.left && bounds.center.x <= root.right &&
+                bounds.center.y >= root.top && bounds.center.y <= root.bottom
         }
         compose.waitForIdle()
     }
 
     private fun clickText(text: String, scrollIntoView: Boolean = false) {
         if (scrollIntoView) {
-            compose.waitUntil(SCROLL_TIMEOUT_MS) {
+            compose.waitUntil(CLICK_TIMEOUT_MS) {
                 compose.onAllNodesWithText(text).fetchSemanticsNodes().size == 1
             }
             compose.onNodeWithText(text).performScrollTo()
@@ -301,6 +304,10 @@ class LibraryYouTubeCreatorScrollStateTest {
 }
 
 private const val SCROLL_TIMEOUT_MS = 5_000L
+
+// 点击前等待要跨页面转场（同名节点并存到旧页退出）+ 滚动动画，
+// 与同类仪器测试的 15s 等待一致；滚动 offset 断言仍用上面的 5s。
+private const val CLICK_TIMEOUT_MS = 15_000L
 private const val SCROLL_CHILD_PLAYLIST_TITLE = "Scroll child playlist"
 
 private val verticalList = hasScrollToIndexAction().and(

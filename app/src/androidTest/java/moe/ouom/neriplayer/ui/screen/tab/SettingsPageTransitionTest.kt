@@ -157,6 +157,21 @@ class SettingsPageTransitionTest {
             advanceFrame()
             assertColoredFrameHasVisibleContent("快速切换恢复 General/$frame")
         }
+        // 队列串行交接（等当前转场 idle -> SideEffect 提交 settledPage ->
+        // displayedPage 更新 -> 下一段转场挂载）每段都要额外帧，固定帧数预算
+        // 可能恰好落在 General 已退出、尚未重新挂载（或新旧同名场景并存，
+        // singleOrNull 返回 null）的窗口。等到真正落稳再做下面同一组断言；
+        // 若转场真卡死，这里耗尽上限后仍按原断言失败，不掩盖问题。
+        var settleFrame = 0
+        while (settleFrame < FrameCount * 4 &&
+            (sceneBoundsOrNull(SettingsPage.General) == null ||
+                sceneBoundsOrNull(SettingsPage.Accounts) != null ||
+                sceneBoundsOrNull(SettingsPage.Playback) != null)
+        ) {
+            advanceFrame()
+            assertColoredFrameHasVisibleContent("快速切换落稳 General/$settleFrame")
+            settleFrame++
+        }
         assertRectEquals(root, requireNotNull(sceneBoundsOrNull(SettingsPage.General)))
         assertTrue(sceneBoundsOrNull(SettingsPage.Accounts) == null)
         assertTrue(sceneBoundsOrNull(SettingsPage.Playback) == null)

@@ -2,7 +2,9 @@ package moe.ouom.neriplayer.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -64,6 +66,9 @@ class PlaybackFailureLimitTest {
 
     private fun <T> stage(stage: String, block: () -> T): T {
         currentStage = stage
+        // 空 failure（进程被杀/native crash/instrumentation 中断）时异常
+        // 包装带不出 stage；同步打 logcat 供报告 artifact 定位最后一步
+        Log.i("PlaybackFailureLimit", "stage=$stage pid=${Process.myPid()}")
         return try {
             block()
         } catch (error: AssumptionViolatedException) {
@@ -112,6 +117,11 @@ class PlaybackFailureLimitTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         cleanup("tearDown:cancel-observer") { observerScope.cancel() }
+        // 先停播放再关 Activity：失败循环/解码器仍活跃时先 close scenario
+        // 会让 service 与窗口销毁竞态，放大进程级中断（空 failure）风险
+        cleanup("tearDown:pause-before-close") {
+            instrumentation.runOnMainSync { PlayerManager.pause() }
+        }
         cleanup("tearDown:close-scenario") { composeRule.activityRule.scenario.close() }
         cleanup("tearDown:stop-service") {
             instrumentation.runOnMainSync {
@@ -256,7 +266,8 @@ class PlaybackFailureLimitTest {
 
     private fun createUndecodableLocalSong(index: Int): SongItem {
         val file = File(composeRule.activity.cacheDir, "failure_limit_$index.mp3")
-        file.writeBytes(ByteArray(64 * 1024) { position -> (position * 31 + index).toByte() })
+        // 8KiB 足够让解码器判定不可解码；64KiB 只增加每轮失败的解码/内存压力
+        file.writeBytes(ByteArray(8 * 1024) { position -> (position * 31 + index).toByte() })
         createdFiles += file
         return SongItem(
             id = 9_000L + index,

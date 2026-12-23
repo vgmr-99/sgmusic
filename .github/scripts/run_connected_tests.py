@@ -149,7 +149,8 @@ def _short_message(failure) -> str:
         first = lines[1].strip()
     failure_type = failure.get("type") or ""
     if not first and not failure_type:
-        return "empty failure element (no type/message/text)"
+        return ("empty failure element (no type/message/text; test process crash/kill "
+                "or instrumentation interrupted suspected, check logcat artifact)")
     if failure_type and failure_type not in first:
         first = f"{_simple_name(failure_type)}: {first}" if first else _simple_name(failure_type)
     match = re.match(r"^([\w.$]+):\s+(.*)$", first)
@@ -182,7 +183,7 @@ def print_failures(cases: dict):
         if len(entries) < 200:
             entries.append((name, head, detail))
     if not total:
-        return
+        return 0
     for _, _, detail in entries:
         print(f"FAILED {detail}", flush=True)
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -205,10 +206,13 @@ def print_failures(cases: dict):
         rest = _clip(", ".join(name for name, _, _ in entries[9:]), 170)
         print(f"::error::+{total - 9} more failures: {_escape_annotation(rest)}"
               " (full list in step summary)", flush=True)
+    return total
 
 
-def print_partial_failures(root: Path, modules: list[str]):
-    # 设备离线等情况下报告不完整，read_cases 会抛错；尽量把已落盘的失败用例打出来
+def print_partial_failures(root: Path, modules: list[str], exit_code: int | None = None) -> int:
+    # 设备离线等情况下报告不完整，read_cases 会抛错；尽量把已落盘的失败用例打出来。
+    # 返回已 annotation 的失败数；为 0 时调用方必须再打一条 lane 级 ::error::，
+    # 否则整 shard 只剩 "Process completed with exit code 1" 无从定位
     cases = {}
     for module in modules:
         output = root / module / "build/outputs/androidTest-results/connected"
@@ -221,9 +225,18 @@ def print_partial_failures(root: Path, modules: list[str]):
             except ET.ParseError:
                 continue
     if cases:
-        print_failures(cases)
-    else:
-        print("::error::Instrumented lane produced no testcase reports (device offline or crash before tests ran)", flush=True)
+        return print_failures(cases)
+    print("::error::Instrumented lane produced no testcase reports "
+          f"(gradle exit={exit_code}; emulator/device offline, instrumentation crash "
+          "before tests ran, or compile failure in the connected task)", flush=True)
+    return 1
+
+
+def annotate_lane_failure(exit_code: int, context: str):
+    print(f"::error::Instrumented lane failed (gradle exit={exit_code}, {context}) "
+          "but reports contain no failing testcase: process crash/kill, device "
+          "disconnect, or instrumentation aborted outside a testcase suspected; "
+          "see gradle output above and emulator-host diagnostics artifact", flush=True)
 
 
 def run_connected_tests(root: Path, env: dict[str, str]) -> int:
@@ -250,12 +263,13 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         clear_reports(root, modules)
         result, app_ran = lane()
         if not app_ran:
-            print_partial_failures(root, modules)
+            if not print_partial_failures(root, modules, result):
+                annotate_lane_failure(result, "library module lane")
             return result
         try:
             original = read_cases(root, modules)
         except (OSError, ValueError, ET.ParseError):
-            print_partial_failures(root, modules)
+            print_partial_failures(root, modules, result)
             raise
         if not result:
             for _, case in original.values():
@@ -263,7 +277,8 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
             return 0
         if not failures_are_focus_only(original):
             print("Lane failure is not exclusively a recognized window-focus readiness failure", flush=True)
-            print_failures(original)
+            if not print_failures(original):
+                annotate_lane_failure(result, "app lane")
             return result
 
         archive_reports(root, modules)
@@ -274,11 +289,14 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         ]:
             recovery_result = command(arguments)
             if recovery_result:
+                print(f"::error::Emulator focus recovery failed (adb exit={recovery_result}): "
+                      f"{' '.join(arguments)}", flush=True)
                 return recovery_result
         clear_reports(root, modules)
         result, _ = lane()
         if result:
-            print_partial_failures(root, modules)
+            if not print_partial_failures(root, modules, result):
+                annotate_lane_failure(result, "focus-recovery replay lane")
             return result
         replayed = read_cases(root, modules)
         if original.keys() != replayed.keys():
@@ -293,7 +311,10 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
                 raise ValueError(f"Recovered lane newly skipped a testcase: {identity}")
         return 0
     except (OSError, ValueError, ET.ParseError) as failure:
-        print(f"Connected test lane failed: {failure}", flush=True)
+        # 环境校验失败/报告缺失/报告解析失败等路径此前只有普通日志行，
+        # annotation 里只剩 exit code；统一打 ::error:: 说明原因
+        print(f"::error::Connected test lane failed before a complete report was "
+              f"available: {_escape_annotation(_clip(str(failure), 300))}", flush=True)
         return 1
 
 

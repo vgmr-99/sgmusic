@@ -8,6 +8,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -178,9 +179,10 @@ private fun rememberSettingsSceneChrome(
     val reveal = transition.animateFloat(
         transitionSpec = {
             // 非圆形揭示风格不使用遮罩：瞬时到位，避免无谓动画占用转场/延迟场景清理；
-            // 仍保持 animateFloat 注册不变，只改 spec。
+            // 仍保持 animateFloat 注册不变，只改 spec。用 snap() 而非 tween(0)：
+            // 后者在 SeekableTransitionState 里是起止同点的退化片段。
             if (style != SettingsTransitionStyle.CIRCULAR_REVEAL) {
-                tween(0)
+                snap()
             } else if (targetState == EnterExitState.Visible) {
                 tween(SETTINGS_PAGE_ENTER_DURATION_MS + 120, easing = SettingsPageEnterEasing)
             } else {
@@ -194,7 +196,7 @@ private fun rememberSettingsSceneChrome(
         transitionSpec = {
             // 非高度缩放风格不压暗：瞬时到位；仍保持 animateFloat 注册不变，只改 spec。
             if (style != SettingsTransitionStyle.ELEVATION_SCALE) {
-                tween(0)
+                snap()
             } else if (targetState == EnterExitState.Visible) {
                 tween(SETTINGS_PAGE_ENTER_DURATION_MS, easing = SettingsPageEnterEasing)
             } else {

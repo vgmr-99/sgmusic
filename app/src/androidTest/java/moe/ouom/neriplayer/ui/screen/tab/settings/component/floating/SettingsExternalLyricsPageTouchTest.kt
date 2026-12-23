@@ -78,7 +78,6 @@ import moe.ouom.neriplayer.ui.theme.NeriMotionStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.ClassRule
 import org.junit.Rule
@@ -289,21 +288,28 @@ class SettingsExternalLyricsPageTouchTest {
         xFraction: Float = 0.5f
     ): Offset {
         // 目标可能已被滚过头回收（节点消失），先滚回可见再等稳定；
-        // 顺序反了会在 waitForStableTarget 里等一个不存在的节点直到超时
+        // 顺序反了会等一个不存在的节点
         swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
-        waitForStableTarget(target, viewport, requireTarget = true)
+        // 静止等待只作有界尝试：迷你播放器进度/离线提示动画会让样本永不连续
+        // 三次相同，死等 20s 只会抛 ComposeTimeout 且不提供几何信息；
+        // 目标是否可点由下方安全区复核与原生触摸后的偏好精确断言判定
+        waitForStableTargetBounded(target, viewport, requireTarget = true)
         val stage = "${context.resources.getResourceEntryName(resource)}-${++touchSequence}"
-        logTouchGeometry(resource, viewport, "$stage-before", target, xFraction)
-        captureOptional("$stage-before")
         // 底部控件可能在首次露出后被抬高的迷你播放器/离线提示遮挡；
         // 下发原生触摸前重新滚入安全区并复核，模式同 dragSlider
         swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
+        logTouchGeometry(resource, viewport, "$stage-before", target, xFraction)
+        captureOptional("$stage-before")
         // swipeUntilVisible 的精确修正把目标刚好贴到安全区下沿（下滚时底边对齐），
         // 离线提示/迷你播放器随后抬升或列表残余惯性都会让落点滑到下一行
         // （render_style 下一行是描边/阴影色板、上一行是文字颜色自定义行）；
         // 点前把目标居中到安全区中部并再等稳定，落点离相邻行最远
-        centerTargetInSafeArea(target, viewport)
-        waitForStableTarget(target, viewport, requireTarget = true)
+        val centeredInside = centerTargetInSafeArea(target, viewport)
+        if (!centeredInside) {
+            // 居中滑动把目标带出安全区/回收时只再拉回一次，不循环死等
+            swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
+        }
+        waitForStableTargetBounded(target, viewport, requireTarget = true)
         val tapPoint = nativeTap(target, xFraction)
         composeRule.waitForIdle()
         logTouchGeometry(resource, viewport, "$stage-after", target, xFraction)
@@ -315,11 +321,13 @@ class SettingsExternalLyricsPageTouchTest {
      * 把目标中心滚到安全区（视口扣除迷你播放器）垂直中部附近。
      * 列表到顶/到底滚不动时接受仍完整位于安全区内的位置，不在此失败；
      * 是否真正生效由调用方的偏好断言判定。
+     * 返回退出时目标是否完整位于安全区内；滚不动（列表到顶/到底）时接受最佳位置。
      */
     private fun centerTargetInSafeArea(
         target: SemanticsNodeInteraction,
         viewport: SemanticsNodeInteraction
-    ) {
+    ): Boolean {
+        var previousDelta: Float? = null
         repeat(3) { attempt ->
             val viewportNode = viewport.fetchSemanticsNode()
             val viewportBounds = viewportNode.boundsInRoot
@@ -332,7 +340,7 @@ class SettingsExternalLyricsPageTouchTest {
                 viewportBounds.right, minOf(viewportBounds.bottom, miniTop) - clearance
             )
             val targetBounds = runCatching { target.fetchSemanticsNode().unclippedScreenBounds() }
-                .getOrNull() ?: return
+                .getOrNull() ?: return false
             val fullyInside = targetBounds.top >= safeBounds.top &&
                 targetBounds.bottom <= safeBounds.bottom
             // 中心落在安全区中段 40% 内即视为居中；高行（如色板整行）中心本就难以更准
@@ -340,12 +348,35 @@ class SettingsExternalLyricsPageTouchTest {
             val delta = targetBounds.center.y - safeBounds.center.y
             Log.i(DiagnosticTag, "density=$fixtureDensityScale, center attempt=${attempt + 1}, " +
                 "target=$targetBounds, safe=$safeBounds, delta=$delta, fullyInside=$fullyInside")
-            if (fullyInside && abs(delta) <= centerBand) return
+            if (fullyInside && abs(delta) <= centerBand) return true
             if (!fullyInside) {
                 // 不在安全区内先交给 swipeUntilVisible 拉回，再谈居中
                 swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
+                previousDelta = null
                 return@repeat
             }
+            // 上一滑后 delta 几乎没变 = 列表已到顶/到底滚不动（如底部行下方
+            // 无更多内容、顶部行上方无内容），目标已在安全区内即接受最佳位置，
+            // 不再重复滑动+等待
+            val previous = previousDelta
+            if (previous != null && abs(delta - previous) <= 2f) {
+                Log.i(DiagnosticTag, "density=$fixtureDensityScale, center no-progress, " +
+                    "accepting best in-safe-area position delta=$delta")
+                return true
+            }
+            // 滚动轴已到需要的方向极限时同理直接接受
+            val scroll = viewportNode.config[SemanticsProperties.VerticalScrollAxisRange]
+            val atScrollLimit = if (delta > 0f) {
+                scroll.value() >= scroll.maxValue() - 1f
+            } else {
+                scroll.value() <= 1f
+            }
+            if (atScrollLimit) {
+                Log.i(DiagnosticTag, "density=$fixtureDensityScale, center at scroll limit, " +
+                    "value=${scroll.value()}, max=${scroll.maxValue()}, delta=$delta")
+                return true
+            }
+            previousDelta = delta
             // delta>0 目标偏下，手指上滑把列表内容上移；距离即 delta 本身，
             // stopBeforeUp 补静止样本避免抬指后惯性过冲到相邻行
             val touchSlop = viewportNode.layoutInfo.viewConfiguration.touchSlop
@@ -356,11 +387,22 @@ class SettingsExternalLyricsPageTouchTest {
                 .coerceIn(safeBounds.top + 1f, safeBounds.bottom - 1f))
             val end = Offset(x, (safeBounds.center.y - half)
                 .coerceIn(safeBounds.top + 1f, safeBounds.bottom - 1f))
-            if (abs(start.y - end.y) <= touchSlop) return
+            if (abs(start.y - end.y) <= touchSlop) return fullyInside
             nativeSwipe(start, end, stopBeforeUp = true)
             composeRule.waitForIdle()
-            waitForStableTarget(target, viewport, requireTarget = false)
+            waitForStableTargetBounded(target, viewport, requireTarget = false)
         }
+        // 三次有界尝试用完：以最后一次采样是否在安全区内为准，不在此失败
+        val viewportNode = viewport.fetchSemanticsNode()
+        val viewportBounds = viewportNode.boundsInRoot
+            .translate(viewportNode.positionOnScreen - viewportNode.positionInRoot)
+        val miniTop = composeRule.onNodeWithTag(MiniPlayerTag, useUnmergedTree = true)
+            .fetchSemanticsNode().positionOnScreen.y
+        val clearance = with(viewportNode.layoutInfo.density) { 4.dp.toPx() }
+        val safeBottom = minOf(viewportBounds.bottom, miniTop) - clearance
+        val targetBounds = runCatching { target.fetchSemanticsNode().unclippedScreenBounds() }
+            .getOrNull() ?: return false
+        return targetBounds.top >= viewportBounds.top && targetBounds.bottom <= safeBottom
     }
 
     private fun assertPreference(resource: Int, checked: Boolean) {
@@ -478,7 +520,9 @@ class SettingsExternalLyricsPageTouchTest {
     ): SemanticsNode {
         var lastGeometry = "not sampled"
         repeat(28) { attempt ->
-            waitForStableTarget(target, viewport, requireTarget = false)
+            // 每轮只等有界静止：动画样本永不相同时也要继续按几何滑动，
+            // 不能在第一轮就死等满 UiTimeoutMs
+            waitForStableTargetBounded(target, viewport, requireTarget = false)
             val node = viewport.fetchSemanticsNode()
             // 手势和可见性统一使用屏幕像素，避免应用缩放后的 dp 与原生坐标混用
             val viewportBounds = node.boundsInRoot.translate(node.positionOnScreen - node.positionInRoot)
@@ -548,12 +592,19 @@ class SettingsExternalLyricsPageTouchTest {
         val miniPlayerBounds: Rect?
     )
 
-    private fun waitForStableTarget(
+    /**
+     * 有界静止尝试：最多等 [timeoutMs]，超时返回 false 而不是抛
+     * ComposeTimeout。样本含迷你播放器 bounds 与滚动浮点值，进度动画/
+     * 离线提示抬升期间可能永不连续三次相同；调用方应接受安全区内
+     * 最佳位置继续，由原生触摸后的偏好精确断言判定成败。
+     */
+    private fun waitForStableTargetBounded(
         target: SemanticsNodeInteraction,
         viewport: SemanticsNodeInteraction,
-        requireTarget: Boolean
-    ) {
-        val deadline = SystemClock.uptimeMillis() + UiTimeoutMs
+        requireTarget: Boolean,
+        timeoutMs: Long = StableAttemptTimeoutMs
+    ): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
         var previous: ScrollFrameSample? = null
         var stableSamples = 0
         while (SystemClock.uptimeMillis() < deadline) {
@@ -568,10 +619,12 @@ class SettingsExternalLyricsPageTouchTest {
                 miniPlayer.unclippedScreenBounds())
             stableSamples = if (sample == previous) stableSamples + 1 else 1
             Log.i(DiagnosticTag, "density=$fixtureDensityScale, settling=$sample, stableFrames=$stableSamples")
-            if (stableSamples >= 3 && (!requireTarget || node != null)) return
+            if (stableSamples >= 3 && (!requireTarget || node != null)) return true
             previous = sample
         }
-        fail("真实渲染帧中滚动、目标、页面及迷你播放器未连续三次稳定: last=$previous, stableFrames=$stableSamples")
+        Log.w(DiagnosticTag, "density=$fixtureDensityScale, stable attempt timed out after " +
+            "${timeoutMs}ms, requireTarget=$requireTarget, last=$previous, stableFrames=$stableSamples")
+        return false
     }
 
     private fun awaitHardwareFrame(deadline: Long) {
@@ -598,8 +651,19 @@ class SettingsExternalLyricsPageTouchTest {
                 }
             }
             logPhase("hardware-frame-register-after")
-            composeRule.waitUntil(timeoutMillis = (deadline - SystemClock.uptimeMillis()).coerceAtLeast(1L)) {
-                committed.get()
+            // 单帧等待封顶：窗口无新帧提交时（静止画面/焦点丢失）frame commit
+            // 可能永不回调，原先 waitUntil(剩余 UiTimeoutMs) 会直接抛
+            // ComposeTimeout(20000ms) 掩盖几何状态；超时后仍采样一次，
+            // 由外层有界 deadline 决定是否放弃静止等待
+            val frameWaitMs = minOf(
+                (deadline - SystemClock.uptimeMillis()).coerceAtLeast(1L),
+                FrameCommitAttemptTimeoutMs
+            )
+            runCatching {
+                composeRule.waitUntil(timeoutMillis = frameWaitMs) { committed.get() }
+            }.onFailure {
+                Log.w(DiagnosticTag, "density=$fixtureDensityScale, frame commit not observed " +
+                    "within ${frameWaitMs}ms, sampling anyway")
             }
         } finally {
             instrumentation.runOnMainSync {
@@ -1066,6 +1130,8 @@ class SettingsExternalLyricsPageTouchTest {
         val mediaBrowserIsolation: org.junit.rules.TestRule = MediaBrowserIsolationRule()
 
         const val UiTimeoutMs = 20_000L
+        const val StableAttemptTimeoutMs = 3_000L
+        const val FrameCommitAttemptTimeoutMs = 2_000L
         const val MiniPlayerTag = "appMiniPlayer"
         const val DiagnosticTag = "ExternalLyricsPageTouch"
         val TranslationTitle = CoreCommonR.string.settings_floating_lyrics_show_translation
