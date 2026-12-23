@@ -111,15 +111,16 @@ class AudioEffectsQuickChipLayoutTest {
     private fun checkSpeedAndPitchRows(style: UiStyle, fontScale: Float) {
         showCard(style, fontScale) {
             val editor = remember { AudioEffectsEditor(AudioOutputRoute.SPEAKER) }
-            // 倍速与音调已拆成两张卡，快捷档位分别在各自卡里
+            // 倍速与音调已拆成两张卡，快捷档位分别在各自卡里；速度取 1.02 避免大号读数
+            // 与 1× chip 同名被 matcher 误命中
             AudioEffectsSpeedCard(
-                soundState = PlaybackSoundState(speed = 1f, pitch = 1f),
+                soundState = PlaybackSoundState(speed = 1.02f, pitch = 1f),
                 settings = AudioEffectsSettings(speedPitchLinked = false),
                 usbExclusive = false,
                 editor = editor
             )
             AudioEffectsPitchCard(
-                soundState = PlaybackSoundState(speed = 1f, pitch = 1f),
+                soundState = PlaybackSoundState(speed = 1.02f, pitch = 1f),
                 settings = AudioEffectsSettings(speedPitchLinked = false),
                 editor = editor
             )

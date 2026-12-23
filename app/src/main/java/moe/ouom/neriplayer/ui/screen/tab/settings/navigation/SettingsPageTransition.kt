@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -259,6 +260,19 @@ internal fun SettingsPageTransitionHost(
     // 连点时只保留最新请求，先完成当前交接，避免中断后旧场景被提前移除
     if (transitionIdle && settledPage == pageTransition.currentState && displayedPage != activePage) {
         displayedPage = activePage
+    }
+    // 转场结束不一定触发宿主重组，上面与 SideEffect 的推进都可能等不到下一次
+    // composition 而永久卡在旧页（settledPage 不更新 -> 条件永假）。用
+    // snapshotFlow 直接观察转场状态，落稳后提交 settledPage 并推进队列
+    LaunchedEffect(pageTransition) {
+        snapshotFlow {
+            Triple(pageTransition.isRunning, pageTransition.currentState, currentActivePage)
+        }.collect { (running, current, active) ->
+            if (!running && current == pageTransition.targetState) {
+                settledPage = current
+                if (displayedPage != active) displayedPage = active
+            }
+        }
     }
     pageTransition.AnimatedContent(
         modifier = modifier.fillMaxSize().clipToBounds(),
