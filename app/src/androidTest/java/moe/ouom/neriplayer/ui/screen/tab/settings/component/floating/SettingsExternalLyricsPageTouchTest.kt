@@ -79,6 +79,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.AssumptionViolatedException
 import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
@@ -180,7 +181,17 @@ class SettingsExternalLyricsPageTouchTest {
                 val localized = LanguageManager.localizedContext(activity, LanguageManager.getCurrentLanguage(activity))
                 for (resource in ControlLabels) labels[resource] = localized.getString(resource)
             }
-            composeRule.waitUntil(UiTimeoutMs) {
+            waitUntilLabeled(
+                label = "mini-player-ready: currentSong==fixture && miniPlayer displayed && AudioPlayerService active",
+                diagnostic = {
+                    "currentSongUri=${PlayerManager.currentSongFlow.value?.mediaUri}, expectedUri=${song.mediaUri}, " +
+                        "miniPlayerDisplayed=${runCatching {
+                            composeRule.onNodeWithTag(MiniPlayerTag, useUnmergedTree = true).isDisplayed()
+                        }.getOrNull()}, serviceActive=${AudioPlayerService.isInstanceActiveForDiagnostics()}, " +
+                        "serviceForeground=${AudioPlayerService.isForegroundActiveForDiagnostics()}, " +
+                        "isPlaying=${PlayerManager.isPlayingFlow.value}"
+                }
+            ) {
                 PlayerManager.currentSongFlow.value?.mediaUri == song.mediaUri &&
                     composeRule.onNodeWithTag(MiniPlayerTag, useUnmergedTree = true).isDisplayed() &&
                     AudioPlayerService.isInstanceActiveForDiagnostics()
@@ -195,7 +206,14 @@ class SettingsExternalLyricsPageTouchTest {
             logPhase("detail-route-click-before")
             pageRow.assertIsEnabled().performNativeClick()
             logPhase("detail-route-click-after")
-            composeRule.waitUntil(UiTimeoutMs) {
+            waitUntilLabeled(
+                label = "detail-route-ready: ExternalLyrics scene displayed after native row click",
+                diagnostic = {
+                    "sceneTag=$detailSceneTag, sceneDisplayed=${runCatching {
+                        composeRule.onNodeWithTag(detailSceneTag, useUnmergedTree = true).isDisplayed()
+                    }.getOrNull()}, pageRowDisplayed=${runCatching { pageRow.isDisplayed() }.getOrNull()}"
+                }
+            ) {
                 composeRule.onNodeWithTag(
                     settingsPageTransitionSceneTag(SettingsPage.ExternalLyrics), useUnmergedTree = true
                 ).isDisplayed()
@@ -230,10 +248,30 @@ class SettingsExternalLyricsPageTouchTest {
             }
             cleanup { scenario?.close() }
             cleanup {
-                instrumentation.runOnMainSync {
-                    context.stopService(Intent(context, AudioPlayerService::class.java))
+                var lastStopAttemptMs = 0L
+                waitUntilLabeled(
+                    label = "cleanup-service-stop: AudioPlayerService instance inactive after stopService",
+                    diagnostic = {
+                        "serviceActive=${AudioPlayerService.isInstanceActiveForDiagnostics()}, " +
+                            "serviceForeground=${AudioPlayerService.isForegroundActiveForDiagnostics()}"
+                    }
+                ) {
+                    if (!AudioPlayerService.isInstanceActiveForDiagnostics()) {
+                        true
+                    } else {
+                        // Activity 关闭触发的同步意图可能在首次 stop 后把服务重新拉起，
+                        // 单次 stop 后死等 !active 永不满足；有界等待内每 2s 重发 stop，
+                        // 仍不退（绑定/粘性重启循环）则带 label 失败，不放宽清理要求
+                        val now = SystemClock.uptimeMillis()
+                        if (now - lastStopAttemptMs >= 2_000L) {
+                            lastStopAttemptMs = now
+                            instrumentation.runOnMainSync {
+                                context.stopService(Intent(context, AudioPlayerService::class.java))
+                            }
+                        }
+                        false
+                    }
                 }
-                composeRule.waitUntil(UiTimeoutMs) { !AudioPlayerService.isInstanceActiveForDiagnostics() }
             }
             cleanup { instrumentation.runOnMainSync { PlayerManager.release() } }
             // 恢复本包该项的原始 mode，appops 历史由外层模拟器快照恢复
@@ -263,16 +301,16 @@ class SettingsExternalLyricsPageTouchTest {
     private fun assertBottomRowTouches(resource: Int, viewport: SemanticsNodeInteraction) {
         swipeUntilVisible(settingRow(resource), viewport, avoidMiniPlayer = true)
         settingSwitch(resource).assertIsDisplayed().assertIsEnabled()
-        assertPreference(resource, checked = false)
+        assertPreference(resource, checked = false, viewport = viewport)
         touchSetting(resource, viewport, switch = true)
-        assertPreference(resource, checked = true)
+        assertPreference(resource, checked = true, viewport = viewport)
         touchSetting(resource, viewport, switch = true)
-        assertPreference(resource, checked = false)
+        assertPreference(resource, checked = false, viewport = viewport)
         // 文字区域和开关分别走原生窗口命中测试，不调用语义点击回调
         touchSetting(resource, viewport, switch = false)
-        assertPreference(resource, checked = true)
+        assertPreference(resource, checked = true, viewport = viewport)
         touchSetting(resource, viewport, switch = false)
-        assertPreference(resource, checked = false)
+        assertPreference(resource, checked = false, viewport = viewport)
     }
 
     private fun touchSetting(resource: Int, viewport: SemanticsNodeInteraction, switch: Boolean) {
@@ -405,14 +443,26 @@ class SettingsExternalLyricsPageTouchTest {
         return targetBounds.top >= viewportBounds.top && targetBounds.bottom <= safeBottom
     }
 
-    private fun assertPreference(resource: Int, checked: Boolean) {
+    private fun assertPreference(resource: Int, checked: Boolean, viewport: SemanticsNodeInteraction) {
         val expected = when (resource) {
             TranslationTitle -> initialPreferences.copy(showTranslation = checked)
             else -> initialPreferences.copy(revealAnimationEnabled = !checked)
         }
         val expectedState = if (checked) ToggleableState.On else ToggleableState.Off
+        // 开关行若已被 LazyColumn 回收，fetchSemanticsNode 只会抛错、toggle 永不可观测；
+        // 节点缺失时先滚回安全区再等，prefs 与 toggle 两项断言都不放宽
+        ensureSettingSwitchComposed(resource, viewport)
         try {
-            composeRule.waitUntil(UiTimeoutMs) {
+            waitUntilLabeled(
+                label = "assertPreference: resource=${resourceName(resource)} prefs==expected && toggle==$expectedState",
+                diagnostic = {
+                    "expected=$expected, actual=${runBlocking { repository.floatingLyricsPreferencesFlow.first() }}, " +
+                        "expectedToggle=$expectedState, actualToggle=${runCatching {
+                            settingSwitch(resource).fetchSemanticsNode().config
+                                .getOrNull(SemanticsProperties.ToggleableState)
+                        }.getOrElse { "unavailable: ${it.message}" }}"
+                }
+            ) {
                 runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected &&
                     settingSwitch(resource).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == expectedState
             }
@@ -422,8 +472,8 @@ class SettingsExternalLyricsPageTouchTest {
                 settingSwitch(resource).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState)
             }.getOrElse { "unavailable: ${it.message}" }
             val resourceName = context.resources.getResourceEntryName(resource)
-            val message = "resource=$resourceName, density=$fixtureDensityScale, expectedToggle=$expectedState, " +
-                "actualToggle=$toggle, expected=$expected, actual=$actual"
+            val message = "stage=assertPreference, resource=$resourceName, density=$fixtureDensityScale, " +
+                "expectedToggle=$expectedState, actualToggle=$toggle, expected=$expected, actual=$actual"
             Log.e(DiagnosticTag, message, error)
             throw AssertionError(message, error)
         }
@@ -681,6 +731,48 @@ class SettingsExternalLyricsPageTouchTest {
         Log.i(DiagnosticTag, "density=$fixtureDensityScale, phase=$phase")
     }
 
+    private fun resourceName(resource: Int): String =
+        runCatching { context.resources.getResourceEntryName(resource) }.getOrDefault("res-$resource")
+
+    /**
+     * 所有 UiTimeoutMs 等待统一走这里：超时抛带 stage label 与超时时刻
+     * 诊断快照的 AssertionError，annotation 首行即可定位卡在哪一步、
+     * 哪个合取条件未满足，不再是裸 ComposeTimeout(20000ms)。
+     * condition 内节点缺失/多节点等瞬时抛错按未满足处理继续等到超时，
+     * 避免 fetchSemanticsNode 在重组间隙直接抛错掩盖真实等待目标；
+     * assumption 不吞，照常上抛为跳过。
+     */
+    private fun waitUntilLabeled(
+        label: String,
+        diagnostic: () -> String = { "" },
+        condition: () -> Boolean
+    ) {
+        try {
+            composeRule.waitUntil(conditionDescription = label, timeoutMillis = UiTimeoutMs) {
+                runCatching(condition).getOrElse {
+                    if (it is AssumptionViolatedException) throw it
+                    false
+                }
+            }
+        } catch (error: Throwable) {
+            if (error is AssumptionViolatedException) throw error
+            val snapshot = runCatching(diagnostic).getOrElse {
+                "diagnostic unavailable: ${it.javaClass.simpleName}: ${it.message}"
+            }
+            val message = "stage wait timeout: label=$label, density=$fixtureDensityScale, " +
+                "timeoutMs=$UiTimeoutMs, $snapshot"
+            Log.e(DiagnosticTag, message, error)
+            throw AssertionError(message, error)
+        }
+    }
+
+    /** 开关节点已被回收时先滚回安全区，使 toggle 状态可观测；节点在场时零动作 */
+    private fun ensureSettingSwitchComposed(resource: Int, viewport: SemanticsNodeInteraction) {
+        if (runCatching { settingSwitch(resource).fetchSemanticsNode() }.isFailure) {
+            swipeUntilVisible(settingRow(resource), viewport, avoidMiniPlayer = true)
+        }
+    }
+
     private fun nativeTap(target: SemanticsNodeInteraction, xFraction: Float): Offset {
         val node = target.assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
         assertTrue(
@@ -770,8 +862,21 @@ class SettingsExternalLyricsPageTouchTest {
                     val expectedToggle = if (checked) ToggleableState.On else ToggleableState.Off
                     touchSetting(spec.title, viewport, switch)
                     expectCompletePreferences(spec.title, expected)
-                    // 持久化完成后，宿主仍需消费偏好更新并重新组合开关
-                    composeRule.waitUntil(UiTimeoutMs) {
+                    // 持久化完成后，宿主仍需消费偏好更新并重新组合开关；
+                    // 开关行被回收时先滚回，否则 toggle 永不可观测
+                    ensureSettingSwitchComposed(spec.title, viewport)
+                    waitUntilLabeled(
+                        label = "allControls-switch: resource=${resourceName(spec.title)} " +
+                            "prefs==expected && toggle==$expectedToggle",
+                        diagnostic = {
+                            "expected=$expected, actual=${runBlocking {
+                                repository.floatingLyricsPreferencesFlow.first()
+                            }}, expectedToggle=$expectedToggle, actualToggle=${runCatching {
+                                settingSwitch(spec.title).fetchSemanticsNode().config
+                                    .getOrNull(SemanticsProperties.ToggleableState)
+                            }.getOrElse { "unavailable: ${it.message}" }}"
+                        }
+                    ) {
                         runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected &&
                             settingSwitch(spec.title).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == expectedToggle
                     }
@@ -836,7 +941,22 @@ class SettingsExternalLyricsPageTouchTest {
         swipeUntilVisible(settingRow(title), viewport, avoidMiniPlayer = true)
         touchSetting(title, viewport, switch = true)
         expectCompletePreferences(title, expectedPreferences.copy(enabled = enabled))
-        assertEquals(if (enabled) ToggleableState.On else ToggleableState.Off,
+        val expectedToggle = if (enabled) ToggleableState.On else ToggleableState.Off
+        // 与 allControls 开关等待同理：偏好落盘早于开关重组，直接读 toggle 会读到旧值
+        ensureSettingSwitchComposed(title, viewport)
+        waitUntilLabeled(
+            label = "setEnabledByTouch: resource=${resourceName(title)} toggle==$expectedToggle",
+            diagnostic = {
+                "actualToggle=${runCatching {
+                    settingSwitch(title).fetchSemanticsNode().config
+                        .getOrNull(SemanticsProperties.ToggleableState)
+                }.getOrElse { "unavailable: ${it.message}" }}, " +
+                    "actual=${runBlocking { repository.floatingLyricsPreferencesFlow.first() }}"
+            }
+        ) {
+            settingSwitch(title).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == expectedToggle
+        }
+        assertEquals(expectedToggle,
             settingSwitch(title).fetchSemanticsNode().config[SemanticsProperties.ToggleableState])
     }
 
@@ -849,7 +969,14 @@ class SettingsExternalLyricsPageTouchTest {
         val target = settingRow(title).onChildren().filterToOne(hasText(checkNotNull(labels[label])))
         // 标题随状态切换（如阴影颜色→描边颜色）时，偏好落盘早于 UI 重组；
         // 先条件等待标题行出现，否则目标缺失会被误判为滚过头而向上乱滚
-        composeRule.waitUntil(UiTimeoutMs) {
+        waitUntilLabeled(
+            label = "selectOption-title-row: resource=${resourceName(title)} " +
+                "label=${resourceName(label)} title row composed",
+            diagnostic = {
+                "titleRowComposed=${runCatching { settingRow(title).fetchSemanticsNode() }.isSuccess}, " +
+                    "expected=$expected, actual=${runBlocking { repository.floatingLyricsPreferencesFlow.first() }}"
+            }
+        ) {
             runCatching { settingRow(title).fetchSemanticsNode() }.isSuccess
         }
         // 整行滚入迷你播放器上方安全区再点选项，避免色板第二行贴着安全区下沿
@@ -936,7 +1063,15 @@ class SettingsExternalLyricsPageTouchTest {
                 SystemClock.sleep(20L)
                 injectTouch(downTime, MotionEvent.ACTION_MOVE, start + (end - start) * (step / 12f))
             }
-            composeRule.waitUntil(UiTimeoutMs) {
+            waitUntilLabeled(
+                label = "dragSlider-preview: resource=${resourceName(spec.title)} " +
+                    "preview current reaches endpoint while finger down",
+                diagnostic = {
+                    "current=${runCatching {
+                        target.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                    }.getOrNull()}, next=$next, range=${range.range}, steps=${range.steps}, toEnd=$toEnd"
+                }
+            ) {
                 abs(target.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current - next) < 0.0001f
             }
             assertEquals("滑动预览不能提前持久化", expectedPreferences,
@@ -956,10 +1091,17 @@ class SettingsExternalLyricsPageTouchTest {
         detail: String? = null
     ) {
         try {
-            composeRule.waitUntil(UiTimeoutMs) { runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected }
+            waitUntilLabeled(
+                label = "expectCompletePreferences: resource=${resourceName(resource)} prefs==expected",
+                diagnostic = {
+                    "detail=$detail, expected=$expected, " +
+                        "actual=${runBlocking { repository.floatingLyricsPreferencesFlow.first() }}"
+                }
+            ) { runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected }
         } catch (error: Throwable) {
             val actual = runBlocking { repository.floatingLyricsPreferencesFlow.first() }
-            throw AssertionError("resource=${context.resources.getResourceEntryName(resource)}, " +
+            throw AssertionError("stage=expectCompletePreferences, " +
+                "resource=${context.resources.getResourceEntryName(resource)}, " +
                 "density=$fixtureDensityScale, detail=$detail, expected=$expected, actual=$actual", error)
         }
         assertEquals(expected, runBlocking { repository.floatingLyricsPreferencesFlow.first() })
