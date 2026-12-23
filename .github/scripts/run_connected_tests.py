@@ -132,21 +132,73 @@ def archive_reports(root: Path, modules: list[str]):
     print(f"Archived first focus failure evidence: {archive.relative_to(root)}", flush=True)
 
 
+def _clip(text: str, limit: int) -> str:
+    return text[: limit - 1] + "…" if len(text) > limit else text
+
+
+def _simple_name(name: str) -> str:
+    return name.rsplit(".", 1)[-1] if name else "?"
+
+
+def _short_message(failure) -> str:
+    lines = (failure.text or "").strip().splitlines()
+    first = lines[0].strip() if lines else ""
+    failure_type = failure.get("type") or ""
+    if failure_type and failure_type not in first:
+        first = f"{_simple_name(failure_type)}: {first}" if first else _simple_name(failure_type)
+    match = re.match(r"^([\w.$]+):\s+(.*)$", first)
+    if match and "." in match.group(1):
+        first = f"{_simple_name(match.group(1))}: {match.group(2)}"
+    return _clip(first, 120)
+
+
+def _escape_annotation(text: str) -> str:
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
 def print_failures(cases: dict):
-    # 失败用例只在报告 artifact 里时定位很慢，把类名与首行错误打进日志/annotation
-    shown = 0
+    entries = []
+    total = 0
     for (module, classname, name), (_, case) in sorted(cases.items()):
-        for failure in [*case.findall("failure"), *case.findall("error")]:
-            if is_assumption_failure(failure):
-                continue
-            lines = (failure.text or "").strip().splitlines()
-            first = lines[0][:300] if lines else ""
-            if failure.get("type") and failure.get("type") not in first:
-                first = f"{failure.get('type')}: {first}"[:300]
-            print(f"::error::Instrumented failure {module} {classname}#{name}: {first}", flush=True)
-            shown += 1
-            if shown >= 50:
-                return
+        failure = next(
+            (item for item in [*case.findall("failure"), *case.findall("error")]
+             if not is_assumption_failure(item)),
+            None,
+        )
+        if failure is None:
+            continue
+        total += 1
+        lines = (failure.text or "").strip().splitlines()
+        first = lines[0].strip() if lines else ""
+        message = _short_message(failure)
+        head = f"{name} @{_simple_name(classname)}" + (f": {message}" if message else "")
+        detail = f"{module} {classname}#{name}: {_clip(first, 300)}"
+        if len(entries) < 200:
+            entries.append((name, head, detail))
+    if not total:
+        return
+    for _, _, detail in entries:
+        print(f"FAILED {detail}", flush=True)
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        try:
+            with open(summary_path, "a", encoding="utf-8") as summary:
+                summary.write(f"\n### Instrumented failures ({total})\n\n")
+                for _, _, detail in entries:
+                    summary.write(f"- `{detail.replace('`', chr(39))}`\n")
+                if total > len(entries):
+                    summary.write(f"- …and {total - len(entries)} more (see test reports artifact)\n")
+        except OSError:
+            pass
+    if total <= 10:
+        for _, head, _ in entries:
+            print(f"::error::{_escape_annotation(head)}", flush=True)
+    else:
+        for _, head, _ in entries[:9]:
+            print(f"::error::{_escape_annotation(head)}", flush=True)
+        rest = _clip(", ".join(name for name, _, _ in entries[9:]), 170)
+        print(f"::error::+{total - 9} more failures: {_escape_annotation(rest)}"
+              " (full list in step summary)", flush=True)
 
 
 def print_partial_failures(root: Path, modules: list[str]):

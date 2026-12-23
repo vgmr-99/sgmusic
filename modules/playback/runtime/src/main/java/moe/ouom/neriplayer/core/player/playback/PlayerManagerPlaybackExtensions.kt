@@ -1206,6 +1206,26 @@ internal fun PlayerManager.handleTrackEndedIfNeededImpl(source: String) {
         "开始处理曲目结束事件: source=$source, key=$currentKey, index=$currentIndex, queueSize=${currentPlaylist.size}"
     )
     playbackStatsOwner.onTrackEnded(writesEnabled = initialized)
+    // 不可解码文件会以 STATE_ENDED 零进度结束，走正常结束路径永不计数，
+    // repeat-all 下无限循环；无进度结束按播放失败计数并走失败推进。
+    // stats 已在上方先记录，避免切歌后统计归属错位。
+    val progressed = playbackProgressAdvanceReported ||
+        player.currentPosition - playbackProgressBaselinePositionMs >
+            PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS
+    if (!progressed && resumePlaybackRequested) {
+        consecutivePlayFailures++
+        NPLogger.w(
+            "NERI-PlayerManager",
+            "曲目无进度结束，按播放失败处理: source=$source, key=$currentKey, " +
+                "consecutivePlayFailures=$consecutivePlayFailures"
+        )
+        if (consecutivePlayFailures >= PlayerManager.MAX_CONSECUTIVE_FAILURES) {
+            stopPlaybackPreservingQueue(clearMediaUrl = true)
+        } else {
+            advanceAfterPlaybackFailure(source = "track_ended_without_progress")
+        }
+        return
+    }
     handleTrackEnded()
 }
 
@@ -1237,7 +1257,9 @@ private fun PlayerManager.isDuplicateTrackEnd(currentKey: String): Boolean =
 
 private fun PlayerManager.acceptTrackEndTiming(source: String, currentKey: String): Boolean {
     val now = SystemClock.elapsedRealtime()
-    if (now - lastTrackEndHandledAtMs < 500L) {
+    // 只丢弃同一曲目的过近重复事件；不同曲目快速连续结束（如连续不可解码）
+    // 必须逐首计数，否则失败上限永远凑不齐
+    if (now - lastTrackEndHandledAtMs < 500L && currentKey == lastHandledTrackEndKey) {
         NPLogger.d(
             "NERI-PlayerManager",
             "忽略过近的曲目结束事件: source=$source, key=$currentKey, delta=${now - lastTrackEndHandledAtMs}ms"

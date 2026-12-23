@@ -1,5 +1,7 @@
 // CI 诊断：把单测与 lint 失败明细提升为 annotation，
 // 否则失败原因只锁在日志/报告 artifact 里，定位一轮要等很久。
+// annotation 面板单行省略显示且每步最多 10 条 error：method 放最前、
+// 类名只留简单名、消息截到 120 字符；全限定名与完整清单写日志和 step summary。
 allprojects {
     tasks.withType(Test).configureEach {
         testLogging {
@@ -12,44 +14,105 @@ gradle.buildFinished { buildResult ->
     if (buildResult.failure == null) {
         return
     }
-    def shown = 0
+    def clip = { String s, int n -> s != null && s.length() > n ? s.take(n - 1) + "…" : (s ?: "") }
+    def esc = { String s -> (s ?: "").replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A") }
+    def simpleName = { String s ->
+        def v = s ?: "?"
+        def i = v.lastIndexOf(".")
+        i >= 0 ? v.substring(i + 1) : v
+    }
+    def shortMsg = { String firstLine ->
+        def first = (firstLine ?: "").trim()
+        def m = (first =~ /^([\w.$]+):\s+(.*)$/)
+        if (m.matches() && m.group(1).contains(".")) {
+            first = "${simpleName(m.group(1))}: ${m.group(2)}"
+        }
+        clip(first, 120)
+    }
+
+    def entries = []
+    def total = 0
+    def addEntry = { String label, String head, String detail ->
+        total++
+        if (entries.size() < 200) {
+            entries << [label: label, head: head, detail: detail]
+        }
+    }
+
     gradle.rootProject.allprojects.each { project ->
-        // 单测失败：解析 JUnit XML
         def testResults = new File(project.projectDir, "build/test-results")
-        if (testResults.isDirectory()) {
-            testResults.eachFileRecurse { file ->
-                if (file.name.startsWith("TEST-") && file.name.endsWith(".xml") && shown < 50) {
-                    try {
-                        def suite = new groovy.xml.XmlParser().parse(file)
-                        suite.testcase.each { testcase ->
-                            def failure = testcase.failure[0] ?: testcase.error[0]
-                            if (failure != null && shown < 50) {
-                                def first = failure.text()?.readLines()?.find { it.trim() } ?: failure.@message ?: ""
-                                println "::error::Unit test failure ${testcase.@classname}#${testcase.@name}: ${first.take(300)}"
-                                shown++
-                            }
-                        }
-                    } catch (Exception ignored) {
-                    }
-                }
+        if (!testResults.isDirectory()) {
+            return
+        }
+        def files = []
+        testResults.eachFileRecurse { file ->
+            if (file.name.startsWith("TEST-") && file.name.endsWith(".xml")) {
+                files << file
             }
         }
-        // lint 失败：解析 lint 报告 XML
+        files.sort { it.path }.each { file ->
+            try {
+                def suite = new groovy.xml.XmlParser().parse(file)
+                suite.testcase.each { testcase ->
+                    def failure = testcase.failure[0] ?: testcase.error[0]
+                    if (failure != null) {
+                        def first = failure.text()?.readLines()?.find { it.trim() } ?: failure.@message ?: ""
+                        def msg = shortMsg(first)
+                        def head = "${testcase.@name} @${simpleName(testcase.@classname)}" + (msg ? ": ${msg}" : "")
+                        addEntry(testcase.@name, head,
+                                "${testcase.@classname}#${testcase.@name}: ${clip(first.trim(), 300)}")
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    gradle.rootProject.allprojects.each { project ->
         def reports = new File(project.projectDir, "build/reports")
-        if (reports.isDirectory()) {
-            reports.eachFileMatch(~/lint-results.*\.xml/) { file ->
-                try {
-                    def issues = new groovy.xml.XmlParser().parse(file)
-                    issues.issue.each { issue ->
-                        if (issue.@severity == "Error" && shown < 50) {
-                            def location = issue.location[0]
-                            println "::error::Lint ${issue.@id} ${location?.@file}:${location?.@line} ${issue.@message?.take(250)}"
-                            shown++
-                        }
+        if (!reports.isDirectory()) {
+            return
+        }
+        reports.eachFileMatch(~/lint-results.*\.xml/) { file ->
+            try {
+                def issues = new groovy.xml.XmlParser().parse(file)
+                issues.issue.each { issue ->
+                    if (issue.@severity == "Error") {
+                        def location = issue.location[0]
+                        def base = location?.@file ? new File(location.@file).name : "?"
+                        def msg = clip((issue.@message ?: "").trim(), 120)
+                        addEntry(issue.@id,
+                                "${issue.@id} ${base}:${location?.@line}" + (msg ? ": ${msg}" : ""),
+                                "Lint ${issue.@id} ${location?.@file}:${location?.@line} ${clip((issue.@message ?: "").trim(), 300)}")
                     }
-                } catch (Exception ignored) {
                 }
+            } catch (Exception ignored) {
             }
         }
+    }
+
+    if (total == 0) {
+        return
+    }
+    entries.each { println "FAILED ${it.detail}" }
+    def summaryPath = System.getenv("GITHUB_STEP_SUMMARY")
+    if (summaryPath) {
+        try {
+            def sb = new StringBuilder()
+            sb << "\n### Gradle failures (${total})\n\n"
+            entries.each { sb << "- `${it.detail.replace("`", "'")}`\n" }
+            if (total > entries.size()) {
+                sb << "- …and ${total - entries.size()} more (see test reports artifact)\n"
+            }
+            new File(summaryPath) << sb.toString()
+        } catch (Exception ignored) {
+        }
+    }
+    if (total <= 10) {
+        entries.each { println "::error::${esc(it.head)}" }
+    } else {
+        entries.take(9).each { println "::error::${esc(it.head)}" }
+        def rest = clip(entries.drop(9).collect { it.label }.join(", "), 170)
+        println "::error::+${total - 9} more failures: ${esc(rest)} (full list in step summary)"
     }
 }

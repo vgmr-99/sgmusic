@@ -36,7 +36,6 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -100,6 +99,8 @@ class SettingsExternalLyricsPageTouchTest {
     private lateinit var activeScenario: ActivityScenario<MainActivity>
     private var fixtureDensityScale = 1f
     private var touchSequence = 0
+    private val detailSceneTag: String
+        get() = settingsPageTransitionSceneTag(SettingsPage.ExternalLyrics)
     private val capturePrefix get() = InstrumentationRegistry.getArguments().getString("capturePrefix")
 
     @Test
@@ -188,7 +189,10 @@ class SettingsExternalLyricsPageTouchTest {
             logPhase("mini-player-ready")
             assertMiniPlayer(song.name)
             val pageRow = composeRule.onNodeWithTag(settingsPageRowTestTag(SettingsPage.ExternalLyrics))
-            swipeUntilVisible(pageRow, composeRule.onNode(hasScrollToIndexAction()), avoidMiniPlayer = true)
+            swipeUntilVisible(
+                pageRow, composeRule.onNode(hasScrollToIndexAction()),
+                avoidMiniPlayer = true, missingScrollsUp = false
+            )
             logPhase("detail-route-click-before")
             pageRow.assertIsEnabled().performNativeClick()
             logPhase("detail-route-click-after")
@@ -283,6 +287,9 @@ class SettingsExternalLyricsPageTouchTest {
         target: SemanticsNodeInteraction,
         xFraction: Float = 0.5f
     ) {
+        // 目标可能已被滚过头回收（节点消失），先滚回可见再等稳定；
+        // 顺序反了会在 waitForStableTarget 里等一个不存在的节点直到超时
+        swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
         waitForStableTarget(target, viewport, requireTarget = true)
         val stage = "${context.resources.getResourceEntryName(resource)}-${++touchSequence}"
         logTouchGeometry(resource, viewport, "$stage-before", target, xFraction)
@@ -394,14 +401,20 @@ class SettingsExternalLyricsPageTouchTest {
         assertFalse(PlayerManager.isPlayingFlow.value)
     }
 
-    private fun settingRow(resource: Int) = composeRule.onNodeWithText(checkNotNull(labels[resource]))
+    // 限定详情场景：转场期间首页场景同名文本可能共存，无作用域查找会命中多节点
+    private fun settingRow(resource: Int) = composeRule.onNode(
+        hasText(checkNotNull(labels[resource])) and hasAnyAncestor(hasTestTag(detailSceneTag))
+    )
 
     private fun settingSwitch(resource: Int) = settingRow(resource).onChildren().filterToOne(isToggleable())
 
     private fun swipeUntilVisible(
         target: SemanticsNodeInteraction,
         viewport: SemanticsNodeInteraction,
-        avoidMiniPlayer: Boolean
+        avoidMiniPlayer: Boolean,
+        // 详情页首卡含全部控件，滚过头整卡被回收、节点消失，此时目标在上方须回滚；
+        // 首页入口行未露出则是在下方，调用方传 false 向下找
+        missingScrollsUp: Boolean = true
     ): SemanticsNode {
         var lastGeometry = "not sampled"
         repeat(28) { attempt ->
@@ -425,7 +438,8 @@ class SettingsExternalLyricsPageTouchTest {
                 }
             }
             val correction = when {
-                targetBounds == null -> Float.POSITIVE_INFINITY
+                targetBounds == null ->
+                    if (missingScrollsUp) Float.NEGATIVE_INFINITY else Float.POSITIVE_INFINITY
                 targetBounds.top < safeBounds.top -> targetBounds.top - safeBounds.top
                 else -> targetBounds.bottom - safeBounds.bottom
             }

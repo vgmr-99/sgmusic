@@ -18,6 +18,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.SemanticsMatcher
@@ -142,6 +143,7 @@ class MainActivityLanguageContinuityTest {
             composeRule.onNodeWithTag(languagePage).performClick()
             val detailScene = settingsPageTransitionSceneTag(SettingsPage.Language)
             waitForTag(detailScene)
+            waitForSceneGone(homeScene)
 
             LanguageRoundTrips.forEach { language ->
                 val previous = LanguageManager.getCurrentLanguage(context)
@@ -200,6 +202,7 @@ class MainActivityLanguageContinuityTest {
                         )
                     }
                 waitForTag(detailScene)
+                waitForSceneGone(homeScene)
                 val previous = LanguageManager.getCurrentLanguage(context)
                 clickText(CoreCommonR.string.language_setting_title, previous)
                 waitForText(label(CoreCommonR.string.language_select_title, previous))
@@ -215,6 +218,7 @@ class MainActivityLanguageContinuityTest {
 
                 Espresso.pressBack()
                 waitForTag(homeScene)
+                waitForSceneGone(detailScene)
                 assertBluetoothSearchResults(language)
                 assertSameActivity(scenario, originalActivity)
                 capture("settings-search-${language.code}")
@@ -313,6 +317,7 @@ class MainActivityLanguageContinuityTest {
         val savedDestination = runBlocking { settings.defaultStartDestinationFlow.first() }
         val savedUiStyle = runBlocking { settings.uiStyleFlow.first() }
         val savedUiDensityScale = runBlocking { settings.uiDensityScaleFlow.first() }
+        val savedInternationalization = runBlocking { settings.internationalizationEnabledFlow.first() }
         val savedAutoSource = runBlocking { settings.neteaseAutoSourceSwitchFlow.first() }
         val savedLocalFallback = runBlocking { settings.neteaseLocalSourceFallbackFlow.first() }
         val previewKey = booleanPreferencesKey("preview_theme_prompt_answered")
@@ -330,6 +335,8 @@ class MainActivityLanguageContinuityTest {
                 settings.setDefaultStartDestination(Destinations.Settings.route)
                 settings.setUiStyle(UiStyle.Clean)
                 settings.setUiDensityScale(1f)
+                // 生产搜索索引按存储值建、期望索引按默认值（false）建，必须钉住一致
+                settings.setInternationalizationEnabled(false)
                 if (onboarding) settings.setNeteasePlaybackSourceFallback(false)
             }
             instrumentation.runOnMainSync { LanguageManager.setLanguage(context, Language.CHINESE) }
@@ -356,6 +363,9 @@ class MainActivityLanguageContinuityTest {
                 assertEquals(
                     "夹具应钉住 UI 缩放", 1f, settings.uiDensityScaleFlow.first(), 0.0001f
                 )
+                assertEquals(
+                    "夹具应钉住国际化开关", false, settings.internationalizationEnabledFlow.first()
+                )
             }
             val activeScenario = ActivityScenario.launch(MainActivity::class.java)
             scenario = activeScenario
@@ -378,6 +388,7 @@ class MainActivityLanguageContinuityTest {
                     settings.setDefaultStartDestination(savedDestination)
                     settings.setUiStyle(savedUiStyle)
                     settings.setUiDensityScale(savedUiDensityScale)
+                    settings.setInternationalizationEnabled(savedInternationalization)
                     if (onboarding) {
                         settings.setNeteaseAutoSourceSwitch(savedAutoSource)
                         settings.setNeteaseLocalSourceFallback(savedLocalFallback)
@@ -450,6 +461,11 @@ class MainActivityLanguageContinuityTest {
 
     private fun waitForTag(tag: String) = awaitUi {
         composeRule.onNodeWithTag(tag, useUnmergedTree = true).isDisplayed()
+    }
+
+    // AnimatedContent 转场期间新旧场景共存，只等新场景显示会在旧场景未移除时断言
+    private fun waitForSceneGone(tag: String) = awaitUi {
+        composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
     }
 
     private fun awaitUi(condition: () -> Boolean) {

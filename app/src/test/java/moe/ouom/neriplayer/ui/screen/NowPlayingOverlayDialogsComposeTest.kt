@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -16,9 +17,14 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isClickable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -115,16 +121,24 @@ class NowPlayingOverlayDialogsComposeTest {
         composeRule.runOnIdle { assertEquals(listOf(options[2]), selections) }
 
         composeRule.runOnIdle { selectedKey = null }
-        composeRule.onAllNodesWithText(text(CoreCommonR.string.common_selected)).assertCountEquals(0)
-        composeRule.onNodeWithText(text(CoreCommonR.string.action_close)).performClick()
+        composeRule.onAllNodesWithContentDescription(text(CoreCommonR.string.common_selected))
+            .assertCountEquals(0)
+        val titleBounds = composeRule.onNodeWithText("Audio quality")
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithText("Audio quality").performTouchInput {
+            click(Offset(-titleBounds.left / 2f, height / 2f))
+        }
         composeRule.runOnIdle { assertEquals(1, dismissals) }
         composeRule.onNodeWithText("Audio quality").assertDoesNotExist()
     }
 
     private fun assertSelectedQuality(label: String) {
         val selected = text(CoreCommonR.string.common_selected)
-        composeRule.onAllNodesWithText(selected).assertCountEquals(1)
-        composeRule.onNode(hasText(label) and hasText(selected)).assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription(selected).assertCountEquals(1)
+        composeRule.onNode(
+            hasContentDescription(selected) and
+                hasAnyAncestor(isClickable() and hasAnyDescendant(hasText(label)))
+        ).assertIsDisplayed()
     }
 
     private fun assertFillChoices(style: UiStyle, dark: Boolean) {

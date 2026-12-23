@@ -264,6 +264,8 @@ fun NowPlayingScreen(
     val preferredQualityKeys by PlayerManager.preferredQualityKeys.collectAsStateWithLifecycle()
     val playbackSoundState by PlayerManager.playbackSoundStateFlow.collectAsStateWithLifecycle()
     val settingsRepo = remember { AppContainer.settingsRepo }
+    val lyricsPerspectiveEnabled by settingsRepo.nowPlayingLandscape3dEnabledFlow
+        .collectAsStateWithLifecycle(initialValue = true)
     val themeSeedColorHex by settingsRepo.themeSeedColorFlow.collectAsStateWithLifecycle(
         initialValue = ThemeDefaults.DEFAULT_SEED_COLOR_HEX
     )
@@ -1652,7 +1654,8 @@ fun NowPlayingScreen(
                                         lyrics = wideLyricsContent,
                                         modifier = Modifier.fillMaxSize(),
                                         phoneLandscape = phoneLandscape,
-                                        phoneTopActions = coverTopActions
+                                        phoneTopActions = coverTopActions,
+                                        lyricsPerspectiveEnabled = lyricsPerspectiveEnabled
                                     )
                                 }
                             } else if (tabletPortrait) {

@@ -84,6 +84,8 @@ class SettingsAccountCardsGlassTest {
     private var fallbackColor = Color.Unspecified
     private val loginCalls = mutableListOf<SettingsAccountPlatform>()
     private val managementCalls = mutableListOf<SettingsAccountPlatform>()
+    // fixture 按 entries 生成卡片，期望数必须同源，不能写死平台个数
+    private val expectedCardCount: Int get() = SettingsAccountPlatform.entries.size
 
     @Before
     fun assumeDeviceUnlocked() {
@@ -92,13 +94,13 @@ class SettingsAccountCardsGlassTest {
 
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
-    fun fourAccountCardsUseStableNativeSettingsGlassAndFallBackWhenDisabled() {
+    fun allAccountCardsUseStableNativeSettingsGlassAndFallBackWhenDisabled() {
         assertGlassAndFallback(AdvancedBlurQuality.High)
     }
 
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
-    fun fourAccountCardsUseStableLocalSettingsGlassAndFallBackWhenDisabled() {
+    fun allAccountCardsUseStableLocalSettingsGlassAndFallBackWhenDisabled() {
         assertGlassAndFallback(AdvancedBlurQuality.Low)
     }
 
@@ -146,7 +148,7 @@ class SettingsAccountCardsGlassTest {
         val accounts = mutableStateOf(fixtureAccounts())
         val enabled = mutableStateOf(true)
         render(accounts, enabled, quality, host = true, phone = false)
-        composeRule.waitUntil(2_000) { registry.regions.size == 4 && background.hasActiveBlur }
+        composeRule.waitUntil(2_000) { registry.regions.size == expectedCardCount && background.hasActiveBlur }
         val initialRegions = currentRegions()
         assertRegionGeometry(initialRegions)
         val initialEffect = background.renderEffect
@@ -175,7 +177,7 @@ class SettingsAccountCardsGlassTest {
             composeRule.runOnIdle {
                 val regions = currentRegions()
                 assertEquals(initialRegions.map { it.boundsInWindow }, regions.map { it.boundsInWindow })
-                assertEquals(4, regions.size)
+                assertEquals(expectedCardCount, regions.size)
                 assertTrue(background.hasActiveBlur)
                 if (quality == AdvancedBlurQuality.Low) assertSame(initialPlan, background.localBlurPlan)
                 else assertSame(initialEffect, background.renderEffect)
@@ -199,7 +201,8 @@ class SettingsAccountCardsGlassTest {
         host: Boolean,
         phone: Boolean
     ) {
-        val size = if (phone) DpSize(380.dp, 1100.dp) else DpSize(900.dp, 700.dp)
+        // 场景高度须容纳全部平台卡片，否则靠下卡片滚出可视区、玻璃区域数凑不齐
+        val size = if (phone) DpSize(380.dp, 1450.dp) else DpSize(900.dp, 1100.dp)
         composeRule.setContent {
             MaterialTheme {
                 BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -269,7 +272,7 @@ class SettingsAccountCardsGlassTest {
         resolveCurrentAdvancedGlassRegions(registry.regions).sortedBy { it.boundsInWindow.top }
 
     private fun assertRegionGeometry(regions: List<AdvancedGlassRegion>) {
-        assertEquals(4, regions.size)
+        assertEquals(expectedCardCount, regions.size)
         regions.forEach { region ->
             assertEquals(AdvancedGlassRole.SettingsSection, region.role)
             assertTrue(region.boundsInWindow.width > 0f && region.boundsInWindow.height > 0f)

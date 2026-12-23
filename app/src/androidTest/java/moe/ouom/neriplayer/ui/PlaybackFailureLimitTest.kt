@@ -51,6 +51,7 @@ class PlaybackFailureLimitTest {
     private val observerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val createdFiles = mutableListOf<File>()
     private var originalRepeatMode = Player.REPEAT_MODE_OFF
+    private var originalShuffle = false
 
     @Before
     fun setUp() {
@@ -61,6 +62,9 @@ class PlaybackFailureLimitTest {
             PlayerManager.release()
             PlayerManager.initialize(composeRule.activity.application)
             originalRepeatMode = PlayerManager.repeatModeFlow.value
+            // shuffle 残留会打乱切歌顺序/计数，钉住顺序播放
+            originalShuffle = PlayerManager.shuffleModeFlow.value
+            PlayerManager.setShuffle(false)
         }
     }
 
@@ -82,6 +86,7 @@ class PlaybackFailureLimitTest {
                     instrumentation.runOnMainSync {
                         try {
                             cycleRepeatModeTo(originalRepeatMode)
+                            PlayerManager.setShuffle(originalShuffle)
                         } finally {
                             PlayerManager.release()
                         }
