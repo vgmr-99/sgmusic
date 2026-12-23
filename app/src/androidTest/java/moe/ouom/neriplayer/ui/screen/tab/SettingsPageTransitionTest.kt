@@ -172,6 +172,12 @@ class SettingsPageTransitionTest {
             assertColoredFrameHasVisibleContent("快速切换落稳 General/$settleFrame")
             settleFrame++
         }
+        val sceneCounts = listOf(SettingsPage.General, SettingsPage.Accounts, SettingsPage.Playback)
+            .associateWith { page ->
+                composeRule.onAllNodesWithTag(settingsPageTransitionSceneTag(page), true)
+                    .fetchSemanticsNodes().size
+            }
+        assertTrue("快速切换落稳后场景计数异常: $sceneCounts", sceneCounts.getValue(SettingsPage.General) == 1)
         assertRectEquals(root, requireNotNull(sceneBoundsOrNull(SettingsPage.General)))
         assertTrue(sceneBoundsOrNull(SettingsPage.Accounts) == null)
         assertTrue(sceneBoundsOrNull(SettingsPage.Playback) == null)
@@ -188,8 +194,16 @@ class SettingsPageTransitionTest {
                 val previous = composeRule.runOnIdle { requireNotNull(selectedPage.value) }
                 composeRule.runOnIdle { selectedPage.value = target }
                 var sawScaledScene = false
-                repeat(FrameCount) {
+                // 队列交接帧数不固定（idle -> settledPage -> displayedPage -> 挂载），
+                // 固定帧预算可能整段落在转场开始前；等到真正落稳再断言，
+                // 上限耗尽仍按原断言失败
+                var frame = 0
+                while (frame < FrameCount * 4 &&
+                    (sceneBoundsOrNull(target)?.let { it.width < right.width - 0.5f } != false ||
+                        sceneBoundsOrNull(previous) != null)
+                ) {
                     advanceFrame()
+                    frame++
                     composeRule.onAllNodesWithTag(SETTINGS_SPLIT_NAVIGATION_PANE_TAG).assertCountEquals(1)
                     assertRectEquals(left, bounds(SETTINGS_SPLIT_NAVIGATION_PANE_TAG))
                     assertRectEquals(right, bounds(SETTINGS_SPLIT_DETAIL_PANE_TAG))
@@ -224,7 +238,7 @@ class SettingsPageTransitionTest {
             oldRow.top,
             2f
         )
-        finishTransition()
+        finishSplitTransitionTo(SettingsPage.Accounts)
         composeRule.onNodeWithTag(rowTag(SettingsPage.Accounts, 2)).assertIsDisplayed()
         composeRule.runOnIdle {
             assertEquals(5, listStates.getValue(SettingsPage.General).firstVisibleItemIndex)
@@ -232,18 +246,18 @@ class SettingsPageTransitionTest {
             assertEquals(generalBarOffset, topBarStates.getValue(SettingsPage.General).heightOffset, 0.01f)
             selectedPage.value = SettingsPage.General
         }
-        finishTransition()
+        finishSplitTransitionTo(SettingsPage.General)
         assertRectEquals(originalRow, bounds(rowTag(SettingsPage.General, 5)))
 
         composeRule.runOnIdle { selectedPage.value = SettingsPage.Storage }
-        finishTransition()
+        finishSplitTransitionTo(SettingsPage.Storage)
         composeRule.onNodeWithTag(rowTag(SettingsPage.Storage, 7)).assertIsDisplayed()
         composeRule.runOnIdle { selectedPage.value = SettingsPage.StorageCacheDetails }
-        finishTransition()
+        finishSplitTransitionTo(SettingsPage.StorageCacheDetails)
         composeRule.onNodeWithTag(rowTag(SettingsPage.StorageCacheDetails, 3)).assertIsDisplayed()
         val backLabel = InstrumentationRegistry.getInstrumentation().targetContext.getString(CoreCommonR.string.action_back)
         composeRule.onNodeWithContentDescription(backLabel).performClick()
-        finishTransition()
+        finishSplitTransitionTo(SettingsPage.Storage)
         composeRule.runOnIdle { assertEquals(SettingsPage.Storage, selectedPage.value) }
         composeRule.onNodeWithTag(rowTag(SettingsPage.Storage, 7)).assertIsDisplayed()
     }
@@ -432,6 +446,7 @@ class SettingsPageTransitionTest {
                     homeContent = { item { Text("唯一左侧栏") } },
                     detailListStates = states,
                     detailTopAppBarStates = bars,
+                    transitionStyleOverride = SettingsTransitionStyle.CONTAINER,
                     detailContent = { scenePage ->
                         items(40, key = { "${scenePage.name}-$it" }) { index ->
                             Text(
@@ -728,6 +743,23 @@ class SettingsPageTransitionTest {
 
     private fun finishTransition(frameCount: Int = FrameCount) {
         repeat(frameCount) { advanceFrame() }
+    }
+
+    // 分栏转场队列交接帧数不固定，固定帧预算后目标行可能尚未挂载；
+    // 等到只有目标场景存在再断言，上限耗尽仍按原断言失败
+    private fun finishSplitTransitionTo(page: SettingsPage) {
+        val pages = listOf(
+            SettingsPage.General, SettingsPage.Accounts,
+            SettingsPage.Storage, SettingsPage.StorageCacheDetails
+        )
+        var frame = 0
+        while (frame < FrameCount * 4 &&
+            (sceneBoundsOrNull(page) == null ||
+                pages.any { it != page && sceneBoundsOrNull(it) != null })
+        ) {
+            advanceFrame()
+            frame++
+        }
     }
 
     private fun capture(name: String) {
