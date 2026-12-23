@@ -98,10 +98,10 @@ class AudioEffectsQuickChipLayoutTest {
                 row += bound
             }
         }
-        assertTrue("$group must wrap at this width: $bounds", rows.size >= minRows)
+        assertTrue("$group must wrap at this width: ${bounds.map { "${it.top.value.toInt()}-${it.bottom.value.toInt()}" }}", rows.size >= minRows)
         rows.zipWithNext().forEach { (previous, next) ->
             val gap = next.minOf { it.top.value } - previous.maxOf { it.bottom.value }
-            assertTrue("$group row gap was ${gap}dp: $bounds", gap >= minGapDp)
+            assertTrue("$group row gap was ${gap}dp: ${bounds.map { "${it.top.value.toInt()}-${it.bottom.value.toInt()}" }}", gap >= minGapDp)
         }
     }
 

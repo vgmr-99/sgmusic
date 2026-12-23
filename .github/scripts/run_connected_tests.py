@@ -156,7 +156,7 @@ def _short_message(failure) -> str:
     match = re.match(r"^([\w.$]+):\s+(.*)$", first)
     if match and "." in match.group(1):
         first = f"{_simple_name(match.group(1))}: {match.group(2)}"
-    return _clip(first, 120)
+    return _clip(first, 400)
 
 
 def _escape_annotation(text: str) -> str:
