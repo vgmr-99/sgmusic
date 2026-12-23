@@ -745,16 +745,18 @@ class SettingsPageTransitionTest {
         repeat(frameCount) { advanceFrame() }
     }
 
-    // 分栏转场队列交接帧数不固定，固定帧预算后目标行可能尚未挂载；
-    // 等到只有目标场景存在再断言，上限耗尽仍按原断言失败
+    // 分栏转场队列交接帧数不固定，且旧场景移除（约 320ms）早于新场景
+    // 进入结束（350ms）；等到目标场景全宽且只有它存在再断言，
+    // 上限耗尽仍按原断言失败
     private fun finishSplitTransitionTo(page: SettingsPage) {
         val pages = listOf(
             SettingsPage.General, SettingsPage.Accounts,
             SettingsPage.Storage, SettingsPage.StorageCacheDetails
         )
+        val detailWidth = bounds(SETTINGS_SPLIT_DETAIL_PANE_TAG).width
         var frame = 0
         while (frame < FrameCount * 4 &&
-            (sceneBoundsOrNull(page) == null ||
+            (sceneBoundsOrNull(page)?.let { it.width < detailWidth - 0.5f } != false ||
                 pages.any { it != page && sceneBoundsOrNull(it) != null })
         ) {
             advanceFrame()

@@ -88,20 +88,32 @@ class AudioEffectsQuickChipLayoutTest {
                 bound.right > bound.left && bound.bottom > bound.top
             )
         }
-        // 同行 chip 的 top 可能有亚 dp 差异，按容差聚类成行
+        // Material FilterChip 的语义 bounds 含触摸目标扩张，同行 chip 的
+        // top/height 差异可达 8dp 且上下行 bounds 互相重叠，不能用 top 聚类
+        // 或 bounds 间距判行距；按中心 y 聚类，行距用中心距减平均高度
+        fun centerY(bound: androidx.compose.ui.unit.DpRect) =
+            (bound.top.value + bound.bottom.value) / 2f
         val rows = mutableListOf<MutableList<androidx.compose.ui.unit.DpRect>>()
-        bounds.sortedBy { it.top.value }.forEach { bound ->
+        bounds.sortedBy { centerY(it) }.forEach { bound ->
             val row = rows.lastOrNull()
-            if (row == null || bound.top.value - row.first().top.value > 4f) {
+            if (row == null || centerY(bound) - centerY(row.first()) > 20f) {
                 rows += mutableListOf(bound)
             } else {
                 row += bound
             }
         }
-        assertTrue("$group must wrap at this width: ${bounds.map { "${it.top.value.toInt()}-${it.bottom.value.toInt()}" }}", rows.size >= minRows)
+        val diagnostic = bounds.map { "${it.top.value.toInt()}-${it.bottom.value.toInt()}" }
+        assertTrue("$group must wrap at this width: $diagnostic", rows.size >= minRows)
         rows.zipWithNext().forEach { (previous, next) ->
-            val gap = next.minOf { it.top.value } - previous.maxOf { it.bottom.value }
-            assertTrue("$group row gap was ${gap}dp: ${bounds.map { "${it.top.value.toInt()}-${it.bottom.value.toInt()}" }}", gap >= minGapDp)
+            val centerDistance = next.map { centerY(it) }.average() -
+                previous.map { centerY(it) }.average()
+            val averageHeight = (previous + next)
+                .map { (it.bottom - it.top).value }.average()
+            val gap = centerDistance - averageHeight
+            assertTrue(
+                "$group row gap was ${gap}dp (centerDistance=${centerDistance}dp): $diagnostic",
+                centerDistance >= 40.0 && gap >= minGapDp - 12f
+            )
         }
     }
 
