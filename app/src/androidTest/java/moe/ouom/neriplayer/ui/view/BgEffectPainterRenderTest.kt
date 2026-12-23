@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.view
 
+import android.animation.ValueAnimator
 import android.graphics.Color as AndroidColor
 import android.graphics.Bitmap
 import android.graphics.RenderEffect
@@ -225,7 +226,7 @@ class BgEffectPainterRenderTest {
             val lightPixelRatio = coloredPixelRatio(lightFrame, MinLightThemeColorChannel)
             assertTrue("浅色主题必须在隐藏前真实绘制，浅色像素比例=$lightPixelRatio",
                 lightPixelRatio >= MinColoredPixelRatio)
-            awaitProductionFrame { changedPixelRatio(lightFrame, it) >= MinChangedPixelRatio }
+            awaitChangedFrameIfAnimatorsEnabled(lightFrame)
             composeRule.runOnIdle { visible.value = false }
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.onNodeWithTag(ProductionTag).assertDoesNotExist()
@@ -239,7 +240,7 @@ class BgEffectPainterRenderTest {
             val reopenedDarkPixelRatio = darkPixelRatio(reopenedDarkFrame)
             assertTrue("深色主题重显后必须真实绘制，深色像素比例=$reopenedDarkPixelRatio",
                 reopenedDarkPixelRatio >= MinColoredPixelRatio)
-            awaitProductionFrame { changedPixelRatio(reopenedDarkFrame, it) >= MinChangedPixelRatio }
+            awaitChangedFrameIfAnimatorsEnabled(reopenedDarkFrame)
         }
     }
 
@@ -284,6 +285,16 @@ class BgEffectPainterRenderTest {
             }
         } finally {
             if (cover.exists()) check(cover.delete())
+        }
+    }
+
+    /**
+     * 系统关动画时生产只渲染一帧静态背景（b194448），画面不会继续变化；
+     * 此时深/浅帧比例断言已能排除旧帧与宿主丢失，只在动画开启时等动态变化
+     */
+    private fun awaitChangedFrameIfAnimatorsEnabled(frame: ImageBitmap) {
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            awaitProductionFrame { changedPixelRatio(frame, it) >= MinChangedPixelRatio }
         }
     }
 

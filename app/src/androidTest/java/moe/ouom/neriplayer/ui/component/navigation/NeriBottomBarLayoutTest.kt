@@ -86,8 +86,12 @@ class NeriBottomBarLayoutTest {
         val image = composeRule.onNodeWithTag(BottomBarTag).captureToImage()
         val pixels = image.toPixelMap()
         val edgeOffset = (image.height / 48).coerceAtLeast(2)
-        val topCorner = pixels[edgeOffset, edgeOffset]
-        val edgeBody = pixels[edgeOffset, image.height / 2]
+        // 表面有 16dp 水平边距（DockBarHorizontalMargin，与 MiniPlayer 同宽对齐），
+        // 采样须进到边距内侧约 2dp：240dp 盒宽下 18dp = 宽度的 3/40；
+        // 顶角若改成大圆角，该点仍落在圆角外，判别力保留
+        val surfaceEdgeX = image.width * 3 / 40
+        val topCorner = pixels[surfaceEdgeX, edgeOffset]
+        val edgeBody = pixels[surfaceEdgeX, image.height / 2]
 
         assertTrue(
             "Bottom bar surface was not rendered over the red background: $edgeBody",

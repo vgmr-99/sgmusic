@@ -92,6 +92,20 @@ gradle.buildFinished { buildResult ->
     }
 
     if (total == 0) {
+        // 没有单测/lint 明细时失败来自质量门禁、编译或配置阶段，
+        // 把失败原因链提升为 annotation，否则面板只剩通用 exit code
+        def causes = []
+        def cause = buildResult.failure
+        while (cause != null && causes.size() < 6) {
+            def msg = (cause.message ?: cause.class.simpleName).readLines()
+                    .find { it.trim() }?.trim()
+            if (msg && !causes.contains(msg)) {
+                causes << msg
+            }
+            cause = cause.cause
+        }
+        causes.each { println "FAILED ${clip(it, 300)}" }
+        causes.take(10).each { println "::error::${esc(clip(it, 170))}" }
         return
     }
     entries.each { println "FAILED ${it.detail}" }

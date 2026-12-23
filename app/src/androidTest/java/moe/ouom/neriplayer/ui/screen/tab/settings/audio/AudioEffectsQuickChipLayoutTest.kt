@@ -75,7 +75,12 @@ class AudioEffectsQuickChipLayoutTest {
         composeRule.waitForIdle()
     }
 
-    private fun assertWrappedRows(group: String, matchers: List<SemanticsMatcher>) {
+    private fun assertWrappedRows(
+        group: String,
+        matchers: List<SemanticsMatcher>,
+        minRows: Int = 2,
+        minGapDp: Float = 7.5f
+    ) {
         val bounds = matchers.map { composeRule.onNode(it).getUnclippedBoundsInRoot() }
         bounds.forEach { bound ->
             assertTrue(
@@ -84,10 +89,10 @@ class AudioEffectsQuickChipLayoutTest {
             )
         }
         val rows = bounds.groupBy { it.top.value }.toSortedMap().values
-        assertTrue("$group must wrap at this width", rows.size > 1)
+        assertTrue("$group must wrap at this width", rows.size >= minRows)
         rows.zipWithNext().forEach { (previous, next) ->
             val gap = next.minOf { it.top.value } - previous.maxOf { it.bottom.value }
-            assertTrue("$group row gap was ${gap}dp", gap >= 7.5f)
+            assertTrue("$group row gap was ${gap}dp", gap >= minGapDp)
         }
     }
 
@@ -97,10 +102,16 @@ class AudioEffectsQuickChipLayoutTest {
     private fun checkSpeedAndPitchRows(style: UiStyle, fontScale: Float) {
         showCard(style, fontScale) {
             val editor = remember { AudioEffectsEditor(AudioOutputRoute.SPEAKER) }
+            // 倍速与音调已拆成两张卡，快捷档位分别在各自卡里
             AudioEffectsSpeedCard(
                 soundState = PlaybackSoundState(speed = 1f, pitch = 1f),
                 settings = AudioEffectsSettings(speedPitchLinked = false),
                 usbExclusive = false,
+                editor = editor
+            )
+            AudioEffectsPitchCard(
+                soundState = PlaybackSoundState(speed = 1f, pitch = 1f),
+                settings = AudioEffectsSettings(speedPitchLinked = false),
                 editor = editor
             )
         }
@@ -110,14 +121,22 @@ class AudioEffectsQuickChipLayoutTest {
             }
         }
 
+        // 标签为紧凑写法（formatSpeedShort/formatSemitonesShort），快捷格固定五列、行距 6dp：
+        // 倍速十档两行，音调五档正好一行
         assertWrappedRows(
             "speed",
             listOf(
-                "0.50x", "0.75x", "0.85x", "0.95x", "1.00x",
-                "1.05x", "1.10x", "1.25x", "1.50x", "2.00x"
-            ).map(::choice)
+                "0.5×", "0.75×", "0.85×", "0.95×", "1×",
+                "1.05×", "1.1×", "1.25×", "1.5×", "2×"
+            ).map(::choice),
+            minGapDp = 5.5f
         )
-        assertWrappedRows("pitch", listOf("-3.0", "-1.0", "0.0", "+1.0", "+3.0").map(::choice))
+        assertWrappedRows(
+            "pitch",
+            listOf("-3", "-1", "0", "+1", "+3").map(::choice),
+            minRows = 1,
+            minGapDp = 5.5f
+        )
     }
 
     private fun checkParametricRows(style: UiStyle, fontScale: Float) {
