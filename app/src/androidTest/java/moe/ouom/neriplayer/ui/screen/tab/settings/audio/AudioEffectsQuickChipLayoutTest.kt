@@ -89,7 +89,7 @@ class AudioEffectsQuickChipLayoutTest {
             )
         }
         // 同行 chip 的 top 可能有亚 dp 差异，按容差聚类成行
-        val rows = mutableListOf<MutableList<androidx.compose.ui.geometry.Rect>>()
+        val rows = mutableListOf<MutableList<androidx.compose.ui.unit.DpRect>>()
         bounds.sortedBy { it.top.value }.forEach { bound ->
             val row = rows.lastOrNull()
             if (row == null || bound.top.value - row.first().top.value > 4f) {
