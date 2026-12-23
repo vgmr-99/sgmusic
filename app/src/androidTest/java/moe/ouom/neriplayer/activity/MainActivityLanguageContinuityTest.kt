@@ -59,6 +59,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.AssumptionViolatedException
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,6 +74,38 @@ class MainActivityLanguageContinuityTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+
+    /**
+     * 当前阶段标记。shard0 失败 annotation 曾为空（failure 元素无 type/message/text），
+     * 说明失败不是带消息的断言/超时，而是无消息断言或 Espresso/Compose 注入类
+     * 空消息异常；所有失败统一在 withPreparedActivity 出口带上本标记再抛，
+     * 下次 annotation 至少能定位到具体步骤。
+     */
+    private var currentStage = "init"
+
+    private fun markStage(stage: String) {
+        currentStage = stage
+    }
+
+    private fun <T> stage(stage: String, block: () -> T): T {
+        markStage(stage)
+        return try {
+            block()
+        } catch (error: AssumptionViolatedException) {
+            throw error
+        } catch (error: Throwable) {
+            throw stagedFailure(stage, error)
+        }
+    }
+
+    private fun stagedFailure(stage: String, error: Throwable): AssertionError {
+        if (error is AssertionError && error.message?.contains("stage=") == true) return error
+        return AssertionError(
+            "stage=$stage, language=${runCatching { LanguageManager.getCurrentLanguage(context) }.getOrNull()}, " +
+                "original=${error.javaClass.name}: ${error.message}",
+            error
+        )
+    }
 
     @Test
     fun onboardingLanguageRoundTripsKeepActivityAndStepAndLocalizeTheNextDialog() =
@@ -177,11 +210,13 @@ class MainActivityLanguageContinuityTest {
             val homeScene = settingsPageTransitionSceneTag(null)
             val languagePage = settingsPageRowTestTag(SettingsPage.Language)
             val detailScene = settingsPageTransitionSceneTag(SettingsPage.Language)
+            markStage("settings-search:wait-home")
             waitForTag(homeScene)
             val search = composeRule.onNode(
                 hasSetTextAction() and hasAnyAncestor(hasTestTag(homeScene))
             )
-            awaitUi { search.isDisplayed() }
+            awaitUi("settings-search:search-field-displayed") { search.isDisplayed() }
+            markStage("settings-search:set-query")
             // 通过真实输入框更新草稿，避免键盘返回事件干扰设置页返回路径
             search.performSemanticsAction(SemanticsActions.SetText) {
                 assertTrue(
@@ -194,10 +229,11 @@ class MainActivityLanguageContinuityTest {
 
             LanguageRoundTrips.forEach { language ->
                 // 转场/重排动画期间行可能尚未稳定显示，条件等待滚动到位后再点
-                awaitUi {
+                awaitUi("settings-search:scroll-to-language-row-${language.code}") {
                     settingsHomeList().performScrollToNode(hasTestTag(languagePage))
                     composeRule.onNodeWithTag(languagePage).isDisplayed()
                 }
+                markStage("settings-search:click-language-row-${language.code}")
                 composeRule.onNodeWithTag(languagePage).assertIsEnabled()
                     .performSemanticsAction(SemanticsActions.OnClick) {
                         assertTrue(
@@ -218,18 +254,26 @@ class MainActivityLanguageContinuityTest {
                 }
                 // 对话框入场动画未完成时选项节点可能未显示，直接点击会落空/抛空断言
                 waitForText(label(option, previous))
+                markStage("settings-search:click-language-option-${language.code}")
                 composeRule.onNodeWithText(label(option, previous)).performClick()
-                awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+                awaitUi("settings-search:dialog-dismissed-${language.code}") {
+                    composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+                }
                 waitForText(label(CoreCommonR.string.language_setting_title, language))
                 waitForTag(detailScene)
+                markStage("settings-search:assert-same-activity-detail-${language.code}")
                 assertSameActivity(scenario, originalActivity)
 
+                markStage("settings-search:press-back-${language.code}")
                 Espresso.pressBack()
                 waitForTag(homeScene)
                 waitForSceneGone(detailScene)
                 assertBluetoothSearchResults(language)
+                markStage("settings-search:assert-same-activity-home-${language.code}")
                 assertSameActivity(scenario, originalActivity)
-                capture("settings-search-${language.code}")
+                stage("settings-search:capture-${language.code}") {
+                    capture("settings-search-${language.code}")
+                }
             }
         }
 
@@ -241,11 +285,12 @@ class MainActivityLanguageContinuityTest {
         val homeScene = settingsPageTransitionSceneTag(null)
         // 返回首页后列表滚动状态恢复在语言行附近，滚回顶部与重组都需条件等待，
         // 不能在 performScrollToIndex 后立即断言（动画/回收期间节点可能未显示）
-        awaitUi {
+        awaitUi("settings-search:results-scroll-top-${language.code}") {
             settingsHomeList().performScrollToIndex(0)
             composeRule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(homeScene)))
                 .isDisplayed()
         }
+        markStage("settings-search:results-query-retained-${language.code}")
         composeRule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(homeScene)))
             .assertIsDisplayed().assertTextEquals(BluetoothSearchQuery)
         val resources = localizedContext(language).resources
@@ -266,10 +311,11 @@ class MainActivityLanguageContinuityTest {
                 ) and hasAnyAncestor(hasTestTag(homeScene))
                 // 搜索结果卡是单个 Lazy item，行在卡内下方时一次 scrollToNode 未必
                 // 把行本身带入视口；条件等待滚动到行真正显示，再做严格文本断言
-                awaitUi {
+                awaitUi("settings-search:result-row-${language.code}-${entry.id}") {
                     settingsHomeList().performScrollToNode(result)
                     composeRule.onNode(result).isDisplayed()
                 }
+                markStage("settings-search:result-assert-${language.code}-${entry.id}")
                 composeRule.onNode(result).assertIsDisplayed().assertTextEquals(title, category)
             }
         } catch (failure: AssertionError) {
@@ -289,8 +335,9 @@ class MainActivityLanguageContinuityTest {
                 failure
             )
         }
+        markStage("settings-search:results-scroll-top-final-${language.code}")
         settingsHomeList().performScrollToIndex(0)
-        awaitUi {
+        awaitUi("settings-search:results-heading-${language.code}") {
             val headings = composeRule.onAllNodes(
                 hasText(label(CoreCommonR.string.settings_title, language)) and
                     hasAnyAncestor(hasTestTag(homeScene))
@@ -303,11 +350,18 @@ class MainActivityLanguageContinuityTest {
         val prefix = InstrumentationRegistry.getArguments().getString("capturePrefix")
             ?.takeIf(String::isNotBlank) ?: return
         val safePrefix = prefix.replace(Regex("[^a-zA-Z0-9_-]"), "-").take(60)
-        val directory = checkNotNull(context.getExternalFilesDir(null))
-        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        val directory = checkNotNull(context.getExternalFilesDir(null)) {
+            "stage=capture-$stage, externalFilesDir 不可用"
+        }
+        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot()) {
+            "stage=capture-$stage, takeScreenshot 返回 null"
+        }
         try {
             File(directory, "$safePrefix-$stage.png").outputStream().use {
-                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                assertTrue(
+                    "stage=capture-$stage, 截图 PNG 压缩应成功",
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                )
             }
         } finally {
             bitmap.recycle()
@@ -345,6 +399,7 @@ class MainActivityLanguageContinuityTest {
         var scenario: ActivityScenario<MainActivity>? = null
         var failure: Throwable? = null
         try {
+            markStage("fixture-setup:onboarding=$onboarding")
             runBlocking {
                 DebugBuildWarningRepository(context).acknowledge()
                 PreviewThemePromptRepository(context).answer(enable = false)
@@ -385,15 +440,25 @@ class MainActivityLanguageContinuityTest {
                     "夹具应钉住国际化开关", false, settings.internationalizationEnabledFlow.first()
                 )
             }
+            markStage("fixture-launch:onboarding=$onboarding")
             val activeScenario = ActivityScenario.launch(MainActivity::class.java)
             scenario = activeScenario
             lateinit var originalActivity: MainActivity
             activeScenario.onActivity { originalActivity = it }
+            markStage("verify:onboarding=$onboarding")
             verify(activeScenario, originalActivity)
-        } catch (error: Throwable) {
+        } catch (error: AssumptionViolatedException) {
             failure = error
             throw error
+        } catch (error: Throwable) {
+            // 空消息异常（无消息断言/注入失败）在此补上最后阶段标记，
+            // 避免 annotation 再次为空；已有 stage= 的失败原样保留
+            val staged = stagedFailure(currentStage, error)
+            failure = staged
+            throw staged
         } finally {
+            val stageBeforeCleanup = currentStage
+            markStage("cleanup:after=$stageBeforeCleanup")
             val cleanupFailures = mutableListOf<Throwable>()
             fun cleanup(action: () -> Unit) {
                 runCatching(action).exceptionOrNull()?.let(cleanupFailures::add)
@@ -438,7 +503,7 @@ class MainActivityLanguageContinuityTest {
             else if (cleanupFailures.isNotEmpty()) {
                 val first = cleanupFailures.first()
                 cleanupFailures.drop(1).forEach(first::addSuppressed)
-                throw first
+                throw stagedFailure(currentStage, first)
             }
         }
     }
@@ -462,7 +527,10 @@ class MainActivityLanguageContinuityTest {
     private fun clickText(resource: Int, language: Language) {
         val text = label(resource, language)
         waitForText(text)
-        awaitUi { composeRule.onNodeWithText(text).assertIsEnabled(); true }
+        awaitUi("click-text-enabled[$text]") {
+            composeRule.onNodeWithText(text).assertIsEnabled(); true
+        }
+        markStage("click-text[$text]")
         composeRule.onNodeWithText(text).performClick()
     }
 
@@ -475,19 +543,35 @@ class MainActivityLanguageContinuityTest {
     private fun textIsDisplayed(resource: Int, language: Language): Boolean =
         composeRule.onNodeWithText(label(resource, language)).isDisplayed()
 
-    private fun waitForText(text: String) = awaitUi { composeRule.onNodeWithText(text).isDisplayed() }
+    private fun waitForText(text: String) =
+        awaitUi("wait-text[$text]") { composeRule.onNodeWithText(text).isDisplayed() }
 
-    private fun waitForTag(tag: String) = awaitUi {
+    private fun waitForTag(tag: String) = awaitUi("wait-tag[$tag]") {
         composeRule.onNodeWithTag(tag, useUnmergedTree = true).isDisplayed()
     }
 
     // AnimatedContent 转场期间新旧场景共存，只等新场景显示会在旧场景未移除时断言
-    private fun waitForSceneGone(tag: String) = awaitUi {
+    private fun waitForSceneGone(tag: String) = awaitUi("wait-scene-gone[$tag]") {
         composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
     }
 
-    private fun awaitUi(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = 30_000L) { runCatching(condition).getOrDefault(false) }
+    private fun awaitUi(stageName: String? = null, condition: () -> Boolean) {
+        val effectiveStage = stageName ?: currentStage
+        markStage(effectiveStage)
+        try {
+            composeRule.waitUntil(timeoutMillis = 30_000L) {
+                runCatching(condition).getOrDefault(false)
+            }
+        } catch (error: AssumptionViolatedException) {
+            throw error
+        } catch (error: Throwable) {
+            throw AssertionError(
+                "stage=$effectiveStage, awaitUi 条件 30s 内未满足, " +
+                    "language=${runCatching { LanguageManager.getCurrentLanguage(context) }.getOrNull()}, " +
+                    "original=${error.javaClass.name}: ${error.message}",
+                error
+            )
+        }
     }
 
     private companion object {

@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.testutil.grantRuntimePermissions
 import moe.ouom.neriplayer.testutil.playbackRuntimePermissions
 import org.junit.After
+import org.junit.AssumptionViolatedException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -53,76 +54,143 @@ class PlaybackFailureLimitTest {
     private var originalRepeatMode = Player.REPEAT_MODE_OFF
     private var originalShuffle = false
 
+    /**
+     * shard2 失败 annotation 为空且超时断言本身带消息，说明失败不在
+     * awaitStoppedWithoutSongChanges 的超时处，而是无消息断言
+     * （isAcknowledged / isPlaying）或 setUp/tearDown 的空消息异常。
+     * 所有阶段统一带 stage= 标记再抛，下次 annotation 可直接定位。
+     */
+    private var currentStage = "init"
+
+    private fun <T> stage(stage: String, block: () -> T): T {
+        currentStage = stage
+        return try {
+            block()
+        } catch (error: AssumptionViolatedException) {
+            throw error
+        } catch (error: Throwable) {
+            if (error is AssertionError && error.message?.contains("stage=") == true) throw error
+            throw AssertionError(
+                "stage=$stage, original=${error.javaClass.name}: ${error.message}, " +
+                    "playWhenReady=${runCatching { PlayerManager.playWhenReadyFlow.value }.getOrNull()}, " +
+                    "isPlaying=${runCatching { PlayerManager.isPlayingFlow.value }.getOrNull()}, " +
+                    "mediaUrl=${runCatching { PlayerManager.currentMediaUrlFlow.value }.getOrNull()}, " +
+                    "currentSong=${runCatching { PlayerManager.currentSongFlow.value?.name }.getOrNull()}, " +
+                    "repeatMode=${runCatching { PlayerManager.repeatModeFlow.value }.getOrNull()}",
+                error
+            )
+        }
+    }
+
     @Before
     fun setUp() {
-        assumeComposeHostAvailable()
-        acceptStartupScreens()
-        grantRuntimePermissions(*playbackRuntimePermissions())
-        composeRule.runOnIdle {
-            PlayerManager.release()
-            PlayerManager.initialize(composeRule.activity.application)
-            originalRepeatMode = PlayerManager.repeatModeFlow.value
-            // shuffle 残留会打乱切歌顺序/计数，钉住顺序播放
-            originalShuffle = PlayerManager.shuffleModeFlow.value
-            PlayerManager.setShuffle(false)
+        stage("setUp:assume-host") { assumeComposeHostAvailable() }
+        stage("setUp:accept-startup-screens") { acceptStartupScreens() }
+        stage("setUp:grant-permissions") {
+            grantRuntimePermissions(*playbackRuntimePermissions())
+        }
+        stage("setUp:player-initialize") {
+            composeRule.runOnIdle {
+                PlayerManager.release()
+                PlayerManager.initialize(composeRule.activity.application)
+                originalRepeatMode = PlayerManager.repeatModeFlow.value
+                // shuffle 残留会打乱切歌顺序/计数，钉住顺序播放
+                originalShuffle = PlayerManager.shuffleModeFlow.value
+                PlayerManager.setShuffle(false)
+            }
         }
     }
 
     @After
     fun tearDown() {
-        observerScope.cancel()
+        // 每步独立 stage 包装并收集失败：某步抛空消息异常不能吞掉后续清理，
+        // 也不能让 annotation 为空；首个失败带 stage 抛出、其余 suppressed
+        val failures = mutableListOf<Throwable>()
+        fun cleanup(stageName: String, action: () -> Unit) {
+            runCatching { stage(stageName, action) }.exceptionOrNull()?.let(failures::add)
+        }
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        try {
-            try {
-                composeRule.activityRule.scenario.close()
-            } finally {
+        cleanup("tearDown:cancel-observer") { observerScope.cancel() }
+        cleanup("tearDown:close-scenario") { composeRule.activityRule.scenario.close() }
+        cleanup("tearDown:stop-service") {
+            instrumentation.runOnMainSync {
+                context.stopService(Intent(context, AudioPlayerService::class.java))
+            }
+            composeRule.waitUntil(15_000L) { !AudioPlayerService.isInstanceActiveForDiagnostics() }
+        }
+        cleanup("tearDown:restore-player-state") {
+            instrumentation.runOnMainSync {
                 try {
-                    instrumentation.runOnMainSync {
-                        context.stopService(Intent(context, AudioPlayerService::class.java))
-                    }
-                    composeRule.waitUntil(15_000L) { !AudioPlayerService.isInstanceActiveForDiagnostics() }
+                    cycleRepeatModeTo(originalRepeatMode)
+                    PlayerManager.setShuffle(originalShuffle)
                 } finally {
-                    instrumentation.runOnMainSync {
-                        try {
-                            cycleRepeatModeTo(originalRepeatMode)
-                            PlayerManager.setShuffle(originalShuffle)
-                        } finally {
-                            PlayerManager.release()
-                        }
-                    }
+                    PlayerManager.release()
                 }
             }
-        } finally {
-            createdFiles.forEach(File::delete)
+        }
+        cleanup("tearDown:delete-files") { createdFiles.forEach(File::delete) }
+        if (failures.isNotEmpty()) {
+            val first = failures.first()
+            failures.drop(1).forEach(first::addSuppressed)
+            throw first
         }
     }
 
     @Test
     fun repeatAllQueueOfUndecodableLocalFilesStopsAtFailureLimit() {
-        val songs = (1..3).map(::createUndecodableLocalSong)
+        val songs = stage("test:create-undecodable-songs") {
+            (1..3).map(::createUndecodableLocalSong)
+        }
         val songChanges = AtomicInteger()
-        composeRule.runOnIdle {
-            cycleRepeatModeTo(Player.REPEAT_MODE_ALL)
-            assertEquals(Player.REPEAT_MODE_ALL, PlayerManager.repeatModeFlow.value)
+        stage("test:set-repeat-all") {
+            composeRule.runOnIdle {
+                cycleRepeatModeTo(Player.REPEAT_MODE_ALL)
+                assertEquals(
+                    "stage=test:set-repeat-all, repeatMode 应切到 REPEAT_MODE_ALL",
+                    Player.REPEAT_MODE_ALL, PlayerManager.repeatModeFlow.value
+                )
+            }
         }
-        observerScope.launch {
-            PlayerManager.currentSongFlow.map { song -> song?.id }.distinctUntilChanged().drop(1)
-                .collect { songChanges.incrementAndGet() }
+        stage("test:start-song-observer") {
+            observerScope.launch {
+                PlayerManager.currentSongFlow.map { song -> song?.id }.distinctUntilChanged().drop(1)
+                    .collect { songChanges.incrementAndGet() }
+            }
         }
-        composeRule.runOnIdle {
-            PlayerManager.playPlaylist(songs, startIndex = 0)
+        stage("test:play-playlist") {
+            composeRule.runOnIdle {
+                PlayerManager.playPlaylist(songs, startIndex = 0)
+            }
         }
 
         // 每首都能解析出本地 URI 但无法解码，循环队列必须在连续失败上限处停止
-        val settledChanges = awaitStoppedWithoutSongChanges(songChanges)
+        val settledChanges = stage("test:await-stopped") {
+            awaitStoppedWithoutSongChanges(songChanges)
+        }
 
-        // 首次进入队列可能从恢复的旧曲目切换一次，其余每次切歌都对应一次失败
-        assertTrue(
-            "expected at most ${MAX_CONSECUTIVE_FAILURES + 1} track switches, got $settledChanges",
-            settledChanges <= MAX_CONSECUTIVE_FAILURES + 1
-        )
-        assertTrue(!PlayerManager.isPlayingFlow.value)
+        stage("test:assert-failure-limit") {
+            // 首次进入队列可能从恢复的旧曲目切换一次，其余每次切歌都对应一次失败
+            assertTrue(
+                "stage=test:assert-failure-limit, expected at most " +
+                    "${MAX_CONSECUTIVE_FAILURES + 1} track switches, got $settledChanges",
+                settledChanges <= MAX_CONSECUTIVE_FAILURES + 1
+            )
+            // 停止条件看的是 playWhenReady/mediaUrl，isPlaying 可能稍晚落下；
+            // 先条件等待再断言，避免瞬时采样把竞态误报成无消息失败
+            runCatching {
+                composeRule.waitUntil(15_000L) { !PlayerManager.isPlayingFlow.value }
+            }
+            assertTrue(
+                "stage=test:assert-failure-limit, 失败上限停止后 isPlaying 应为 false: " +
+                    "isPlaying=${PlayerManager.isPlayingFlow.value}, " +
+                    "playWhenReady=${PlayerManager.playWhenReadyFlow.value}, " +
+                    "mediaUrl=${PlayerManager.currentMediaUrlFlow.value}, " +
+                    "currentSong=${PlayerManager.currentSongFlow.value?.name}, " +
+                    "changes=$settledChanges",
+                !PlayerManager.isPlayingFlow.value
+            )
+        }
     }
 
     /** 切歌间隙也会短暂满足停止条件，因此要求整个静默期内不再切歌 */
@@ -163,20 +231,27 @@ class PlaybackFailureLimitTest {
         val context = composeRule.activity
         val settingsRepository = SettingsRepository(context.applicationContext)
         val warningRepository = DebugBuildWarningRepository(context.applicationContext)
-        runBlocking {
-            warningRepository.acknowledge()
-            assertTrue(warningRepository.isAcknowledged())
-            settingsRepository.setDisclaimerAccepted(true)
-            settingsRepository.setStartupOnboardingCompleted(true)
+        stage("setUp:acknowledge-warning-and-accept-startup") {
+            runBlocking {
+                warningRepository.acknowledge()
+                assertTrue(
+                    "stage=setUp:acknowledge-warning, acknowledge 后 isAcknowledged 应为 true",
+                    warningRepository.isAcknowledged()
+                )
+                settingsRepository.setDisclaimerAccepted(true)
+                settingsRepository.setStartupOnboardingCompleted(true)
+            }
         }
         val mainTabLabel = context.getString(AppR.string.nav_explore)
         val warningTitle = context.getString(R.string.debug_build_warning_title)
-        composeRule.waitUntil(timeoutMillis = STARTUP_SCREEN_TIMEOUT_MS) {
-            composeRule.onAllNodesWithContentDescription(mainTabLabel)
-                .fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithText(warningTitle).fetchSemanticsNodes().isEmpty()
+        stage("setUp:wait-main-tab-without-warning") {
+            composeRule.waitUntil(timeoutMillis = STARTUP_SCREEN_TIMEOUT_MS) {
+                composeRule.onAllNodesWithContentDescription(mainTabLabel)
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText(warningTitle).fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.waitForIdle()
         }
-        composeRule.waitForIdle()
     }
 
     private fun createUndecodableLocalSong(index: Int): SongItem {

@@ -143,7 +143,13 @@ def _simple_name(name: str) -> str:
 def _short_message(failure) -> str:
     lines = (failure.text or "").strip().splitlines()
     first = lines[0].strip() if lines else ""
+    if not first:
+        first = (failure.get("message") or "").strip()
+    if not first and len(lines) > 1:
+        first = lines[1].strip()
     failure_type = failure.get("type") or ""
+    if not first and not failure_type:
+        return "empty failure element (no type/message/text)"
     if failure_type and failure_type not in first:
         first = f"{_simple_name(failure_type)}: {first}" if first else _simple_name(failure_type)
     match = re.match(r"^([\w.$]+):\s+(.*)$", first)

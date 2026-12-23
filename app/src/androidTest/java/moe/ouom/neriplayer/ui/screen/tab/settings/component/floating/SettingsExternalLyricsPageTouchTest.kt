@@ -281,12 +281,13 @@ class SettingsExternalLyricsPageTouchTest {
         touchControl(resource, viewport, target, if (switch) 0.5f else 0.35f)
     }
 
+    /** 返回实际下发的原生触摸点，供 selectOption 失败时区分几何落点与路由问题 */
     private fun touchControl(
         resource: Int,
         viewport: SemanticsNodeInteraction,
         target: SemanticsNodeInteraction,
         xFraction: Float = 0.5f
-    ) {
+    ): Offset {
         // 目标可能已被滚过头回收（节点消失），先滚回可见再等稳定；
         // 顺序反了会在 waitForStableTarget 里等一个不存在的节点直到超时
         swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
@@ -297,10 +298,69 @@ class SettingsExternalLyricsPageTouchTest {
         // 底部控件可能在首次露出后被抬高的迷你播放器/离线提示遮挡；
         // 下发原生触摸前重新滚入安全区并复核，模式同 dragSlider
         swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
-        nativeTap(target, xFraction)
+        // swipeUntilVisible 的精确修正把目标刚好贴到安全区下沿（下滚时底边对齐），
+        // 离线提示/迷你播放器随后抬升或列表残余惯性都会让落点滑到下一行
+        // （render_style 下一行是描边/阴影色板、上一行是文字颜色自定义行）；
+        // 点前把目标居中到安全区中部并再等稳定，落点离相邻行最远
+        centerTargetInSafeArea(target, viewport)
+        waitForStableTarget(target, viewport, requireTarget = true)
+        val tapPoint = nativeTap(target, xFraction)
         composeRule.waitForIdle()
         logTouchGeometry(resource, viewport, "$stage-after", target, xFraction)
         captureOptional("$stage-after")
+        return tapPoint
+    }
+
+    /**
+     * 把目标中心滚到安全区（视口扣除迷你播放器）垂直中部附近。
+     * 列表到顶/到底滚不动时接受仍完整位于安全区内的位置，不在此失败；
+     * 是否真正生效由调用方的偏好断言判定。
+     */
+    private fun centerTargetInSafeArea(
+        target: SemanticsNodeInteraction,
+        viewport: SemanticsNodeInteraction
+    ) {
+        repeat(3) { attempt ->
+            val viewportNode = viewport.fetchSemanticsNode()
+            val viewportBounds = viewportNode.boundsInRoot
+                .translate(viewportNode.positionOnScreen - viewportNode.positionInRoot)
+            val miniTop = composeRule.onNodeWithTag(MiniPlayerTag, useUnmergedTree = true)
+                .fetchSemanticsNode().positionOnScreen.y
+            val clearance = with(viewportNode.layoutInfo.density) { 4.dp.toPx() }
+            val safeBounds = Rect(
+                viewportBounds.left, viewportBounds.top,
+                viewportBounds.right, minOf(viewportBounds.bottom, miniTop) - clearance
+            )
+            val targetBounds = runCatching { target.fetchSemanticsNode().unclippedScreenBounds() }
+                .getOrNull() ?: return
+            val fullyInside = targetBounds.top >= safeBounds.top &&
+                targetBounds.bottom <= safeBounds.bottom
+            // 中心落在安全区中段 40% 内即视为居中；高行（如色板整行）中心本就难以更准
+            val centerBand = safeBounds.height * 0.2f
+            val delta = targetBounds.center.y - safeBounds.center.y
+            Log.i(DiagnosticTag, "density=$fixtureDensityScale, center attempt=${attempt + 1}, " +
+                "target=$targetBounds, safe=$safeBounds, delta=$delta, fullyInside=$fullyInside")
+            if (fullyInside && abs(delta) <= centerBand) return
+            if (!fullyInside) {
+                // 不在安全区内先交给 swipeUntilVisible 拉回，再谈居中
+                swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
+                return@repeat
+            }
+            // delta>0 目标偏下，手指上滑把列表内容上移；距离即 delta 本身，
+            // stopBeforeUp 补静止样本避免抬指后惯性过冲到相邻行
+            val touchSlop = viewportNode.layoutInfo.viewConfiguration.touchSlop
+            val distance = abs(delta) + touchSlop
+            val x = safeBounds.left + 2f
+            val half = distance / 2f * if (delta > 0f) 1f else -1f
+            val start = Offset(x, (safeBounds.center.y + half)
+                .coerceIn(safeBounds.top + 1f, safeBounds.bottom - 1f))
+            val end = Offset(x, (safeBounds.center.y - half)
+                .coerceIn(safeBounds.top + 1f, safeBounds.bottom - 1f))
+            if (abs(start.y - end.y) <= touchSlop) return
+            nativeSwipe(start, end, stopBeforeUp = true)
+            composeRule.waitForIdle()
+            waitForStableTarget(target, viewport, requireTarget = false)
+        }
     }
 
     private fun assertPreference(resource: Int, checked: Boolean) {
@@ -557,12 +617,20 @@ class SettingsExternalLyricsPageTouchTest {
         Log.i(DiagnosticTag, "density=$fixtureDensityScale, phase=$phase")
     }
 
-    private fun nativeTap(target: SemanticsNodeInteraction, xFraction: Float) {
+    private fun nativeTap(target: SemanticsNodeInteraction, xFraction: Float): Offset {
         val node = target.assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+        assertTrue(
+            "原生触摸目标尺寸必须为正: size=${node.size}, positionOnScreen=${node.positionOnScreen}",
+            node.size.width > 0 && node.size.height > 0
+        )
+        // 落点取目标语义 bounds 中心（x 按分数），不依赖选项在行内的相对位置猜测
         val point = node.positionOnScreen + Offset(node.size.width * xFraction, node.size.height / 2f)
+        Log.i(DiagnosticTag, "density=$fixtureDensityScale, nativeTap point=$point, " +
+            "targetPosition=${node.positionOnScreen}, targetSize=${node.size}, xFraction=$xFraction")
         val downTime = SystemClock.uptimeMillis()
         injectTouch(downTime, MotionEvent.ACTION_DOWN, point)
         injectTouch(downTime, MotionEvent.ACTION_UP, point)
+        return point
     }
 
     private fun nativeSwipe(start: Offset, end: Offset, stopBeforeUp: Boolean) {
@@ -724,8 +792,13 @@ class SettingsExternalLyricsPageTouchTest {
         // 被离线提示/迷你播放器抬升遮挡而落空
         swipeUntilVisible(settingRow(title), viewport, avoidMiniPlayer = true)
         val previous = expectedPreferences
+        var lastTap = "not tapped"
         repeat(3) { attempt ->
-            touchControl(title, viewport, target)
+            val tapPoint = touchControl(title, viewport, target)
+            val targetBounds = runCatching {
+                target.fetchSemanticsNode().unclippedScreenBounds()
+            }.getOrNull()
+            lastTap = "attempt=${attempt + 1}, tapPoint=$tapPoint, targetBoundsAfterTap=$targetBounds"
             val applied = runCatching {
                 composeRule.waitUntil(3_000L) {
                     runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected
@@ -737,15 +810,20 @@ class SettingsExternalLyricsPageTouchTest {
             }
             val actual = runBlocking { repository.floatingLyricsPreferencesFlow.first() }
             if (actual != previous) {
-                // 点到了别的选项（偏好已变但不对）不重试，立即带诊断失败
-                expectCompletePreferences(title, expected)
+                // 点到了别的选项（偏好已变但不对）不重试，立即带诊断失败；
+                // 分段选项点中已选中的一侧是 no-op（prefs 不变），走下方落空重试，
+                // 因此走到这里说明落点滑到了相邻行或路由写错了字段
+                expectCompletePreferences(title, expected,
+                    "label=${context.resources.getResourceEntryName(label)}, $lastTap, previous=$previous")
                 return
             }
             Log.w(DiagnosticTag, "resource=${context.resources.getResourceEntryName(title)}, " +
-                "option tap missed (attempt=${attempt + 1}), prefs unchanged, retrying")
+                "label=${context.resources.getResourceEntryName(label)}, " +
+                "option tap missed ($lastTap), prefs unchanged, retrying")
             swipeUntilVisible(settingRow(title), viewport, avoidMiniPlayer = true)
         }
-        expectCompletePreferences(title, expected)
+        expectCompletePreferences(title, expected,
+            "label=${context.resources.getResourceEntryName(label)}, $lastTap, previous=$previous")
     }
 
     private fun selectPositionOrientation(landscape: Boolean, viewport: SemanticsNodeInteraction) {
@@ -808,12 +886,17 @@ class SettingsExternalLyricsPageTouchTest {
         logTouchGeometry(spec.title, viewport, "slider-after", target, if (toEnd) 1f else 0f)
     }
 
-    private fun expectCompletePreferences(resource: Int, expected: FloatingLyricsPreferences) {
+    private fun expectCompletePreferences(
+        resource: Int,
+        expected: FloatingLyricsPreferences,
+        detail: String? = null
+    ) {
         try {
             composeRule.waitUntil(UiTimeoutMs) { runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected }
         } catch (error: Throwable) {
             val actual = runBlocking { repository.floatingLyricsPreferencesFlow.first() }
-            throw AssertionError("resource=${context.resources.getResourceEntryName(resource)}, expected=$expected, actual=$actual", error)
+            throw AssertionError("resource=${context.resources.getResourceEntryName(resource)}, " +
+                "density=$fixtureDensityScale, detail=$detail, expected=$expected, actual=$actual", error)
         }
         assertEquals(expected, runBlocking { repository.floatingLyricsPreferencesFlow.first() })
         assertFalse("所有设置交互都不得启动播放", PlayerManager.isPlayingFlow.value)
