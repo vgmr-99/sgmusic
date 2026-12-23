@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 import android.graphics.Bitmap
 import android.os.Build
 import android.util.Log
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -52,6 +51,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 @RunWith(AndroidJUnit4::class)
 class NowPlayingPassiveCoverOwnershipRenderingTest {
@@ -226,12 +226,19 @@ class NowPlayingPassiveCoverOwnershipRenderingTest {
         assertTrue("$label 必须包含旧图和新图: $color", color.red > 0.02f && color.blue > 0.05f)
 
     private fun assertCrossfade(label: String, color: Color, playTimeMillis: Long) {
-        val fraction = FastOutSlowInEasing.transform((playTimeMillis / 220f).coerceIn(0f, 1f))
-        val expectedRed = (1f - fraction) * (1f - fraction)
+        // 与 PassiveNowPlayingCoverImage 的切歌过渡一致：新图 DurationNormal 淡入，
+        // 旧图 DurationFast 淡出；旧红图再被新蓝图按 (1 - incoming) 遮挡
+        val incoming = NeriMotion.EmphasizedDecelerate.transform(
+            (playTimeMillis.toFloat() / NeriMotion.DurationNormal).coerceIn(0f, 1f)
+        )
+        val outgoingAlpha = 1f - NeriMotion.EmphasizedAccelerate.transform(
+            (playTimeMillis.toFloat() / NeriMotion.DurationFast).coerceIn(0f, 1f)
+        )
+        val expectedRed = outgoingAlpha * (1f - incoming)
         val tolerance = 3f / 255f
-        Log.i(Tag, "crossfade label=$label playTime=$playTimeMillis fraction=$fraction expectedRed=$expectedRed color=$color")
+        Log.i(Tag, "crossfade label=$label playTime=$playTimeMillis incoming=$incoming outgoingAlpha=$outgoingAlpha expectedRed=$expectedRed color=$color")
         assertEquals("$label 旧红图按两层透明度叠加", expectedRed, color.red, tolerance)
-        assertEquals("$label 新蓝图按默认easing淡入", fraction, color.blue, tolerance)
+        assertEquals("$label 新蓝图按 EmphasizedDecelerate 淡入", incoming, color.blue, tolerance)
     }
 
     private fun advance(milliseconds: Long) {

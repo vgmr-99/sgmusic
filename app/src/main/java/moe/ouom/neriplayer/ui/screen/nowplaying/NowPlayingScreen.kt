@@ -1424,7 +1424,8 @@ fun NowPlayingScreen(
                                     playbackSourceType = playbackSourceType,
                                     onPreviewUnavailable = onCoverPreviewUnavailable,
                                     modifier = modifier,
-                                    preferredSize = preferredSize
+                                    preferredSize = preferredSize,
+                                    landscape3dEnabled = lyricsPerspectiveEnabled
                                 )
                             }
                             val portraitTrackIdentity: @Composable () -> Unit = {

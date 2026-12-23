@@ -67,6 +67,11 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.backTargetPage
 // 让设置页从被点条目「由内往外」平滑展开成整页，关闭时收拢回原处。
 internal const val SETTINGS_PAGE_ENTER_DURATION_MS = 350
 internal const val SETTINGS_PAGE_EXIT_DURATION_MS = 300
+// CONTAINER 重叠交叉淡化：新页先淡入、旧页延迟淡出，避免两页同速交叉时中段发灰/露底；
+// 缩放/位移仍走上面的 350/300，sceneAlpha 必须与这里的内容 fade 同曲线。
+internal const val SETTINGS_CONTAINER_FADE_IN_MS = 260
+internal const val SETTINGS_CONTAINER_FADE_OUT_MS = 220
+internal const val SETTINGS_CONTAINER_FADE_OUT_DELAY_MS = 100
 private val SettingsPageEnterEasing = CubicBezierEasing(0.42f, 0f, 0.22f, 1f)
 private val SettingsPageExitEasing = CubicBezierEasing(0.42f, 0f, 0.22f, 1f)
 
@@ -89,10 +94,16 @@ private fun settingsPageContentTransform(
         SettingsTransitionStyle.CONTAINER -> {
             val enterSpec = tween<Float>(durationMillis = SETTINGS_PAGE_ENTER_DURATION_MS, easing = SettingsPageEnterEasing)
             val exitSpec = tween<Float>(durationMillis = SETTINGS_PAGE_EXIT_DURATION_MS, easing = SettingsPageExitEasing)
+            val fadeInSpec = tween<Float>(durationMillis = SETTINGS_CONTAINER_FADE_IN_MS, easing = SettingsPageEnterEasing)
+            val fadeOutSpec = tween<Float>(
+                durationMillis = SETTINGS_CONTAINER_FADE_OUT_MS,
+                delayMillis = SETTINGS_CONTAINER_FADE_OUT_DELAY_MS,
+                easing = SettingsPageExitEasing
+            )
             val enterOffsetSpec = tween<IntOffset>(durationMillis = SETTINGS_PAGE_ENTER_DURATION_MS, easing = SettingsPageEnterEasing)
             val exitOffsetSpec = tween<IntOffset>(durationMillis = SETTINGS_PAGE_EXIT_DURATION_MS, easing = SettingsPageExitEasing)
-            (fadeIn(enterSpec) + scaleIn(enterSpec, initialScale = 0.85f) + slideIn(enterOffsetSpec) { offset })
-                .togetherWith(fadeOut(exitSpec) + scaleOut(exitSpec, targetScale = 0.85f) + slideOut(exitOffsetSpec) { offset })
+            (fadeIn(fadeInSpec) + scaleIn(enterSpec, initialScale = 0.85f) + slideIn(enterOffsetSpec) { offset })
+                .togetherWith(fadeOut(fadeOutSpec) + scaleOut(exitSpec, targetScale = 0.85f) + slideOut(exitOffsetSpec) { offset })
         }
         // 共享轴：真·水平推挤——新页从右缘推入 30% 宽，旧页同时向左滑出，方向感最强。
         SettingsTransitionStyle.SHARED_AXIS -> {
@@ -166,7 +177,11 @@ private fun rememberSettingsSceneChrome(
     // 圆形揭示：遮罩从被点条目圆心扩散，比缩放更"挖洞"的揭示感
     val reveal = transition.animateFloat(
         transitionSpec = {
-            if (targetState == EnterExitState.Visible) {
+            // 非圆形揭示风格不使用遮罩：瞬时到位，避免无谓动画占用转场/延迟场景清理；
+            // 仍保持 animateFloat 注册不变，只改 spec。
+            if (style != SettingsTransitionStyle.CIRCULAR_REVEAL) {
+                tween(0)
+            } else if (targetState == EnterExitState.Visible) {
                 tween(SETTINGS_PAGE_ENTER_DURATION_MS + 120, easing = SettingsPageEnterEasing)
             } else {
                 tween(SETTINGS_PAGE_EXIT_DURATION_MS, easing = SettingsPageExitEasing)
@@ -177,7 +192,10 @@ private fun rememberSettingsSceneChrome(
     // 高度缩放：离场页面向 0.32 的暗度沉底，进入页面保持全亮，强化"沉入下层"
     val dim = transition.animateFloat(
         transitionSpec = {
-            if (targetState == EnterExitState.Visible) {
+            // 非高度缩放风格不压暗：瞬时到位；仍保持 animateFloat 注册不变，只改 spec。
+            if (style != SettingsTransitionStyle.ELEVATION_SCALE) {
+                tween(0)
+            } else if (targetState == EnterExitState.Visible) {
                 tween(SETTINGS_PAGE_ENTER_DURATION_MS, easing = SettingsPageEnterEasing)
             } else {
                 tween(SETTINGS_PAGE_EXIT_DURATION_MS, easing = SettingsPageExitEasing)
@@ -253,10 +271,25 @@ internal fun SettingsPageTransitionHost(
     ) { page ->
         val sceneAlpha = transition.animateFloat(
             transitionSpec = {
+                // 玻璃场景透明度必须与内容 fade 同曲线：CONTAINER 用交叉淡化常量，
+                // 其余风格保持 350/300。
                 if (targetState == EnterExitState.Visible) {
+                    if (transitionStyle == SettingsTransitionStyle.CONTAINER) {
+                        tween(
+                            durationMillis = SETTINGS_CONTAINER_FADE_IN_MS,
+                            easing = SettingsPageEnterEasing
+                        )
+                    } else {
+                        tween(
+                            durationMillis = SETTINGS_PAGE_ENTER_DURATION_MS,
+                            easing = SettingsPageEnterEasing
+                        )
+                    }
+                } else if (transitionStyle == SettingsTransitionStyle.CONTAINER) {
                     tween(
-                        durationMillis = SETTINGS_PAGE_ENTER_DURATION_MS,
-                        easing = SettingsPageEnterEasing
+                        durationMillis = SETTINGS_CONTAINER_FADE_OUT_MS,
+                        delayMillis = SETTINGS_CONTAINER_FADE_OUT_DELAY_MS,
+                        easing = SettingsPageExitEasing
                     )
                 } else {
                     tween(durationMillis = SETTINGS_PAGE_EXIT_DURATION_MS, easing = SettingsPageExitEasing)

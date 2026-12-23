@@ -553,7 +553,8 @@ class SettingsPageTransitionTest {
                                 splitLayout = false,
                                 isolateAdvancedGlassTransitions = true,
                                 backEnabled = false,
-                                onBack = {}
+                                onBack = {},
+                                transitionStyleOverride = SettingsTransitionStyle.CONTAINER
                             ) { page ->
                                 val sceneOpacity = LocalAdvancedGlassSceneOpacity.current
                                 SideEffect { opacityGetters[page] = sceneOpacity }

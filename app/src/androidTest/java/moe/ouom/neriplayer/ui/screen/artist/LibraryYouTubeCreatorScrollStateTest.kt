@@ -13,14 +13,16 @@ import androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRan
 import androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAncestors
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -157,17 +159,14 @@ class LibraryYouTubeCreatorScrollStateTest {
                     it.uiState.value.detail != null
                 }
             }
-            compose.onNodeWithText(context.getString(CoreCommonR.string.library_tab_favorite))
-                .performClick()
-            compose.onNodeWithText(context.getString(CoreCommonR.string.library_favorite_tab_artists))
-                .performClick()
-            compose.onNode(
-                hasText(context.getString(CoreCommonR.string.library_artist_platform_youtube)).and(
-                    SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
-                )
-            )
-                .performClick()
-            compose.onNodeWithText(creators[0].title).performClick()
+            clickText(context.getString(CoreCommonR.string.library_tab_favorite))
+            clickText(context.getString(CoreCommonR.string.library_favorite_tab_artists))
+            val youtubePlatform = hasText(
+                context.getString(CoreCommonR.string.library_artist_platform_youtube)
+            ).and(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            awaitFullyDisplayed(youtubePlatform)
+            compose.onNode(youtubePlatform).performClick()
+            clickText(creators[0].title, scrollIntoView = true)
             waitForText("A horizontal item 0")
 
             compose.onNodeWithText("A horizontal item 0")
@@ -176,6 +175,9 @@ class LibraryYouTubeCreatorScrollStateTest {
             val savedHorizontalOffset = horizontalOffset()
             compose.onNode(verticalList).performScrollToIndex(12)
             compose.waitUntil(SCROLL_TIMEOUT_MS) { verticalOffset() > 0f }
+            // 不用 performScrollTo（会改动待验证的滚动 offset）：等目标完全入窗、
+            // 滚动动画停稳后再采样 savedVerticalOffset 并点击
+            awaitFullyDisplayed(hasText("Related creator B"))
             val savedVerticalOffset = verticalOffset()
             compose.onNodeWithText("Related creator B").performClick()
 
@@ -188,6 +190,7 @@ class LibraryYouTubeCreatorScrollStateTest {
             val savedBHorizontalOffset = horizontalOffset()
             compose.onNode(verticalList).performScrollToIndex(12)
             compose.waitUntil(SCROLL_TIMEOUT_MS) { verticalOffset() > 0f }
+            awaitFullyDisplayed(hasText("B section playlist 11"))
             val savedBVerticalOffset = verticalOffset()
             compose.onNodeWithText("B section playlist 11").performClick()
 
@@ -209,14 +212,14 @@ class LibraryYouTubeCreatorScrollStateTest {
             assertVerticalOffset(savedVerticalOffset)
             goBack()
             waitForText(creators[1].title)
-            compose.onNodeWithText(creators[1].title).performClick()
+            clickText(creators[1].title, scrollIntoView = true)
             assertVerticalOffset(savedBVerticalOffset)
             compose.onNode(verticalList).performScrollToIndex(0)
             assertHorizontalOffset(savedBHorizontalOffset)
             goBack()
 
             waitForText(creators[0].title)
-            compose.onNodeWithText(creators[0].title).performClick()
+            clickText(creators[0].title, scrollIntoView = true)
             assertVerticalOffset(savedVerticalOffset)
             compose.onNode(verticalList).performScrollToIndex(0)
             assertHorizontalOffset(savedHorizontalOffset)
@@ -244,9 +247,39 @@ class LibraryYouTubeCreatorScrollStateTest {
         compose.waitForIdle()
     }
 
+    /**
+     * 等唯一匹配节点 bounds 完全进入窗口再返回：页面转场/滚动动画期间节点可能
+     * 只露出一部分（甚至与上一页同名节点并存），此时 performClick 会点偏或点到
+     * 正在退出的页面。只等待、不滚动，不改变待验证的滚动 offset。
+     */
+    private fun awaitFullyDisplayed(matcher: SemanticsMatcher) {
+        compose.waitUntil(SCROLL_TIMEOUT_MS) {
+            val node = compose.onAllNodes(matcher).fetchSemanticsNodes().singleOrNull()
+                ?: return@waitUntil false
+            val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            val bounds = node.boundsInRoot
+            bounds.width > 0f && bounds.height > 0f &&
+                bounds.left >= root.left && bounds.top >= root.top &&
+                bounds.right <= root.right && bounds.bottom <= root.bottom
+        }
+        compose.waitForIdle()
+    }
+
+    private fun clickText(text: String, scrollIntoView: Boolean = false) {
+        if (scrollIntoView) {
+            compose.waitUntil(SCROLL_TIMEOUT_MS) {
+                compose.onAllNodesWithText(text).fetchSemanticsNodes().size == 1
+            }
+            compose.onNodeWithText(text).performScrollTo()
+        }
+        awaitFullyDisplayed(hasText(text))
+        compose.onNodeWithText(text).performClick()
+    }
+
     private fun goBack() {
-        compose.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_back))
-            .performClick()
+        val back = hasContentDescription(context.getString(CoreCommonR.string.cd_back))
+        awaitFullyDisplayed(back)
+        compose.onNode(back).performClick()
         compose.waitForIdle()
     }
 

@@ -74,8 +74,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -885,14 +883,17 @@ internal fun NowPlayingCoverPanel(
     onPreviewUnavailable: () -> Unit,
     modifier: Modifier,
     preferredSize: Dp? = null,
-    coverFlight: NowPlayingLyricsCoverFlight? = null
+    coverFlight: NowPlayingLyricsCoverFlight? = null,
+    landscape3dEnabled: Boolean = true,
+    edgeFeatherEnabled: Boolean? = null
 ) {
     val viewport = currentNowPlayingCoverViewport()
     NowPlayingCoverSizedPanel(
         owner, source, song, previewSessionKey, offlineMode,
         sharedTransitionScope, animatedVisibilityScope, showSourceBadge,
         animateSourceBadge, playbackSourceType, onPreviewUnavailable,
-        viewport, modifier, preferredSize, coverFlight
+        viewport, modifier, preferredSize, coverFlight,
+        landscape3dEnabled, edgeFeatherEnabled
     )
 }
 
@@ -913,7 +914,9 @@ private fun NowPlayingCoverSizedPanel(
     viewport: NowPlayingCoverViewport,
     modifier: Modifier,
     preferredSize: Dp?,
-    coverFlight: NowPlayingLyricsCoverFlight?
+    coverFlight: NowPlayingLyricsCoverFlight?,
+    landscape3dEnabled: Boolean,
+    edgeFeatherEnabled: Boolean?
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(modifier = modifier) {
@@ -926,11 +929,9 @@ private fun NowPlayingCoverSizedPanel(
         }
         val requestSizePx = with(density) { coverSize.roundToPx().coerceAtLeast(256) }
         val sharedCoverFlight = LocalSharedCoverFlight.current
-        val settingsRepo = remember { AppContainer.settingsRepo }
-        val landscape3dEnabled by settingsRepo.nowPlayingLandscape3dEnabledFlow
-            .collectAsStateWithLifecycle(initialValue = true)
         // 横屏封面四边羽化，融入背景；徽标留在羽化层外，避免被边缘渐隐吃掉
-        val featherCoverEdges = viewport.landscape && landscape3dEnabled
+        // edgeFeatherEnabled 非空时覆盖 landscape3dEnabled（测试夹具可单独关羽化）
+        val featherCoverEdges = viewport.landscape && (edgeFeatherEnabled ?: landscape3dEnabled)
         Box(
             modifier = Modifier
                 .align(Alignment.Center)

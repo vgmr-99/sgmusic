@@ -715,8 +715,36 @@ class SettingsExternalLyricsPageTouchTest {
         expected: FloatingLyricsPreferences
     ) {
         val target = settingRow(title).onChildren().filterToOne(hasText(checkNotNull(labels[label])))
-        swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
-        touchControl(title, viewport, target)
+        // 标题随状态切换（如阴影颜色→描边颜色）时，偏好落盘早于 UI 重组；
+        // 先条件等待标题行出现，否则目标缺失会被误判为滚过头而向上乱滚
+        composeRule.waitUntil(UiTimeoutMs) {
+            runCatching { settingRow(title).fetchSemanticsNode() }.isSuccess
+        }
+        // 整行滚入迷你播放器上方安全区再点选项，避免色板第二行贴着安全区下沿
+        // 被离线提示/迷你播放器抬升遮挡而落空
+        swipeUntilVisible(settingRow(title), viewport, avoidMiniPlayer = true)
+        val previous = expectedPreferences
+        repeat(3) { attempt ->
+            touchControl(title, viewport, target)
+            val applied = runCatching {
+                composeRule.waitUntil(3_000L) {
+                    runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected
+                }
+            }.isSuccess
+            if (applied) {
+                expectCompletePreferences(title, expected)
+                return
+            }
+            val actual = runBlocking { repository.floatingLyricsPreferencesFlow.first() }
+            if (actual != previous) {
+                // 点到了别的选项（偏好已变但不对）不重试，立即带诊断失败
+                expectCompletePreferences(title, expected)
+                return
+            }
+            Log.w(DiagnosticTag, "resource=${context.resources.getResourceEntryName(title)}, " +
+                "option tap missed (attempt=${attempt + 1}), prefs unchanged, retrying")
+            swipeUntilVisible(settingRow(title), viewport, avoidMiniPlayer = true)
+        }
         expectCompletePreferences(title, expected)
     }
 

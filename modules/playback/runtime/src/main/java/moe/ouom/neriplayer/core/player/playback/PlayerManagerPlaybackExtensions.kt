@@ -109,10 +109,8 @@ private val playbackAutoSkipPolicy = PlaybackAutoSkipPolicy(BiliPlaybackAutoSkip
 internal fun PlayerManager.cancelVolumeFadeImpl(resetToFull: Boolean = false) {
     val hadActiveFade = volumeFadeJob?.isActive == true
     if (hadActiveFade || resetToFull) {
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "cancelVolumeFade: hadActiveFade=$hadActiveFade, resetToFull=$resetToFull, currentSong=${_currentSongFlow.value?.name}"
-        )
+        NPLogger.d("NERI-PlayerManager", "cancelVolumeFade: hadActiveFade=$hadActiveFade, " +
+            "resetToFull=$resetToFull, currentSong=${_currentSongFlow.value?.name}")
     }
     volumeFadeJob?.cancel()
     volumeFadeJob = null
@@ -126,10 +124,8 @@ internal fun PlayerManager.cancelVolumeFadeImpl(resetToFull: Boolean = false) {
 internal fun PlayerManager.cancelPendingPauseRequestImpl(resetVolumeToFull: Boolean = false) {
     val hadPendingPause = pendingPauseJob?.isActive == true
     if (hadPendingPause || resetVolumeToFull) {
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "cancelPendingPauseRequest: hadPendingPause=$hadPendingPause, resetVolumeToFull=$resetVolumeToFull, currentSong=${_currentSongFlow.value?.name}"
-        )
+        NPLogger.d("NERI-PlayerManager", "cancelPendingPauseRequest: hadPendingPause=$hadPendingPause, " +
+            "resetVolumeToFull=$resetVolumeToFull, currentSong=${_currentSongFlow.value?.name}")
     }
     pendingPauseJob?.cancel()
     pendingPauseJob = null
@@ -248,10 +244,8 @@ internal fun PlayerManager.restoreAudioRouteMuteImpl() {
         if (!isPlayerInitialized()) return@runPlayerActionOnMainThread
         player.volume = restoreVolume.coerceIn(0f, 1f)
         schedulePlaybackRuntimeWatchdog(reason = "audio_route_mute_restored")
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "restoreAudioRouteMuteImpl(): restoredVolume=$restoreVolume, currentSong=${_currentSongFlow.value?.name}"
-        )
+        NPLogger.d("NERI-PlayerManager", "restoreAudioRouteMuteImpl(): restoredVolume=$restoreVolume, " +
+            "currentSong=${_currentSongFlow.value?.name}")
     }
 }
 
@@ -360,10 +354,9 @@ internal fun PlayerManager.preparePlayerForManagedStart(plan: PlaybackStartPlan)
         plan = plan,
         usbExclusivePlaybackEnabled = usbExclusivePlaybackEnabled
     )
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "preparePlayerForManagedStart: useFadeIn=${effectivePlan.useFadeIn}, fadeDurationMs=${effectivePlan.fadeDurationMs}, initialVolume=${effectivePlan.initialVolume}, currentSong=${_currentSongFlow.value?.name}"
-    )
+    NPLogger.d("NERI-PlayerManager", "preparePlayerForManagedStart: useFadeIn=${effectivePlan.useFadeIn}, " +
+        "fadeDurationMs=${effectivePlan.fadeDurationMs}, initialVolume=${effectivePlan.initialVolume}, " +
+        "currentSong=${_currentSongFlow.value?.name}")
     player.playWhenReady = false
     player.volume = volumeWhileAudioRouteMuted(effectivePlan.initialVolume)
 }
@@ -391,10 +384,8 @@ internal suspend fun PlayerManager.fadeOutCurrentPlaybackIfNeeded(
     if (startVolume <= 0f) {
         return
     }
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "fadeOutCurrentPlaybackIfNeeded: durationMs=$durationMs, startVolume=$startVolume, currentSong=${_currentSongFlow.value?.name}"
-    )
+    NPLogger.d("NERI-PlayerManager", "fadeOutCurrentPlaybackIfNeeded: durationMs=$durationMs, " +
+        "startVolume=$startVolume, currentSong=${_currentSongFlow.value?.name}")
 
     val steps = fadeStepsFor(durationMs)
     if (steps <= 0) return
@@ -415,10 +406,8 @@ internal suspend fun PlayerManager.fadeOutCurrentPlaybackIfNeeded(
             player.volume = 0f
         }
     }
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "fadeOutCurrentPlaybackIfNeeded completed: durationMs=$durationMs, currentSong=${_currentSongFlow.value?.name}"
-    )
+    NPLogger.d("NERI-PlayerManager", "fadeOutCurrentPlaybackIfNeeded completed: durationMs=$durationMs, " +
+        "currentSong=${_currentSongFlow.value?.name}")
 }
 
 internal fun PlayerManager.startPlayerPlaybackWithFade(plan: PlaybackStartPlan) {
@@ -428,10 +417,9 @@ internal fun PlayerManager.startPlayerPlaybackWithFade(plan: PlaybackStartPlan) 
         plan = plan,
         usbExclusivePlaybackEnabled = usbExclusivePlaybackEnabled
     )
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "startPlayerPlaybackWithFade: useFadeIn=${effectivePlan.useFadeIn}, fadeDurationMs=${effectivePlan.fadeDurationMs}, initialVolume=${effectivePlan.initialVolume}, currentSong=${_currentSongFlow.value?.name}"
-    )
+    NPLogger.d("NERI-PlayerManager", "startPlayerPlaybackWithFade: useFadeIn=${effectivePlan.useFadeIn}, " +
+        "fadeDurationMs=${effectivePlan.fadeDurationMs}, initialVolume=${effectivePlan.initialVolume}, " +
+        "currentSong=${_currentSongFlow.value?.name}")
     runPlayerActionOnMainThread {
         if (!isPlayerInitialized()) return@runPlayerActionOnMainThread
         if (usbExclusivePlaybackEnabled && !isUsbExclusiveNativePlaybackStable()) {
@@ -1201,29 +1189,20 @@ internal fun PlayerManager.playImpl(
 internal fun PlayerManager.handleTrackEndedIfNeededImpl(source: String) {
     val currentKey = currentTrackEndKey()
     if (!admitTrackEnd(source, currentKey)) return
-    NPLogger.d(
-        "NERI-PlayerManager",
-        "开始处理曲目结束事件: source=$source, key=$currentKey, index=$currentIndex, queueSize=${currentPlaylist.size}"
-    )
+    NPLogger.d("NERI-PlayerManager", "开始处理曲目结束事件: source=$source, key=$currentKey, " +
+        "index=$currentIndex, queueSize=${currentPlaylist.size}")
     playbackStatsOwner.onTrackEnded(writesEnabled = initialized)
-    // 不可解码文件会以 STATE_ENDED 零进度结束，走正常结束路径永不计数，
-    // repeat-all 下无限循环；无进度结束按播放失败计数并走失败推进。
-    // stats 已在上方先记录，避免切歌后统计归属错位。
-    val progressed = playbackProgressAdvanceReported ||
-        player.currentPosition - playbackProgressBaselinePositionMs >
-            PlayerManager.STARTUP_STALL_POSITION_TOLERANCE_MS
-    if (!progressed && resumePlaybackRequested) {
+    // 不可解码文件以 STATE_ENDED 零进度结束，走正常结束路径永不计数，repeat-all 下无限循环。
+    // 只认进度 tick 上报的真实推进：结束时 currentPosition 等于时长（提取器可只报时长不出样本），
+    // 用它判进度会被绕过；也不以 resumePlaybackRequested 为门槛，焦点丢失等回调会先清掉它，
+    // 而正常结束路径本来就会切歌续播，门槛只会让失败漏计。stats 已先记录，避免归属错位。
+    if (!playbackProgressAdvanceReported) {
         consecutivePlayFailures++
-        NPLogger.w(
-            "NERI-PlayerManager",
-            "曲目无进度结束，按播放失败处理: source=$source, key=$currentKey, " +
-                "consecutivePlayFailures=$consecutivePlayFailures"
-        )
+        NPLogger.w("NERI-PlayerManager", "曲目无进度结束，按播放失败处理: source=$source, " +
+            "key=$currentKey, consecutivePlayFailures=$consecutivePlayFailures")
         if (consecutivePlayFailures >= PlayerManager.MAX_CONSECUTIVE_FAILURES) {
             stopPlaybackPreservingQueue(clearMediaUrl = true)
-        } else {
-            advanceAfterPlaybackFailure(source = "track_ended_without_progress")
-        }
+        } else advanceAfterPlaybackFailure(source = "track_ended_without_progress")
         return
     }
     handleTrackEnded()
@@ -1238,32 +1217,23 @@ private fun PlayerManager.admitTrackEnd(source: String, currentKey: String): Boo
 }
 
 private fun PlayerManager.acceptTrackEndIdentity(source: String, currentKey: String): Boolean {
-    if (isDuplicateTrackEnd(currentKey)) {
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "忽略重复的曲目结束事件: source=$source, key=$currentKey"
-        )
-        return false
-    }
-    return true
+    // 同 key 去重只在过近窗口内成立：无时间界的丢弃会让同曲目合法重播（repeat-all 单曲/
+    // 队列内重复曲目且上次推进未装载新媒体时）被永久吞掉，失败上限永远凑不齐
+    val duplicate = isDuplicateTrackEnd(currentKey) &&
+        SystemClock.elapsedRealtime() - lastTrackEndHandledAtMs < 500L
+    if (duplicate) NPLogger.d("NERI-PlayerManager", "忽略重复的曲目结束事件: source=$source, key=$currentKey")
+    return !duplicate
 }
 
 private fun PlayerManager.isDuplicateTrackEnd(currentKey: String): Boolean =
-    shouldSkipDuplicateTrackEnd(
-        repeatOne = repeatModeSetting == Player.REPEAT_MODE_ONE,
-        lastHandledKey = lastHandledTrackEndKey,
-        currentKey = currentKey
-    )
+    shouldSkipDuplicateTrackEnd(repeatModeSetting == Player.REPEAT_MODE_ONE, lastHandledTrackEndKey, currentKey)
 
 private fun PlayerManager.acceptTrackEndTiming(source: String, currentKey: String): Boolean {
     val now = SystemClock.elapsedRealtime()
-    // 只丢弃同一曲目的过近重复事件；不同曲目快速连续结束（如连续不可解码）
-    // 必须逐首计数，否则失败上限永远凑不齐
+    // 只丢弃同一曲目的过近重复事件；不同曲目快速连续结束（如连续不可解码）必须逐首计数
     if (now - lastTrackEndHandledAtMs < 500L && currentKey == lastHandledTrackEndKey) {
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "忽略过近的曲目结束事件: source=$source, key=$currentKey, delta=${now - lastTrackEndHandledAtMs}ms"
-        )
+        NPLogger.d("NERI-PlayerManager", "忽略过近的曲目结束事件: source=$source, key=$currentKey, " +
+            "delta=${now - lastTrackEndHandledAtMs}ms")
         return false
     }
     lastHandledTrackEndKey = currentKey

@@ -202,7 +202,8 @@ class NowPlayingCoverTrackStabilityRenderingTest {
                                             this@SharedTransitionLayout, this@AnimatedVisibility,
                                             true, false, PlaybackSourceType.LOCAL, {},
                                             Modifier.size(200.dp).onSizeChanged { measuredSizes += it },
-                                            preferredSize = 200.dp
+                                            preferredSize = 200.dp,
+                                            edgeFeatherEnabled = false
                                         )
                                     }
                                 }

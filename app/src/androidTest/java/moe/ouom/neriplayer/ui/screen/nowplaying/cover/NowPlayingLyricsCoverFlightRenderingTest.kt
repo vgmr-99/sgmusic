@@ -6,7 +6,6 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.VectorConverter
@@ -60,6 +59,7 @@ import moe.ouom.neriplayer.testutil.FittedTestViewport
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
 import moe.ouom.neriplayer.ui.screen.host.rememberHostPredictiveBackTransition
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -249,7 +249,8 @@ class NowPlayingLyricsCoverFlightRenderingTest {
             val reference = composeRule.runOnIdle {
                 TargetBasedAnimation(
                     animationSpec = spring<Rect>(
-                        stiffness = Spring.StiffnessMediumLow,
+                        dampingRatio = NeriMotion.SmoothDamping,
+                        stiffness = NeriMotion.SmoothStiffness,
                         visibilityThreshold = Rect.VisibilityThreshold
                     ),
                     typeConverter = Rect.VectorConverter,
@@ -601,7 +602,7 @@ class NowPlayingLyricsCoverFlightRenderingTest {
                 val visibleReturn = returning.mapNotNull { it.pixelBounds }
                 val span = (if (immersiveMode) ImmersiveCoverSizeDp else CoverSizeDp) - 64f * 0.6f
                 // 临界阻尼 spring 的峰值速度随距离增长，反向时为保留的速度留出余量
-                val maximumStep = span * sqrt(Spring.StiffnessMediumLow.toDouble()).toFloat() /
+                val maximumStep = span * sqrt(NeriMotion.SmoothStiffness.toDouble()).toFloat() /
                     E.toFloat() * FrameMillis / 1_000f * 1.5f + GeometryToleranceDp
                 val observedStep = visibleReturn.zipWithNext().maxOfOrNull { (previous, current) ->
                     boundsError(previous, current)

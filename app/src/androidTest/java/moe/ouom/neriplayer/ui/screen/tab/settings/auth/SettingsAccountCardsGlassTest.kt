@@ -38,6 +38,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
@@ -300,13 +301,19 @@ class SettingsAccountCardsGlassTest {
 
     private fun assertFallbackPixels() {
         SettingsAccountPlatform.entries.forEach { platform ->
-            val node = composeRule.onNodeWithTag("settingsAccountCard:${platform.key}").assertIsDisplayed()
+            // 靠下卡片可能在可视区外：逐卡滚入视口再断言像素，避免截到屏外/空白
+            val node = composeRule.onNodeWithTag("settingsAccountCard:${platform.key}")
+                .performScrollTo().assertIsDisplayed()
             val image = node.captureToImage()
             val pixels = image.toPixelMap()
             val y = (image.width * 0.025f).toInt().coerceAtLeast(2)
             val sample = pixels[image.width / 2, y]
             assertTrue("${platform.key} 应保留Material回退背景", colorDistance(sample, fallbackColor) < 0.025f)
         }
+        // 滚回首卡，恢复后续断言/点击预期的初始滚动位置
+        composeRule.onNodeWithTag("settingsAccountCard:${SettingsAccountPlatform.entries.first().key}")
+            .performScrollTo()
+        composeRule.waitForIdle()
     }
 
     private fun fixtureAccounts(): List<SettingsAccountCardUiState> = SettingsAccountPlatform.entries.map { platform ->

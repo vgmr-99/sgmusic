@@ -181,6 +181,7 @@ class MainActivityLanguageContinuityTest {
             val search = composeRule.onNode(
                 hasSetTextAction() and hasAnyAncestor(hasTestTag(homeScene))
             )
+            awaitUi { search.isDisplayed() }
             // 通过真实输入框更新草稿，避免键盘返回事件干扰设置页返回路径
             search.performSemanticsAction(SemanticsActions.SetText) {
                 assertTrue(
@@ -192,8 +193,12 @@ class MainActivityLanguageContinuityTest {
             assertBluetoothSearchResults(Language.CHINESE)
 
             LanguageRoundTrips.forEach { language ->
-                settingsHomeList().performScrollToNode(hasTestTag(languagePage))
-                composeRule.onNodeWithTag(languagePage).performScrollTo().assertIsEnabled()
+                // 转场/重排动画期间行可能尚未稳定显示，条件等待滚动到位后再点
+                awaitUi {
+                    settingsHomeList().performScrollToNode(hasTestTag(languagePage))
+                    composeRule.onNodeWithTag(languagePage).isDisplayed()
+                }
+                composeRule.onNodeWithTag(languagePage).assertIsEnabled()
                     .performSemanticsAction(SemanticsActions.OnClick) {
                         assertTrue(
                             "语言设置行 OnClick 语义动作应被消费: " +
@@ -211,9 +216,12 @@ class MainActivityLanguageContinuityTest {
                 } else {
                     CoreCommonR.string.language_display_english
                 }
+                // 对话框入场动画未完成时选项节点可能未显示，直接点击会落空/抛空断言
+                waitForText(label(option, previous))
                 composeRule.onNodeWithText(label(option, previous)).performClick()
                 awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
                 waitForText(label(CoreCommonR.string.language_setting_title, language))
+                waitForTag(detailScene)
                 assertSameActivity(scenario, originalActivity)
 
                 Espresso.pressBack()
@@ -231,7 +239,13 @@ class MainActivityLanguageContinuityTest {
 
     private fun assertBluetoothSearchResults(language: Language) {
         val homeScene = settingsPageTransitionSceneTag(null)
-        settingsHomeList().performScrollToIndex(0)
+        // 返回首页后列表滚动状态恢复在语言行附近，滚回顶部与重组都需条件等待，
+        // 不能在 performScrollToIndex 后立即断言（动画/回收期间节点可能未显示）
+        awaitUi {
+            settingsHomeList().performScrollToIndex(0)
+            composeRule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(homeScene)))
+                .isDisplayed()
+        }
         composeRule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(homeScene)))
             .assertIsDisplayed().assertTextEquals(BluetoothSearchQuery)
         val resources = localizedContext(language).resources
@@ -250,9 +264,13 @@ class MainActivityLanguageContinuityTest {
                     SemanticsProperties.Text,
                     listOf(AnnotatedString(title), AnnotatedString(category))
                 ) and hasAnyAncestor(hasTestTag(homeScene))
-                settingsHomeList().performScrollToNode(result)
-                composeRule.onNode(result).performScrollTo().assertIsDisplayed()
-                    .assertTextEquals(title, category)
+                // 搜索结果卡是单个 Lazy item，行在卡内下方时一次 scrollToNode 未必
+                // 把行本身带入视口；条件等待滚动到行真正显示，再做严格文本断言
+                awaitUi {
+                    settingsHomeList().performScrollToNode(result)
+                    composeRule.onNode(result).isDisplayed()
+                }
+                composeRule.onNode(result).assertIsDisplayed().assertTextEquals(title, category)
             }
         } catch (failure: AssertionError) {
             runCatching { settingsHomeList().performScrollToIndex(1) }

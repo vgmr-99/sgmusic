@@ -140,7 +140,15 @@ class PlaybackFailureLimitTest {
             val stopped = !PlayerManager.playWhenReadyFlow.value &&
                 PlayerManager.currentMediaUrlFlow.value == null
             if (stopped && nowMs - quietSinceMs >= QUIET_PERIOD_MS) return currentChanges
-            assertTrue("playback kept switching tracks: changes=$currentChanges", nowMs < deadline)
+            assertTrue(
+                "playback did not stop at failure limit: changes=$currentChanges, " +
+                    "playWhenReady=${PlayerManager.playWhenReadyFlow.value}, " +
+                    "isPlaying=${PlayerManager.isPlayingFlow.value}, " +
+                    "mediaUrl=${PlayerManager.currentMediaUrlFlow.value}, " +
+                    "currentSong=${PlayerManager.currentSongFlow.value?.name}, " +
+                    "repeatMode=${PlayerManager.repeatModeFlow.value}",
+                nowMs < deadline
+            )
             Thread.sleep(POLL_INTERVAL_MS)
         }
     }
