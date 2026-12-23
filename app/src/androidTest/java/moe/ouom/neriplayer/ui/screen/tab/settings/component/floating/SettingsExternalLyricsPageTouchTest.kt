@@ -1048,28 +1048,105 @@ class SettingsExternalLyricsPageTouchTest {
         val toEnd = abs(range.current - range.range.endInclusive) > 0.0001f
         val next = if (toEnd) range.range.endInclusive else range.range.start
         val fraction = ((range.current - range.range.start) / (range.range.endInclusive - range.range.start))
-            .coerceIn(0.05f, 0.95f)
+            .coerceIn(0f, 1f)
+        // 与 touchControl 同理先居中：swipeUntilVisible 的精确修正把滑杆底边
+        // 贴到安全区下沿，迷你播放器/离线提示随后抬升或列表残余惯性都会让
+        // DOWN 落到遮挡物/相邻行，或在拖动中途移动滑杆触发 LazyColumn 取消
+        // 子手势，preview 永远不到端点。居中后落点离安全区两沿最远。
+        if (!centerTargetInSafeArea(target, viewport)) {
+            swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
+        }
+        waitForStableTargetBounded(target, viewport, requireTarget = true)
         logTouchGeometry(spec.title, viewport, "slider-before", target, fraction)
-        // 离线提示可能在诊断期间抬高迷你播放器，下发手势前重新确认目标没有被遮挡
-        val touchNode = swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
-        val start = touchNode.positionOnScreen + Offset(touchNode.size.width * fraction, touchNode.size.height / 2f)
-        val end = touchNode.positionOnScreen + Offset(
-            if (toEnd) touchNode.size.width - 1f else 1f, touchNode.size.height / 2f)
+        // 诊断/居中期间目标仍可能微移，下发手势前以最新节点几何为准
+        val touchNode = target.fetchSemanticsNode()
+        val bounds = checkNotNull(touchNode.unclippedScreenBounds()) {
+            "dragSlider 目标未放置: resource=${resourceName(spec.title)}"
+        }
+        // Clean 滑杆 thumb 直径 24dp，thumb 中心行程为 [left+r, right-r]；
+        // 起点落在 thumb 中心而非 fraction*width（后者在 fraction 偏离 0.5
+        // 时偏离 thumb 中心达 r 量级）。终点过冲到节点外 thumb 直径+touchSlop：
+        // Slider 的 draggable 会吞掉 touchSlop 量级的首段位移，只拖到节点
+        // 边缘时交付位移可能不足以把连续值（steps=0）推到端点；过冲仍在
+        // 窗口内，指针捕获下 MOVE 继续交付给滑杆，值钳位在端点。
+        val thumbRadiusPx = with(touchNode.layoutInfo.density) { 12.dp.toPx() }
+        val touchSlopPx = touchNode.layoutInfo.viewConfiguration.touchSlop
+        val overshootPx = thumbRadiusPx * 2f + touchSlopPx
+        val screenWidthPx = context.resources.displayMetrics.widthPixels.toFloat()
+        val startX = bounds.left + thumbRadiusPx +
+            fraction * (bounds.width - thumbRadiusPx * 2f).coerceAtLeast(0f)
+        var endX = if (toEnd) {
+            (bounds.right + overshootPx).coerceAtMost(screenWidthPx - 2f)
+        } else {
+            (bounds.left - overshootPx).coerceAtLeast(1f)
+        }
+        // 纵向锁定：全程 y 恒等于滑杆中心，纯水平位移使 LazyColumn 的
+        // 纵向 scrollable 永不越过 touchSlop 抢占手势
+        val centerY = bounds.center.y
+        val start = Offset(startX, centerY)
+        var end = Offset(endX, centerY)
+        Log.i(DiagnosticTag, "dragSlider resource=${resourceName(spec.title)}, density=$fixtureDensityScale, " +
+            "bounds=$bounds, start=$start, end=$end, fraction=$fraction, toEnd=$toEnd, next=$next, " +
+            "range=${range.range}, steps=${range.steps}, thumbRadiusPx=$thumbRadiusPx, " +
+            "touchSlopPx=$touchSlopPx, overshootPx=$overshootPx, screenWidthPx=$screenWidthPx")
+        fun previewCurrent(): Float? = runCatching {
+            target.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        }.getOrNull()
+        fun previewAtEndpoint(): Boolean =
+            previewCurrent()?.let { abs(it - next) < 0.0001f } == true
         val downTime = SystemClock.uptimeMillis()
         var released = false
         try {
             injectTouch(downTime, MotionEvent.ACTION_DOWN, start)
-            for (step in 1..12) {
-                SystemClock.sleep(20L)
-                injectTouch(downTime, MotionEvent.ACTION_MOVE, start + (end - start) * (step / 12f))
+            // DOWN 后停留让按压/拖动识别建立，再分段纯水平移动
+            SystemClock.sleep(120L)
+            val moveSteps = 24
+            for (step in 1..moveSteps) {
+                SystemClock.sleep(16L)
+                val x = start.x + (end.x - start.x) * (step / moveSteps.toFloat())
+                injectTouch(downTime, MotionEvent.ACTION_MOVE, Offset(x, centerY))
+            }
+            // 终点停留并补静止 MOVE，消掉末段速度，避免抬指前值被惯性带离端点
+            SystemClock.sleep(200L)
+            injectTouch(downTime, MotionEvent.ACTION_MOVE, end)
+            Log.i(DiagnosticTag, "dragSlider resource=${resourceName(spec.title)}, after drag " +
+                "current=${previewCurrent()}, next=$next, end=$end")
+            // 指下有界补推：拖动已激活但交付位移仍差一截（slop 吞噬/帧丢失）
+            // 时继续向端点外推；DOWN 落空时补推无副作用，最终仍由下方
+            // 精确端点等待带诊断失败，不掩盖落空问题
+            var extraPushes = 0
+            while (!previewAtEndpoint() && extraPushes < 2) {
+                val pushedX = if (toEnd) {
+                    (endX + overshootPx).coerceAtMost(screenWidthPx - 2f)
+                } else {
+                    (endX - overshootPx).coerceAtLeast(1f)
+                }
+                if (abs(pushedX - endX) < 1f) break
+                extraPushes++
+                val pushSteps = 8
+                for (step in 1..pushSteps) {
+                    SystemClock.sleep(16L)
+                    val x = endX + (pushedX - endX) * (step / pushSteps.toFloat())
+                    injectTouch(downTime, MotionEvent.ACTION_MOVE, Offset(x, centerY))
+                }
+                endX = pushedX
+                end = Offset(endX, centerY)
+                SystemClock.sleep(200L)
+                injectTouch(downTime, MotionEvent.ACTION_MOVE, end)
+                Log.i(DiagnosticTag, "dragSlider resource=${resourceName(spec.title)}, " +
+                    "extraPush=$extraPushes, current=${previewCurrent()}, next=$next, end=$end")
+                // 给语义树一小段有界时间反映补推结果，超时继续下一轮/最终等待
+                runCatching {
+                    composeRule.waitUntil(timeoutMillis = 2_000L) { previewAtEndpoint() }
+                }
             }
             waitUntilLabeled(
-                label = "dragSlider-preview: resource=${resourceName(spec.title)} " +
-                    "preview current reaches endpoint while finger down",
+                // label 保持短，annotation 截断时诊断快照的 current/next 仍可见
+                label = "dragSlider-preview: ${resourceName(spec.title)}",
                 diagnostic = {
-                    "current=${runCatching {
-                        target.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
-                    }.getOrNull()}, next=$next, range=${range.range}, steps=${range.steps}, toEnd=$toEnd"
+                    "current=${previewCurrent()}, next=$next, start=$start, end=$end, " +
+                        "bounds=$bounds, range=${range.range}, steps=${range.steps}, toEnd=$toEnd, " +
+                        "extraPushes=$extraPushes, preview current must reach endpoint while finger down"
                 }
             ) {
                 abs(target.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current - next) < 0.0001f
