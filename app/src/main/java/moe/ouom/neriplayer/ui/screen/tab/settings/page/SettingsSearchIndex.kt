@@ -380,8 +380,6 @@ private val PersonalizationPlaybackInfoTargets = setOf(
 private val PersonalizationPlaybackControlTargets = setOf(
     "setting:nowplaying_keep_screen_on",
     "setting:nowplaying_toolbar_dock_enabled",
-    "setting:nowplaying_background_flow_enabled",
-    "setting:nowplaying_landscape_3d_enabled",
     "setting:nowplaying_control_placement",
     "setting:nowplaying_control_size",
     "setting:lyrics_control_size"
@@ -1032,8 +1030,6 @@ private val SettingSearchAliases = mapOf(
     ),
     "nowplaying_keep_screen_on" to listOf("screen on", "wakelock", "changliang"),
     "nowplaying_toolbar_dock_enabled" to listOf("toolbar", "dock", "controls"),
-    "nowplaying_background_flow_enabled" to listOf("background", "flow", "cover", "blur", "liudong", "背景流动"),
-    "nowplaying_landscape_3d_enabled" to listOf("landscape", "3d", "perspective", "tilt", "hengping", "透视"),
     "nowplaying_cover_lyrics_enabled" to listOf("cover lyrics", "fengmian geci", "lrc"),
     "nowplaying_progress_show_quality_switch" to listOf("quality switch", "progress", "jindutiao"),
     "nowplaying_progress_show_audio_codec" to listOf("codec", "aac", "flac", "bianma"),

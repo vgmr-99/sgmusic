@@ -42,6 +42,34 @@ class PlaybackQualityOwnerTest {
         owner.changeCurrentPlaybackQuality(" EXHIGH ")
         runCurrent()
         assertEquals(listOf(PlaybackAudioSource.NETEASE to "exhigh"), port.persisted)
+        // 选档后必须立刻重解析当前歌曲；只写偏好不刷新会让当前这首一直停在旧档位
+        assertEquals(listOf(PlaybackAudioSource.NETEASE to "quality_changed:exhigh"), port.refreshed)
+    }
+
+    @Test
+    fun `changing quality persists before refreshing the active song`() = runTest {
+        val events = mutableListOf<String>()
+        val port = object : PlaybackQualityPort {
+            override fun currentAudioSource(): PlaybackAudioSource = PlaybackAudioSource.ACCOUNT_DIRECT
+            override suspend fun persistPreferredQuality(source: PlaybackAudioSource, key: String) {
+                events += "persist:${source.name}:$key"
+            }
+            override suspend fun refreshCurrentSong(source: PlaybackAudioSource, reason: String) {
+                events += "refresh:${source.name}:$reason"
+            }
+        }
+        val owner = PlaybackQualityOwner(backgroundScope, port)
+        owner.changeCurrentPlaybackQuality("flac")
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                "persist:ACCOUNT_DIRECT:flac",
+                "refresh:ACCOUNT_DIRECT:quality_changed:flac"
+            ),
+            events
+        )
+        assertEquals("flac", owner.lxPreferredQuality)
     }
 
     @Test

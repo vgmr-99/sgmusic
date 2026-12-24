@@ -45,6 +45,25 @@ class PlaybackMediaItemFactoryTest {
     }
 
     @Test
+    fun `platform search cache key follows lx quality so switching quality misses old cache`() {
+        val platformSong = song(channelId = "kugou", audioId = "abc", album = "album")
+        val reads = mutableListOf<String>()
+        val key = PlaybackMediaItemFactory.cacheKey(
+            song = platformSong,
+            context = context,
+            youtubeQualityOverride = null,
+            youtubePreferM4a = false,
+            neteaseFallbackEnabled = { true },
+            youtubeQuality = { reads += "youtube"; "very_high" },
+            biliQuality = { reads += "bili"; "lossless" },
+            neteaseQuality = { reads += "netease"; "exhigh" },
+            lxQuality = { reads += "lx"; "flac" }
+        )
+        assertEquals("platform-kugou-abc-flac", key)
+        assertEquals(listOf("lx"), reads)
+    }
+
+    @Test
     fun `youtube and bili metadata fallback keep stable cache identities`() {
         val qualityReads = mutableListOf<String>()
         assertEquals(

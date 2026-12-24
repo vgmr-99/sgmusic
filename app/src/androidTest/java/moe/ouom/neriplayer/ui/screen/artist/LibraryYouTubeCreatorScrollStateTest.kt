@@ -161,12 +161,6 @@ class LibraryYouTubeCreatorScrollStateTest {
                 .performClick()
             compose.onNodeWithText(context.getString(CoreCommonR.string.library_favorite_tab_artists))
                 .performClick()
-            compose.onNode(
-                hasText(context.getString(CoreCommonR.string.library_artist_platform_youtube)).and(
-                    SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
-                )
-            )
-                .performClick()
             compose.onNodeWithText(creators[0].title).performClick()
             waitForText("A horizontal item 0")
 

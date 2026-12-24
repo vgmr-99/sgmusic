@@ -84,7 +84,6 @@ import moe.ouom.neriplayer.ui.component.playback.PlaybackSourceBadge
 import moe.ouom.neriplayer.ui.component.playback.PlaybackSourceType
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingLyricsSharedTransitionElement
-import moe.ouom.neriplayer.ui.screen.nowplaying.coverEdgeFeather
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmap
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.util.media.PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
@@ -926,11 +925,6 @@ private fun NowPlayingCoverSizedPanel(
         }
         val requestSizePx = with(density) { coverSize.roundToPx().coerceAtLeast(256) }
         val sharedCoverFlight = LocalSharedCoverFlight.current
-        val settingsRepo = remember { AppContainer.settingsRepo }
-        val landscape3dEnabled by settingsRepo.nowPlayingLandscape3dEnabledFlow
-            .collectAsStateWithLifecycle(initialValue = true)
-        // 横屏封面四边羽化，融入背景；徽标留在羽化层外，避免被边缘渐隐吃掉
-        val featherCoverEdges = viewport.landscape && landscape3dEnabled
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -938,11 +932,7 @@ private fun NowPlayingCoverSizedPanel(
                 // the source badge rides with the artwork, so it hides while the artwork flies
                 .graphicsLayer { alpha = nowPlayingCoverArtworkAlpha(sharedCoverFlight) }
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (featherCoverEdges) Modifier.coverEdgeFeather() else Modifier)
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 NowPlayingCoverPanelImage(
                     owner = owner,
                     content = NowPlayingCoverPanelImageContent(source, offlineMode, requestSizePx),

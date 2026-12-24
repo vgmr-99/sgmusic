@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +37,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,6 +103,32 @@ fun PlatformCollectionDetailScreen(
     )
     val ui by viewModel.uiState.collectAsState()
     val miniPlayerHeight = LocalMiniPlayerHeight.current
+    val scope = rememberCoroutineScope()
+    val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
+    val favorites by favoriteRepo.favorites.collectAsStateWithLifecycle()
+    val favoriteId = remember(sourceTag, kind, rawId) {
+        platformCollectionFavoriteId(sourceTag, kind == PlatformCollectionKind.ALBUM, rawId)
+    }
+    val favoriteSource = remember(sourceTag, kind) {
+        platformCollectionFavoriteSource(sourceTag, kind == PlatformCollectionKind.ALBUM)
+    }
+    val isFavorite = remember(favorites, favoriteId, favoriteSource) {
+        favoriteRepo.isFavorite(favoriteId, favoriteSource)
+    }
+    // 收藏后曲目加载完成，同步刷新已保存的曲目，保证媒体库里点开能直接播放
+    LaunchedEffect(isFavorite, ui.tracks, title, coverUrl, subtitle) {
+        if (!isFavorite || ui.tracks.isEmpty()) return@LaunchedEffect
+        favoriteRepo.updateFavoriteMeta(
+            id = favoriteId,
+            name = title,
+            coverUrl = coverUrl,
+            trackCount = ui.tracks.size,
+            source = favoriteSource,
+            playlistId = rawId,
+            subtitle = subtitle.takeIf { it.isNotBlank() },
+            songs = ui.tracks.map { it.toSongItem() }
+        )
+    }
 
     LaunchedEffect(sourceTag, kind, rawId, title, subtitle) {
         viewModel.start(
@@ -122,6 +155,35 @@ fun PlatformCollectionDetailScreen(
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(CoreCommonR.string.cd_back)
+                        )
+                    }
+                },
+                actions = {
+                    HapticIconButton(onClick = {
+                        scope.launch {
+                            if (isFavorite) {
+                                favoriteRepo.removeFavorite(favoriteId, favoriteSource)
+                            } else {
+                                favoriteRepo.addFavorite(
+                                    id = favoriteId,
+                                    name = title,
+                                    coverUrl = coverUrl,
+                                    trackCount = ui.tracks.size,
+                                    source = favoriteSource,
+                                    playlistId = rawId,
+                                    subtitle = subtitle.takeIf { it.isNotBlank() },
+                                    songs = ui.tracks.map { it.toSongItem() }
+                                )
+                            }
+                        }
+                    }) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (isFavorite) {
+                                stringResource(CoreCommonR.string.action_unfavorite)
+                            } else {
+                                stringResource(CoreCommonR.string.action_favorite_playlist)
+                            }
                         )
                     }
                 },
@@ -343,4 +405,27 @@ private fun PlatformCollectionEmptyBlock(
             )
         }
     }
+}
+
+/** 平台歌单/专辑收藏来源：与平台 channelId 对齐，媒体库按平台显示标签。 */
+internal fun platformCollectionFavoriteSource(sourceTag: String, isAlbum: Boolean): String =
+    "${sourceTag.trim().lowercase()}${if (isAlbum) "Album" else ""}"
+
+/**
+ * 平台歌单/专辑的稳定收藏 ID。平台 rawId 多数不是纯数字（QQ 歌单是数字、酷狗/汽水是长串），
+ * 统一取 SHA-256 前 8 字节，避免与网易云 / B 站 / YouTube 的收藏 ID 冲突。
+ */
+internal fun platformCollectionFavoriteId(
+    sourceTag: String,
+    isAlbum: Boolean,
+    rawId: String
+): Long {
+    val key = "${platformCollectionFavoriteSource(sourceTag, isAlbum)}:$rawId"
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(key.toByteArray(Charsets.UTF_8))
+        .take(8)
+        .toByteArray()
+    var id = 0L
+    digest.forEach { byte -> id = (id shl 8) or (byte.toLong() and 0xff) }
+    return if (id == 0L) 1L else id
 }

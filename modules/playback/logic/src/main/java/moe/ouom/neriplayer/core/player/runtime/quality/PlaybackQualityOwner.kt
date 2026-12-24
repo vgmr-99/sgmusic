@@ -56,7 +56,15 @@ class PlaybackQualityOwner(
         // 立即更新内存态：否则弹窗回退选中项永远显示默认值（LX 默认 320k），
         // 且重复点同一档会被上面的守卫直接吞掉，看着像"点了没反应"。
         setPreferredQuality(source, key)
-        scope.launch { port.persistPreferredQuality(source, key) }
+        // 关键：选档后必须自己触发一次当前歌曲重解析。
+        // 不能指望设置仓库 Flow 回收器：它在比较 previousQuality 时读到的
+        // 已经是 setPreferredQuality 提前改写后的新值，previous == q，
+        // 刷新被静默吞掉，当前这首就一直停在旧档位（"换音质切不过去"）。
+        refreshJobs.remove(source)?.cancel()
+        refreshJobs[source] = scope.launch {
+            port.persistPreferredQuality(source, key)
+            port.refreshCurrentSong(source, "quality_changed:$key")
+        }
     }
 
     fun scheduleRefresh(source: PlaybackAudioSource, reason: String) {

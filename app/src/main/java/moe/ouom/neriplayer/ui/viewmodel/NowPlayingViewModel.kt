@@ -53,11 +53,20 @@ import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.platform.netease.encyclopedia.SongEncyclopediaRepository
 import moe.ouom.neriplayer.platform.netease.encyclopedia.SongEncyclopediaResult
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseArtistsFromSongDetail
+import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.concurrent.RequestGeneration
 
 private const val YOUTUBE_MUSIC_CREATOR_SEARCH_LIMIT = 8
+private const val PLATFORM_SWITCH_TAG = "NowPlayingViewModel"
+
+/** 播放页切换平台的结果。 */
+sealed interface PlatformSwitchOutcome {
+    data class Switched(val platform: SearchSource, val song: SongItem) : PlatformSwitchOutcome
+    data class NotFound(val platform: SearchSource) : PlatformSwitchOutcome
+    data class Failed(val platform: SearchSource, val message: String) : PlatformSwitchOutcome
+}
 
 private val YouTubeMusicArtistSeparator = Regex(
     pattern = """\s+(?:/|&|x|feat\.?|featuring|ft\.?)\s+|[、,，;；]\s*""",
@@ -347,6 +356,49 @@ class NowPlayingViewModel : ViewModel() {
     }
 
     fun cancelMetadataApplication() = metadataApplicationOwner.cancel()
+
+    // ---------- 播放页切换播放平台 ----------
+
+    private var platformSwitchJob: Job? = null
+
+    /**
+     * 用当前歌曲去目标平台重新搜索并替换当前播放项（保持队列与播放进度）。
+     *
+     * 回调在 ViewModel 主线程作用域触发；若中途取消（关闭弹窗/切歌）不会回调。
+     */
+    fun switchCurrentSongPlatform(
+        original: SongItem,
+        target: SearchSource,
+        onFinished: (PlatformSwitchOutcome) -> Unit
+    ) {
+        platformSwitchJob?.cancel()
+        platformSwitchJob = viewModelScope.launch {
+            val outcome = try {
+                val matched = searchSongOnPlatformForSwitch(original, target)
+                if (matched == null) {
+                    PlatformSwitchOutcome.NotFound(target)
+                } else {
+                    val resumePositionMs = PlayerManager.playbackPositionFlow.value.coerceAtLeast(0L)
+                    PlayerManager.replaceCurrentInQueueAndPlay(
+                        song = matched,
+                        resumePositionMs = resumePositionMs
+                    )
+                    PlatformSwitchOutcome.Switched(target, matched)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                NPLogger.w(PLATFORM_SWITCH_TAG, "switch platform failed: target=$target", e)
+                PlatformSwitchOutcome.Failed(target, e.message.orEmpty())
+            }
+            onFinished(outcome)
+        }
+    }
+
+    fun cancelPlatformSwitch() {
+        platformSwitchJob?.cancel()
+        platformSwitchJob = null
+    }
 
     fun downloadSong(context: Context, song: SongItem) {
         GlobalDownloadManager.startDownload(context, song)

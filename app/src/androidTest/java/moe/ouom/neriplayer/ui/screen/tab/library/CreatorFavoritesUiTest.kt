@@ -26,23 +26,15 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_BILI_ARTIST
@@ -53,20 +45,13 @@ import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.ui.screen.artist.CreatorFollowButton
 import moe.ouom.neriplayer.ui.theme.NeriTheme
-import moe.ouom.neriplayer.ui.feedback.AppFeedbackHostEffect
-import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
-import moe.ouom.neriplayer.ui.feedback.NeriSnackbarTestTag
-import moe.ouom.neriplayer.ui.viewmodel.tab.FollowedArtistImportUiState
-import moe.ouom.neriplayer.ui.viewmodel.tab.FollowedArtistImportViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.io.IOException
 import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
@@ -120,7 +105,7 @@ class CreatorFavoritesUiTest {
                             )
                             FavoritePlaylistList(
                                 listState = rememberLazyListState(),
-                                onHotPlaylistClick = {}, onNeteasePlaylistClick = {},
+                                onNeteasePlaylistClick = {},
                                 onNeteaseAlbumClick = {},
                                 onNeteaseArtistClick = { opened = "netease:${it.id}" },
                                 onBiliPlaylistClick = {}, onYouTubeMusicPlaylistClick = {},
@@ -135,12 +120,8 @@ class CreatorFavoritesUiTest {
             compose.onNodeWithText(context.getString(CoreCommonR.string.library_favorite_tab_artists)).performClick()
             compose.onNodeWithText("Creator 1").assertIsDisplayed().performClick()
             compose.runOnIdle { assertEquals("netease:$TEST_CREATOR_ID", opened) }
-            compose.onAllNodesWithText(context.getString(CoreCommonR.string.library_artist_platform_bili))[0].performClick()
             compose.onNodeWithText("Creator 2").assertIsDisplayed().performClick()
-            compose.onNodeWithText("Creator 1").assertDoesNotExist()
             compose.runOnIdle { assertEquals("bili:$TEST_CREATOR_ID", opened) }
-            compose.onNodeWithText(context.getString(CoreCommonR.string.library_artist_import)).assertDoesNotExist()
-            compose.onAllNodesWithText(context.getString(CoreCommonR.string.library_artist_platform_youtube))[0].performClick()
             compose.onNodeWithText("Creator 3").assertIsDisplayed().performClick()
             compose.runOnIdle { assertEquals("youtube:UCsynthetic-creator", opened) }
             capture("creator-follows-light.png")
@@ -191,97 +172,6 @@ class CreatorFavoritesUiTest {
             }
         } finally {
             runBlocking { sources.forEach { repository.removeFavorite(id, it) } }
-        }
-    }
-
-    @Test
-    fun offlineAndLoadingPreventImportWhilePlatformSelectionRemainsAvailable() {
-        var selected = FavoriteArtistPlatform.NETEASE
-        var importCalls = 0
-        setChineseContent {
-            var offline by remember { mutableStateOf(true) }
-            var platform by remember { mutableStateOf(FavoriteArtistPlatform.NETEASE) }
-            MaterialTheme {
-                Column {
-                    FavoriteArtistPlatformHeader(
-                        selected = platform, count = 2,
-                        onSelect = { platform = it; selected = it; offline = false },
-                        importState = if (offline) FollowedArtistImportUiState() else
-                            FollowedArtistImportUiState(FAVORITE_SOURCE_YOUTUBE_ARTIST, loading = true),
-                        onImport = { importCalls++ }, offlineMode = offline, editMode = false
-                    )
-                }
-            }
-        }
-        compose.onNodeWithText(context.getString(CoreCommonR.string.library_artist_import)).assertIsNotEnabled()
-        compose.onNodeWithText(context.getString(CoreCommonR.string.library_artist_platform_youtube)).performClick()
-        compose.onNodeWithText(context.getString(CoreCommonR.string.library_artist_import_loading)).assertIsNotEnabled()
-        compose.runOnIdle {
-            assertEquals(FavoriteArtistPlatform.YOUTUBE, selected)
-            assertEquals(0, importCalls)
-        }
-    }
-
-    @Test
-    fun remoteImportResultsAppearInSnackbarAndDoNotReplayOnPlatformChanges() {
-        var resultCount = 2
-        var fail = false
-        val importViewModel = FollowedArtistImportViewModel(
-            application = context.applicationContext as Application,
-            loadArtists = {
-                if (fail) throw IOException("synthetic failure")
-                emptyList()
-            },
-            mergeArtists = { _, _, _ -> resultCount },
-            currentAccount = { "synthetic account" },
-            ioDispatcher = Dispatchers.Main.immediate
-        )
-        val snackbar = SnackbarHostState()
-        try {
-            setChineseContent {
-                NeriTheme(
-                    followSystemDark = false, forceDark = false,
-                    dynamicColor = false, seedColorHex = "7D5260"
-                ) {
-                    AppFeedbackHostEffect(snackbar)
-                    Box(Modifier.fillMaxSize()) {
-                        FavoritePlaylistList(
-                            listState = rememberLazyListState(),
-                            onHotPlaylistClick = {}, onNeteasePlaylistClick = {},
-                            onNeteaseAlbumClick = {}, onNeteaseArtistClick = {},
-                            onBiliPlaylistClick = {}, onYouTubeMusicPlaylistClick = {},
-                            onBiliUploaderClick = {}, onYouTubeMusicCreatorClick = {},
-                            offlineMode = false, importViewModel = importViewModel
-                        )
-                        NeriSnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
-                    }
-                }
-            }
-            compose.onNodeWithText(context.getString(CoreCommonR.string.library_favorite_tab_artists)).performClick()
-            val results = listOf(
-                context.resources.getQuantityString(CoreCommonR.plurals.library_artist_import_success, 2, 2),
-                context.getString(CoreCommonR.string.library_artist_import_no_new),
-                context.getString(CoreCommonR.string.library_artist_import_failed)
-            )
-            results.forEachIndexed { index, message ->
-                compose.runOnIdle { resultCount = if (index == 0) 2 else 0; fail = index == 2 }
-                compose.onNodeWithText(context.getString(CoreCommonR.string.library_artist_import)).performClick()
-                compose.waitUntil(5_000) { snackbar.currentSnackbarData?.visuals?.message == message }
-                compose.onNodeWithTag(NeriSnackbarTestTag).assertIsDisplayed()
-                compose.onNode(hasText(message) and hasAnyAncestor(hasTestTag(NeriSnackbarTestTag)))
-                    .assertIsDisplayed()
-                compose.runOnIdle {
-                    assertNull(importViewModel.uiState.value.importedCount)
-                    assertNull(importViewModel.uiState.value.error)
-                    snackbar.currentSnackbarData?.dismiss()
-                }
-                compose.waitUntil(5_000) { snackbar.currentSnackbarData == null }
-                compose.onNodeWithText(context.getString(CoreCommonR.string.library_artist_platform_bili)).performClick()
-                compose.onNodeWithText(context.getString(CoreCommonR.string.library_tab_netease)).performClick()
-                compose.onNodeWithTag(NeriSnackbarTestTag).assertDoesNotExist()
-            }
-        } finally {
-            importViewModel.viewModelScope.cancel()
         }
     }
 

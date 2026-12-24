@@ -59,7 +59,6 @@ import moe.ouom.neriplayer.ui.screen.artist.NeteaseArtistDetailScreen
 import moe.ouom.neriplayer.ui.screen.artist.BiliUploaderDetailScreen
 import moe.ouom.neriplayer.ui.screen.artist.YouTubeMusicCreatorNavigationScreen
 import moe.ouom.neriplayer.ui.screen.playlist.LocalArtistDetailScreen
-import moe.ouom.neriplayer.ui.screen.playlist.HotPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
@@ -77,7 +76,6 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
@@ -154,10 +152,6 @@ sealed class LibrarySelectedItem : Parcelable {
             SAVED_TYPE_KEY to "serverArtist", "profileId" to profileId, "artistId" to artistId,
             "name" to name, "coverUrl" to coverUrl, "albumCount" to albumCount
         ).apply { fallbackCoverUrl?.let { put("fallbackCoverUrl", it) } }
-    }
-    @Parcelize
-    data class Hot(val monthly: Boolean) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "hot", "monthly" to monthly)
     }
     @Parcelize
     data class Netease(val playlist: PlaylistSummary) : LibrarySelectedItem() {
@@ -260,10 +254,6 @@ internal fun resolveLibraryBackScene(
     } else {
         libraryNavigationScene(libraryDetailBackTarget(selected), creatorParents)
     }
-}
-
-private fun LibrarySelectedItem.Hot.period(): PlaybackStatsPeriod {
-    return if (monthly) PlaybackStatsPeriod.MONTH else PlaybackStatsPeriod.WEEK
 }
 
 private enum class LibraryScrollSource {
@@ -647,14 +637,8 @@ fun LibraryHostScreen(
                                     )
                                 }
                             },
-                            onHotPlaylistClick = { period ->
-                                skipDetailCloseAnimation = false
-                                captureLibraryScrollPosition(LibraryScrollSource.Favorite)
-                                openLibrarySelectedItem(
-                                    LibrarySelectedItem.Hot(
-                                        monthly = period == PlaybackStatsPeriod.MONTH
-                                    )
-                                )
+                            onPlayFavoriteSongs = { songs, _ ->
+                                onSongClickWithSourceRoute(songs, 0, "favorites:platform")
                             },
                             onNeteasePlaylistClick = { playlist ->
                                 skipDetailCloseAnimation = false
@@ -807,15 +791,6 @@ fun LibraryHostScreen(
                                     offlineMode = offlineMode
                                 )
                             }
-                        }
-
-                        is LibrarySelectedItem.Hot -> {
-                            HotPlaylistDetailScreen(
-                                period = current.period(),
-                                onBack = { closeSelectedDetail() },
-                                onSongClick = onSongClick,
-                                offlineMode = offlineMode
-                            )
                         }
 
                         is LibrarySelectedItem.NeteaseAlbum -> {
@@ -986,7 +961,6 @@ private val librarySelectedItemRestorers: Map<String, (Map<String, Any?>) -> Lib
     "localArtist" to { saved -> saved.savedNonBlankString("artistName")?.let(LibrarySelectedItem::LocalArtist) },
     "serverAlbum" to ::restoreServerAlbumItem,
     "serverArtist" to ::restoreServerArtistItem,
-    "hot" to { saved -> LibrarySelectedItem.Hot(saved["monthly"] == true) },
     "neteaseAlbum" to { saved -> restoreAlbumSummary(saved.savedMap("album"))?.let(LibrarySelectedItem::NeteaseAlbum) },
     "netease" to { saved -> restorePlaylistSummary(saved.savedMap("playlist"))?.let(LibrarySelectedItem::Netease) },
     "neteaseArtist" to { saved -> saved.savedNeteaseArtist()?.let(LibrarySelectedItem::NeteaseArtist) },

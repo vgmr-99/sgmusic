@@ -552,15 +552,11 @@ private fun NowPlayingWideLyricPane(
     lyrics: @Composable (Boolean) -> Unit,
     modifier: Modifier
 ) {
-    val settingsRepo = remember { AppContainer.settingsRepo }
-    val perspectiveEnabled by settingsRepo.nowPlayingLandscape3dEnabledFlow
-        .collectAsStateWithLifecycle(initialValue = true)
     Box(modifier = modifier.testTag("nowPlayingLyricPane")) {
         Box(
             Modifier
                 .fillMaxSize()
                 .padding(horizontal = if (compactHeight) 8.dp else 20.dp)
-                .wideLyricsPerspective(perspectiveEnabled)
         ) {
             lyrics(compactHeight)
         }

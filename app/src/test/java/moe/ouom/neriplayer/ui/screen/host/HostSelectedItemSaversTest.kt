@@ -50,7 +50,6 @@ class HostSelectedItemSaversTest {
             LibrarySelectedItem.ServerAlbum("server-a", "album / 中文", "Album", "Artist", "opaque-cover", 12),
             LibrarySelectedItem.ServerArtist("server-a", "artist / 中文", "Artist", "opaque-cover", 3),
             LibrarySelectedItem.ServerArtist("server-a", "artist / 中文", "Artist", null, 3, "last-song-cover"),
-            LibrarySelectedItem.Hot(monthly = true),
             LibrarySelectedItem.Netease(playlist),
             LibrarySelectedItem.NeteaseAlbum(album),
             LibrarySelectedItem.NeteaseArtist(artist),
@@ -78,10 +77,6 @@ class HostSelectedItemSaversTest {
         assertEquals(
             mapOf("type" to "biliArtist", "mid" to 99L, "name" to "Up", "avatar" to ""),
             LibrarySelectedItem.BiliUploader(BiliUploaderSummary(mid = 99L, name = "Up")).saveState()
-        )
-        assertEquals(
-            mapOf("type" to "hot", "monthly" to false),
-            LibrarySelectedItem.Hot(monthly = false).saveState()
         )
         assertEquals(
             mapOf("type" to "serverAlbum", "profileId" to "server-a", "albumId" to "album / 中文",
@@ -127,10 +122,6 @@ class HostSelectedItemSaversTest {
 
     @Test
     fun `library saver fills optional fields with defaults`() {
-        assertEquals(
-            LibrarySelectedItem.Hot(monthly = false),
-            restore(librarySelectedItemSaver, mapOf("type" to "hot", "monthly" to "yes"))
-        )
         assertEquals(
             LibrarySelectedItem.Local(playlistId = 5L),
             restore(librarySelectedItemSaver, mapOf("type" to "local", "playlistId" to 5))

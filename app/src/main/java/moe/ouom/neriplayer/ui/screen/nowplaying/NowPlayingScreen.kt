@@ -155,6 +155,9 @@ import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.component.lyrics.resolveLyricSeekPosition
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
+import moe.ouom.neriplayer.ui.viewmodel.PlatformSwitchOutcome
+import moe.ouom.neriplayer.ui.viewmodel.platformSwitchSourceForSong
+import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
@@ -351,9 +354,6 @@ fun NowPlayingScreen(
         .collectAsStateWithLifecycle(initialValue = "karaoke")
     val karaokeHighlightStyle by settingsRepo.karaokeHighlightStyleFlow
         .collectAsStateWithLifecycle(initialValue = "standard")
-    val nowPlayingAutoHideControls by settingsRepo.nowPlayingAutoHideControlsFlow
-        .collectAsStateWithLifecycle(initialValue = false)
-    var controlsInteractionTick by remember { mutableIntStateOf(0) }
 
     // 订阅当前播放链接
     val currentMediaUrl by PlayerManager.currentMediaUrlFlow.collectAsStateWithLifecycle()
@@ -459,6 +459,9 @@ fun NowPlayingScreen(
     var startMoreOptionsWithLyricBehavior by remember { mutableStateOf(false) }
     var showCommentSheet by remember { mutableStateOf(false) }
     var showQualitySwitchDialog by remember { mutableStateOf(false) }
+    var showPlatformSwitchDialog by remember { mutableStateOf(false) }
+    var platformSwitchTarget by remember { mutableStateOf<SearchSource?>(null) }
+    var platformSwitchError by remember { mutableStateOf<String?>(null) }
     val addSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // 评论来源只由「逻辑音源」决定 (平台 + 原始资源 id), 与最终播放地址无关 (§3/§49.2)
@@ -772,17 +775,6 @@ fun NowPlayingScreen(
     val effectiveShowLyricsScreen = showLyricsScreen && !tabletLandscape
 
     LaunchedEffect(Unit) { contentVisible = true }
-    // 自动隐藏控制条：设置开启且正在播放时，4 秒后隐藏；交互后重置计时
-    var controlsAutoHidden by remember { mutableStateOf(false) }
-    LaunchedEffect(nowPlayingAutoHideControls, isPlaybackControlPlaying, currentSong?.id, controlsInteractionTick) {
-        if (!nowPlayingAutoHideControls || !isPlaybackControlPlaying) {
-            controlsAutoHidden = false
-        } else {
-            controlsAutoHidden = false
-            delay(4_000L)
-            controlsAutoHidden = true
-        }
-    }
     LaunchedEffect(currentSong?.id) { showQualitySwitchDialog = false }
     LaunchedEffect(effectiveShowLyricsScreen, showCoverSourceBadge) {
         val returningFromLyrics = previousLyricsScreenState && !effectiveShowLyricsScreen
@@ -964,8 +956,7 @@ fun NowPlayingScreen(
                     ProvideNowPlayingCoverPaletteColor(
                         coverAverageColor = coverOwner.displayedFrame
                             ?.decodedBitmap
-                            ?.let { bitmap -> bitmap.toArgbPaletteColor() },
-                        artwork = coverOwner.displayedFrame?.decodedBitmap
+                            ?.let { bitmap -> bitmap.toArgbPaletteColor() }
                     ) {
                     NowPlayingStyleShell(style = nowPlayingStyle) {
                     lyricsTransition.AnimatedContent(
@@ -1081,11 +1072,8 @@ fun NowPlayingScreen(
                                 .windowInsetsPadding(WindowInsets.safeDrawing)
                                 .padding(horizontal = horizontalPadding, vertical = verticalPadding)
                                 .pointerInput(Unit) {
-                                    // 轻触屏幕：唤醒自动隐藏的控制条（设置关闭时无副作用）
-                                    detectTapGestures { controlsInteractionTick++ }
                                     detectVerticalDragGestures { _, dragAmount ->
                                         if (dragAmount > 60) onNavigateUp()
-                                        else controlsInteractionTick++
                                     }
                                 }
                             if (useWideLandscapeLayout) {
@@ -1127,10 +1115,6 @@ fun NowPlayingScreen(
 
                             val mainPlaybackControls: @Composable () -> Unit = {
                                 // 控件样式由独立设置项决定（与播放页模板解耦）
-                                if (controlsAutoHidden) {
-                                    // 自动隐藏时保持等高占位，避免布局跳动
-                                    Spacer(Modifier.height(controlButtonSpacing * 3))
-                                } else {
                                 BoxWithConstraints(
                                     modifier = Modifier.fillMaxWidth(),
                                     contentAlignment = Alignment.Center
@@ -1254,7 +1238,6 @@ fun NowPlayingScreen(
                                             )
                                         }
                                     }
-                                }
                                 }
                             }
 
@@ -1425,6 +1408,12 @@ fun NowPlayingScreen(
                                     preferredSize = preferredSize
                                 )
                             }
+                            val onPlatformSwitchRequest: () -> Unit = {
+                                if (currentSong != null) {
+                                    platformSwitchError = null
+                                    showPlatformSwitchDialog = true
+                                }
+                            }
                             val portraitTrackIdentity: @Composable () -> Unit = {
                                 NowPlayingTrackIdentity(
                                     display = resolveNowPlayingTrackDisplay(currentSong),
@@ -1434,6 +1423,8 @@ fun NowPlayingScreen(
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     animatedVisibilityScope = this@AnimatedContent,
                                     onArtistClick = openCurrentArtist,
+                                    onTitleClick = onPlatformSwitchRequest,
+                                    onSwitchPlatform = if (currentSong != null) onPlatformSwitchRequest else null,
                                     layout = coverPagePresentation.trackIdentityLayout
                                 )
                             }
@@ -1446,6 +1437,8 @@ fun NowPlayingScreen(
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     animatedVisibilityScope = this@AnimatedContent,
                                     onArtistClick = openCurrentArtist,
+                                    onTitleClick = onPlatformSwitchRequest,
+                                    onSwitchPlatform = if (currentSong != null) onPlatformSwitchRequest else null,
                                     layout = if (compact) {
                                         NowPlayingTrackIdentityLayout.Compact
                                     } else {
@@ -1811,6 +1804,59 @@ fun NowPlayingScreen(
                                 onSelect = { option ->
                                     PlayerManager.changeCurrentPlaybackQuality(option.key)
                                     showQualitySwitchDialog = false
+                                }
+                            )
+                        }
+
+                        if (showPlatformSwitchDialog && currentSong != null) {
+                            val switchSong = currentSong!!
+                            NowPlayingPlatformSwitchDialog(
+                                song = switchSong,
+                                currentPlatform = platformSwitchSourceForSong(switchSong),
+                                switchingPlatform = platformSwitchTarget,
+                                errorMessage = platformSwitchError,
+                                onDismiss = {
+                                    if (platformSwitchTarget != null) {
+                                        nowPlayingViewModel.cancelPlatformSwitch()
+                                    }
+                                    platformSwitchTarget = null
+                                    platformSwitchError = null
+                                    showPlatformSwitchDialog = false
+                                },
+                                onSelect = { target ->
+                                    if (platformSwitchTarget == null) {
+                                        platformSwitchTarget = target
+                                        platformSwitchError = null
+                                        nowPlayingViewModel.switchCurrentSongPlatform(switchSong, target) { outcome ->
+                                            platformSwitchTarget = null
+                                            when (outcome) {
+                                                is PlatformSwitchOutcome.Switched -> {
+                                                    platformSwitchError = null
+                                                    showPlatformSwitchDialog = false
+                                                    screenScope.launch {
+                                                        snackbarHostState.showNeriSnackbar(
+                                                            context.getString(
+                                                                CoreCommonR.string.nowplaying_switch_platform_success,
+                                                                platformSwitchLabel(context, outcome.platform)
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                                is PlatformSwitchOutcome.NotFound -> {
+                                                    platformSwitchError = context.getString(
+                                                        CoreCommonR.string.nowplaying_switch_platform_not_found,
+                                                        platformSwitchLabel(context, outcome.platform)
+                                                    )
+                                                }
+                                                is PlatformSwitchOutcome.Failed -> {
+                                                    platformSwitchError = context.getString(
+                                                        CoreCommonR.string.nowplaying_switch_platform_failed,
+                                                        outcome.message.ifBlank { "unknown" }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             )
                         }

@@ -127,4 +127,12 @@
     <string name="nowplaying_action_label_lyrics">Lyrics</string>
     <string name="nowplaying_action_label_add">Playlist</string>
     <string name="nowplaying_account_direct">Account direct</string>
+    <string name="nowplaying_switch_platform">Switch play platform</string>
+    <string name="nowplaying_switch_platform_desc">Search and match the current song automatically, keeping the queue and playback position</string>
+    <string name="nowplaying_switch_platform_action">Switch platform</string>
+    <string name="nowplaying_switch_platform_current">Current</string>
+    <string name="nowplaying_switch_platform_searching">Searching %1$s…</string>
+    <string name="nowplaying_switch_platform_not_found">No matching song found on %1$s. Try another platform.</string>
+    <string name="nowplaying_switch_platform_failed">Switch failed: %1$s</string>
+    <string name="nowplaying_switch_platform_success">Switched to %1$s</string>
 </resources>

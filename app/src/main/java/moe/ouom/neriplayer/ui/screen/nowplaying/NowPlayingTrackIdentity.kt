@@ -133,6 +133,8 @@ internal fun NowPlayingTrackIdentity(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     onArtistClick: () -> Unit,
+    onTitleClick: () -> Unit = {},
+    onSwitchPlatform: (() -> Unit)? = null,
     layout: NowPlayingTrackIdentityLayout = NowPlayingTrackIdentityLayout.Expanded
 ) {
     val clipboard = LocalClipboard.current
@@ -150,7 +152,8 @@ internal fun NowPlayingTrackIdentity(
     ) {
         Column(horizontalAlignment = presentation.horizontalAlignment) {
             NowPlayingTrackTitle(
-                display.name, marqueeEnabled, titleColor, owner, presentation.titleStyle
+                display.name, marqueeEnabled, titleColor, owner, presentation.titleStyle,
+                onTitleClick, onSwitchPlatform
             )
             NowPlayingTrackArtist(
                 display.artist, sharedTransitionScope, animatedVisibilityScope,
@@ -167,7 +170,9 @@ private fun NowPlayingTrackTitle(
     marqueeEnabled: Boolean,
     titleColor: Color,
     owner: NowPlayingTrackIdentityOwner,
-    titleStyle: TextStyle
+    titleStyle: TextStyle,
+    onTitleClick: () -> Unit,
+    onSwitchPlatform: (() -> Unit)?
 ) {
     BoxWithConstraints(contentAlignment = Alignment.Center) {
         NowPlayingSongTitle(
@@ -179,12 +184,21 @@ private fun NowPlayingTrackTitle(
             modifier = Modifier
                 .widthIn(max = maxWidth)
                 .clip(RoundedCornerShape(8.dp))
-                .combinedClickable(onClick = {}, onLongClick = owner::openNameMenu)
+                .combinedClickable(onClick = onTitleClick, onLongClick = owner::openNameMenu)
         )
         DropdownMenu(
             expanded = owner.showNameMenu,
             onDismissRequest = owner::closeNameMenu
         ) {
+            if (onSwitchPlatform != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(CoreCommonR.string.nowplaying_switch_platform_action)) },
+                    onClick = {
+                        owner.closeNameMenu()
+                        onSwitchPlatform()
+                    }
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(CoreCommonR.string.action_copy_song_name)) },
                 onClick = { owner.copyName(displayName) }

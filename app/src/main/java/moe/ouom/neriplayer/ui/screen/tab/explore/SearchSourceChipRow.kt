@@ -65,7 +65,7 @@ private val SourceChipShape = RoundedCornerShape(50)
 private const val SourceChipHeightDp = 34
 
 /** 各平台的品牌识别色：胶囊未选中时的圆点用，一眼对应到平台。 */
-private fun sourceAccentColor(source: SearchSource): Color = when (source) {
+internal fun sourceAccentColor(source: SearchSource): Color = when (source) {
     SearchSource.NETEASE -> Color(0xFFE24B4A)
     SearchSource.QQ_MUSIC -> Color(0xFF639922)
     SearchSource.KUGOU -> Color(0xFF378ADD)
