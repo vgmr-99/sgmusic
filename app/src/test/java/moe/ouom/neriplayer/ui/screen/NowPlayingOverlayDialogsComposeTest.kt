@@ -2,12 +2,12 @@ package moe.ouom.neriplayer.ui.screen
 
 import android.app.Application
 import android.content.Context
+import androidx.activity.ComponentDialog
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -16,10 +16,10 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -45,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "en-rUS-w412dp-h900dp")
@@ -120,10 +121,15 @@ class NowPlayingOverlayDialogsComposeTest {
 
         composeRule.runOnIdle { selectedKey = null }
         composeRule.onAllNodes(isSelected()).assertCountEquals(0)
-        val titleBounds = composeRule.onNodeWithText("Audio quality")
-            .fetchSemanticsNode().boundsInRoot
-        composeRule.onNodeWithText("Audio quality").performTouchInput {
-            click(Offset(-titleBounds.left / 2f, height / 2f))
+        // 弹窗无关闭按钮。点外关闭由 Dialog 窗口层处理，
+        // performTouchInput 只把触摸注入弹窗内容视图，触发不了窗口的
+        // outside-touch（且 boundsInRoot 以弹窗窗口为根时落点仍在弹窗内），
+        // 此前该步被选中断言失败挡住、从未真正跑通过。改用系统返回关闭，
+        // 与仪器版 NowPlayingDialogsTest 的 pressBack、单元版
+        // DpiSettingDialogTest 的 ShadowDialog 写法一致。
+        composeRule.runOnIdle {
+            val dialog = checkNotNull(ShadowDialog.getLatestDialog() as? ComponentDialog)
+            dialog.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.runOnIdle { assertEquals(1, dismissals) }
         composeRule.onNodeWithText("Audio quality").assertDoesNotExist()
