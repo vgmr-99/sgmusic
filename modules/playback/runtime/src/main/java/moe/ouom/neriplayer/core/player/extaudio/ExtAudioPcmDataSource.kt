@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.extaudio
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
@@ -16,6 +17,7 @@ import java.io.IOException
  *
  * 只读本地文件；网络 URI 会被 [ExtAudioRoutingDataSource] 挡在门外。
  */
+@OptIn(UnstableApi::class)
 internal class ExtAudioPcmDataSource(
     private val context: Context,
 ) : DataSource {

@@ -17,6 +17,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -119,8 +121,10 @@ class NowPlayingOverlayDialogsComposeTest {
         composeRule.runOnIdle { assertEquals(listOf(options[2]), selections) }
 
         composeRule.runOnIdle { selectedKey = null }
-        composeRule.onAllNodesWithContentDescription(text(CoreCommonR.string.common_selected))
-            .assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription(
+            text(CoreCommonR.string.common_selected),
+            useUnmergedTree = true
+        ).assertCountEquals(0)
         val titleBounds = composeRule.onNodeWithText("Audio quality")
             .fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithText("Audio quality").performTouchInput {
@@ -132,10 +136,14 @@ class NowPlayingOverlayDialogsComposeTest {
 
     private fun assertSelectedQuality(label: String) {
         val selected = text(CoreCommonR.string.common_selected)
-        composeRule.onAllNodesWithContentDescription(selected).assertCountEquals(1)
-        // clickable 合并后代语义：Selected 图标与档位名合并进可点击 Row 同一节点
+        // clickable 合并后代语义，合并树里图标 contentDescription 不单独成节点；
+        // 用 unmerged 树查图标，再验其可点击祖先行包含档位名
+        composeRule.onAllNodesWithContentDescription(selected, useUnmergedTree = true)
+            .assertCountEquals(1)
         composeRule.onNode(
-            hasContentDescription(selected) and hasClickAction() and hasText(label)
+            hasContentDescription(selected) and
+                hasAnyAncestor(hasClickAction() and hasAnyDescendant(hasText(label))),
+            useUnmergedTree = true
         ).assertIsDisplayed()
     }
 
