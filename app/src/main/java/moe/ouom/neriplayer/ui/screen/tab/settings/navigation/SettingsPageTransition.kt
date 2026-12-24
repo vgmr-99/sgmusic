@@ -51,6 +51,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -255,8 +256,10 @@ internal fun SettingsPageTransitionHost(
         },
         label = "settings_page_switch"
     )
-    val transitionIdle = !pageTransition.isRunning &&
-        pageTransition.currentState == pageTransition.targetState
+    // idle 只看 currentState==targetState：fraction 跑满后 currentState 才置为
+    // target，视觉段已完成；isRunning 要等 onTransitionEnd 才清，是滞后标志，
+    // 拿它做队列门闩会在收尾窗口内死锁（返回程目标场景从未挂载）
+    val transitionIdle = pageTransition.currentState == pageTransition.targetState
     // 连点时只保留最新请求，先完成当前交接，避免中断后旧场景被提前移除
     if (transitionIdle && settledPage == pageTransition.currentState && displayedPage != activePage) {
         displayedPage = activePage
@@ -268,7 +271,7 @@ internal fun SettingsPageTransitionHost(
         snapshotFlow {
             Triple(pageTransition.isRunning, pageTransition.currentState, currentActivePage)
         }.collect { (running, current, active) ->
-            if (!running && current == pageTransition.targetState) {
+            if (current == pageTransition.targetState) {
                 settledPage = current
                 if (displayedPage != active) displayedPage = active
             }
@@ -278,9 +281,13 @@ internal fun SettingsPageTransitionHost(
     // 常驻 snapshotFlow 的 settledPage 门闩在转场落稳 emission 丢失时会永久卡在
     // 旧页（返回程 Storage 场景从未挂载）；这里等转场 idle 后直接推进 displayedPage
     LaunchedEffect(activePage) {
-        snapshotFlow {
-            !pageTransition.isRunning && pageTransition.currentState == pageTransition.targetState
-        }.first { it }
+        // 有界兜底：400ms > 段长 350ms，正常路径先走 idle；idle 信号任何形式
+        // 丢失时超时后仍推进，避免 displayedPage 永久停在旧页
+        withTimeoutOrNull(400) {
+            snapshotFlow {
+                pageTransition.currentState == pageTransition.targetState
+            }.first { it }
+        }
         if (displayedPage != activePage) displayedPage = activePage
     }
     pageTransition.AnimatedContent(

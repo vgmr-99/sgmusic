@@ -107,7 +107,7 @@ class FileLxSourceStore(
     private fun readLocked(): List<LxScriptDocument> {
         if (!file.exists()) return emptyList()
         return try {
-            val raw = file.readText().removePrefix("﻿")
+            val raw = file.readText().removePrefix("\uFEFF")
             val doc = json.decodeFromString(LxSourceDocument.serializer(), raw)
             doc.scripts
         } catch (e: Exception) {

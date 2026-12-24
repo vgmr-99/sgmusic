@@ -778,6 +778,8 @@ class SettingsPageTransitionTest {
 
     private fun advanceFrame() {
         composeRule.mainClock.advanceTimeByFrame()
+        // v2 手动时钟：waitForIdle 不推进 scheduler，已排队的 effect 跳靠 runCurrent 刷
+        composeRule.mainClock.runCurrent()
         composeRule.waitForIdle()
     }
 

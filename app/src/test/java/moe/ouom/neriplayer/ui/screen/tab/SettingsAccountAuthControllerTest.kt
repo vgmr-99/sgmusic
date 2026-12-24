@@ -88,7 +88,7 @@ class SettingsAccountAuthControllerTest {
     }
 
     @Test
-    fun `unavailable qq platform does not open a dialog or clear an existing message`() {
+    fun `qq platform opens generic sheet and saved authorization dialog`() {
         messages += UiText.Literal("retained")
         dialogs.neteaseTab.intValue = 2
         dialogs.biliTab.intValue = 3
@@ -103,10 +103,13 @@ class SettingsAccountAuthControllerTest {
         assertFalse(dialogs.showNeteaseSavedCookieDialog)
         assertFalse(dialogs.showBiliSavedCookieDialog)
         assertFalse(dialogs.showYouTubeSavedCookieDialog)
+        assertTrue(dialogs.showGenericSheet)
+        assertEquals(SettingsAccountPlatform.QqMusic, dialogs.genericSheetPlatform)
+        assertEquals(SettingsAccountPlatform.QqMusic, dialogs.genericSavedPlatform)
         assertEquals(2, dialogs.neteaseTab.intValue)
         assertEquals(3, dialogs.biliTab.intValue)
         assertEquals(4, dialogs.youtubeTab.intValue)
-        assertEquals(listOf(UiText.Literal("retained")), messages)
+        assertEquals(listOf<UiText?>(UiText.Literal("retained"), null, null), messages)
         verifyNoInteractions(neteaseVm, biliVm, youtubeVm)
     }
 

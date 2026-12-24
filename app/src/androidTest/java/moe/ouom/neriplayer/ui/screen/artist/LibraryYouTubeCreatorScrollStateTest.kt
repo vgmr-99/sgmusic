@@ -293,16 +293,31 @@ class LibraryYouTubeCreatorScrollStateTest {
      */
     private fun scrollToCreatorSection(index: Int, text: String) {
         val matcher = hasText(text)
-        repeat(2) {
-            compose.onNode(verticalList).performScrollToIndex(index)
-            try {
-                compose.waitUntil(SCROLL_TIMEOUT_MS) { isCenterDisplayed(matcher) }
-                compose.waitForIdle()
-                return
-            } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
-                // 目标停在预取位时重发同一 index
-            }
+        fun awaitPlaced(): Boolean = try {
+            compose.waitUntil(SCROLL_TIMEOUT_MS) { isCenterDisplayed(matcher) }
+            compose.waitForIdle()
+            true
+        } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
+            false
         }
+        // 1) 正常路径：纵向滚到目标 index 等放置入窗
+        compose.onNode(verticalList).performScrollToIndex(index)
+        if (awaitPlaced()) return
+        // 2) 目标卡可能在 0 宽约束下测量（placed 但 width=0）：目标行横向归零
+        //    （祖先链保证是目标 section 的行，不碰已采样 offset 的首行）再纵向重滚
+        runCatching {
+            compose.onNodeWithText(text).onAncestors().filterToOne(horizontalList)
+                .performScrollToIndex(0)
+        }
+        compose.waitForIdle()
+        compose.onNode(verticalList).performScrollToIndex(index)
+        if (awaitPlaced()) return
+        // 3) 离开再回来：迫使 section 重新进入可见区、嵌套行按真实约束重测；
+        //    最终仍停在 index 的停稳位置，offset 采样语义不变
+        compose.onNode(verticalList).performScrollToIndex(index - 1)
+        compose.waitForIdle()
+        compose.onNode(verticalList).performScrollToIndex(index)
+        if (awaitPlaced()) return
         awaitFullyDisplayed(matcher)
     }
 
