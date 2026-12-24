@@ -158,6 +158,8 @@ jobs:
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass3=moe.ouom.neriplayer.activity.MainActivityLanguageContinuityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass4=moe.ouom.neriplayer.ui.PlaybackFailureLimitTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass5=moe.ouom.neriplayer.activity.MainActivityStartDestinationRestorationTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass6=moe.ouom.neriplayer.ui.theme.reveal.MainActivityThemeRevealContinuityTest
           - shard: 1
             test_group: shard 1
             # 该分片在 SwiftShader 宿主上重复掉线，用 ANGLE 路径隔离图形后端影响
@@ -172,6 +174,8 @@ jobs:
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass3=moe.ouom.neriplayer.activity.MainActivityLanguageContinuityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass4=moe.ouom.neriplayer.ui.PlaybackFailureLimitTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass5=moe.ouom.neriplayer.activity.MainActivityStartDestinationRestorationTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass6=moe.ouom.neriplayer.ui.theme.reveal.MainActivityThemeRevealContinuityTest
           - shard: 2
             test_group: shard 2
             emulator_gpu: swiftshader
@@ -185,6 +189,8 @@ jobs:
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass3=moe.ouom.neriplayer.activity.MainActivityLanguageContinuityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass4=moe.ouom.neriplayer.ui.PlaybackFailureLimitTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass5=moe.ouom.neriplayer.activity.MainActivityStartDestinationRestorationTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass6=moe.ouom.neriplayer.ui.theme.reveal.MainActivityThemeRevealContinuityTest
           - shard: 3
             test_group: shard 3
             emulator_gpu: swiftshader
@@ -198,6 +204,8 @@ jobs:
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass3=moe.ouom.neriplayer.activity.MainActivityLanguageContinuityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass4=moe.ouom.neriplayer.ui.PlaybackFailureLimitTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass5=moe.ouom.neriplayer.activity.MainActivityStartDestinationRestorationTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass6=moe.ouom.neriplayer.ui.theme.reveal.MainActivityThemeRevealContinuityTest
           # 完整宿主触摸回归使用独立的新 AVD，隔离套件间图形状态并保留全部断言
           - shard: 4
             test_group: External Lyrics host
@@ -238,6 +246,22 @@ jobs:
             module_tests: ""
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.class=moe.ouom.neriplayer.ui.PlaybackFailureLimitTest
+          # 启动页恢复在共享分片进程级中断疑似，独立宿主隔离并保留全部断言
+          - shard: 9
+            test_group: Start destination host
+            emulator_gpu: swangle
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+            module_tests: ""
+            app_test_arguments: >-
+              -Pandroid.testInstrumentationRunnerArguments.class=moe.ouom.neriplayer.activity.MainActivityStartDestinationRestorationTest
+          # 主题揭示连续性在共享分片进程级中断疑似，独立宿主隔离并保留全部断言
+          - shard: 10
+            test_group: Theme reveal host
+            emulator_gpu: swangle
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+            module_tests: ""
+            app_test_arguments: >-
+              -Pandroid.testInstrumentationRunnerArguments.class=moe.ouom.neriplayer.ui.theme.reveal.MainActivityThemeRevealContinuityTest
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -313,7 +337,7 @@ jobs:
             python3 -B .github/scripts/run_connected_tests.py
 
       - name: Verify instrumented test routing
-        if: ${{ matrix.shard < 4 || matrix.test_group == 'Player rotation host' || matrix.test_group == 'Glass rendering host' || matrix.test_group == 'Language continuity host' || matrix.test_group == 'Playback failure limit host' }}
+        if: ${{ matrix.shard < 4 || matrix.test_group == 'Player rotation host' || matrix.test_group == 'Glass rendering host' || matrix.test_group == 'Language continuity host' || matrix.test_group == 'Playback failure limit host' || matrix.test_group == 'Start destination host' || matrix.test_group == 'Theme reveal host' }}
         shell: python
         env:
           TEST_GROUP: ${{ matrix.test_group }}
@@ -327,6 +351,8 @@ jobs:
           glass_class = "moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest"
           language_class = "moe.ouom.neriplayer.activity.MainActivityLanguageContinuityTest"
           playback_limit_class = "moe.ouom.neriplayer.ui.PlaybackFailureLimitTest"
+          start_destination_class = "moe.ouom.neriplayer.activity.MainActivityStartDestinationRestorationTest"
+          theme_reveal_class = "moe.ouom.neriplayer.ui.theme.reveal.MainActivityThemeRevealContinuityTest"
           cases = [
               case
               for report in Path("app/build/outputs/androidTest-results/connected").rglob("TEST-*.xml")
@@ -351,6 +377,17 @@ jobs:
               "Playback failure limit host": (playback_limit_class, {
                   "repeatAllQueueOfUndecodableLocalFilesStopsAtFailureLimit",
               }),
+              "Start destination host": (start_destination_class, {
+                  "changingStartDestinationKeepsRestoredTabBackStack",
+                  "unchangedStartDestinationKeepsRestoredTabBackStack",
+                  "freshLibraryLaunchKeepsLibraryAsTabBackTarget",
+              }),
+              "Theme reveal host": (theme_reveal_class, {
+                  "cleanThemeRoundTripsKeepRealBackgroundsAndNavigationUsable",
+                  "materialThemeRoundTripsKeepRealBackgroundsAndNavigationUsable",
+                  "cleanMainTabScrollingViewportsReachTheWindowBottom",
+                  "materialMainTabScrollingViewportsReachTheWindowBottom",
+              }),
           }
           if os.environ["TEST_GROUP"] in dedicated_hosts:
               expected_class, expected = dedicated_hosts[os.environ["TEST_GROUP"]]
@@ -363,7 +400,7 @@ jobs:
                       f"Dedicated host regression did not pass: {case.get('name')}"
               print(f"All {len(expected)} dedicated host regression cases executed and passed")
           else:
-              assert all(case.get("classname") not in {rotation_class, external_lyrics_class, glass_class, language_class, playback_limit_class} for case in cases), \
+              assert all(case.get("classname") not in {rotation_class, external_lyrics_class, glass_class, language_class, playback_limit_class, start_destination_class, theme_reveal_class} for case in cases), \
                   "Dedicated host tests must not execute in shared shards"
               print(f"Shared shard routing verified for {len(cases)} cases")
 
