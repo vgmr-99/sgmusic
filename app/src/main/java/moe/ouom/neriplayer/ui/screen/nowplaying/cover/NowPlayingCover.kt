@@ -74,8 +74,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -884,14 +882,17 @@ internal fun NowPlayingCoverPanel(
     onPreviewUnavailable: () -> Unit,
     modifier: Modifier,
     preferredSize: Dp? = null,
-    coverFlight: NowPlayingLyricsCoverFlight? = null
+    coverFlight: NowPlayingLyricsCoverFlight? = null,
+    landscape3dEnabled: Boolean = true,
+    edgeFeatherEnabled: Boolean? = null
 ) {
     val viewport = currentNowPlayingCoverViewport()
     NowPlayingCoverSizedPanel(
         owner, source, song, previewSessionKey, offlineMode,
         sharedTransitionScope, animatedVisibilityScope, showSourceBadge,
         animateSourceBadge, playbackSourceType, onPreviewUnavailable,
-        viewport, modifier, preferredSize, coverFlight
+        viewport, modifier, preferredSize, coverFlight,
+        landscape3dEnabled, edgeFeatherEnabled
     )
 }
 
@@ -912,7 +913,9 @@ private fun NowPlayingCoverSizedPanel(
     viewport: NowPlayingCoverViewport,
     modifier: Modifier,
     preferredSize: Dp?,
-    coverFlight: NowPlayingLyricsCoverFlight?
+    coverFlight: NowPlayingLyricsCoverFlight?,
+    landscape3dEnabled: Boolean,
+    edgeFeatherEnabled: Boolean?
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(modifier = modifier) {

@@ -97,7 +97,7 @@ internal suspend fun PlayerManager.applyManualMetadataSelection(
             if (local) {
                 val coverReference = updated.customCoverUrl ?: cover
                 val outcome = if (options.writeLocalMetadata) {
-                    writeLocalEditableMetadata(
+                    dispatchLocalEditableMetadataWrite(
                         song = updated,
                         coverReference = coverReference,
                         writeCover = coverReference != null,

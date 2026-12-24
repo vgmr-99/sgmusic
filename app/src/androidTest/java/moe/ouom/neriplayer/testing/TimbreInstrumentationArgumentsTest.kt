@@ -35,6 +35,29 @@ class TimbreInstrumentationArgumentsTest {
     }
 
     @Test
+    fun thirdAndFourthAdditionalExclusionsMergeWithExistingFilters() {
+        val original = Bundle().apply {
+            putString("notClass", "example.ExternalLyricsTest")
+            putString("neriplayerAdditionalExcludedClass", "example.RotationTest")
+            putString("neriplayerAdditionalExcludedClass2", "example.GlassTest")
+            putString("neriplayerAdditionalExcludedClass3", "example.LanguageTest")
+            putString("neriplayerAdditionalExcludedClass4", "example.PlaybackLimitTest")
+        }
+
+        val result = withAdditionalExcludedTestClass(original)
+
+        assertEquals(
+            "example.ExternalLyricsTest,example.RotationTest,example.GlassTest," +
+                "example.LanguageTest,example.PlaybackLimitTest",
+            result.getString("notClass")
+        )
+        assertFalse(result.containsKey("neriplayerAdditionalExcludedClass3"))
+        assertFalse(result.containsKey("neriplayerAdditionalExcludedClass4"))
+        assertEquals("example.LanguageTest", original.getString("neriplayerAdditionalExcludedClass3"))
+        assertEquals("example.PlaybackLimitTest", original.getString("neriplayerAdditionalExcludedClass4"))
+    }
+
+    @Test
     fun additionalExclusionWorksWithoutExistingExclusions() {
         val result = withAdditionalExcludedTestClass(Bundle().apply {
             putString("neriplayerAdditionalExcludedClass", "example.RotationTest")

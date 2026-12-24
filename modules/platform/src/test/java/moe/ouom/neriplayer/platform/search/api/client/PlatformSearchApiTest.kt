@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.platform.search.api.client.chart.KugouChartApi
 
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.common.format.normalizeKugouCoverUrl
 import moe.ouom.neriplayer.platform.search.api.PlatformSearchType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol

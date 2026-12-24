@@ -15,19 +15,22 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.testutil.FittedTestViewport
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.testutil.performNativeBack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -53,8 +56,7 @@ class LocalLibraryPlaylistReorderTest {
     @Test
     fun asynchronouslyLoadedPlaylistsReorderWithTheHeldRowAndSaveTheCurrentOrder() {
         showLoadedPlaylists()
-        compose.onNodeWithText("Reorder second").performTouchInput { longClick() }
-        compose.waitForIdle()
+        enterSelectionMode("Reorder second")
         val list = compose.onNode(hasScrollToIndexAction())
         val listBounds = list.fetchSemanticsNode().boundsInRoot
         val handle = playlistHandle("Reorder second")
@@ -119,8 +121,7 @@ class LocalLibraryPlaylistReorderTest {
     @Test
     fun systemBackWhileHoldingSavesTheOrderOnceAndStopsFurtherReordering() {
         showLoadedPlaylists()
-        compose.onNodeWithText("Reorder second").performTouchInput { longClick() }
-        compose.waitForIdle()
+        enterSelectionMode("Reorder second")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val list = compose.onNode(hasScrollToIndexAction())
         val listBounds = list.fetchSemanticsNode().boundsInRoot
@@ -147,8 +148,14 @@ class LocalLibraryPlaylistReorderTest {
                 assertTrue(savedOrders.isEmpty())
             }
 
-            Espresso.pressBack()
-            advanceFrames(2)
+            list.performNativeBack()
+            // 原生返回的保存是异步落地的：逐帧推进等 savedOrders 非空（上限 120 帧），
+            // 超时仍走下面的原断言失败，不放宽
+            var backFrames = 0
+            while (backFrames < 120 && compose.runOnIdle { savedOrders.isEmpty() }) {
+                advanceFrames(1)
+                backFrames++
+            }
             compose.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_exit_multi_select))
                 .assertDoesNotExist()
             compose.runOnIdle {
@@ -214,13 +221,36 @@ class LocalLibraryPlaylistReorderTest {
         }
     }
 
+    /**
+     * 长按走真实菜单路径进入多选：长按只弹出长按菜单，必须点菜单里的
+     * action_multi_select 才进入 selectionMode 并出现拖拽手柄；直接长按后
+     * 就抓手柄会在慢设备上抓到菜单未消失/手柄未出现的中间态。
+     */
+    private fun enterSelectionMode(name: String) {
+        val multiSelect = InstrumentationRegistry.getInstrumentation().targetContext
+            .getString(CoreCommonR.string.action_multi_select)
+        compose.onNodeWithText(name).performTouchInput { longClick() }
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithText(multiSelect).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(multiSelect).performClick()
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithText(multiSelect).fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodes(playlistHandleMatcher(name), useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+    }
+
+    private fun playlistHandleMatcher(name: String): SemanticsMatcher = hasContentDescription(
+        InstrumentationRegistry.getInstrumentation().targetContext
+            .getString(CoreCommonR.string.common_drag_handle)
+    ).and(
+        hasAnyAncestor(hasClickAction().and(hasAnyDescendant(hasText(name))))
+    )
+
     private fun playlistHandle(name: String) = compose.onNode(
-        hasContentDescription(
-            InstrumentationRegistry.getInstrumentation().targetContext
-                .getString(CoreCommonR.string.common_drag_handle)
-        ).and(
-            hasAnyAncestor(hasClickAction().and(hasAnyDescendant(hasText(name))))
-        ),
+        playlistHandleMatcher(name),
         useUnmergedTree = true
     )
 

@@ -639,7 +639,8 @@ class YouTubeMusicPlaybackRepositoryTest {
 
     @Test
     fun getBestPlayableAudio_tvRequestUsesYoutubeHostAndPlayerJsSignatureTimestampFallback() = runBlocking {
-        val requests = mutableListOf<okhttp3.Request>()
+        val requests = java.util.concurrent.CopyOnWriteArrayList<okhttp3.Request>()
+        val playerJsEntered = CountDownLatch(1)
         val bootstrapHtml = """
             <html>
             <script>
@@ -647,7 +648,7 @@ class YouTubeMusicPlaybackRepositoryTest {
               "INNERTUBE_API_KEY":"test-api-key",
               "INNERTUBE_CLIENT_VERSION":"1.20260321.00.00",
               "VISITOR_DATA":"visitor-data-123",
-              "jsUrl":"/s/player/test-player/base.js",
+              "jsUrl":"/s/player/tv-sts-fallback-player/base.js",
               "SESSION_INDEX":"7",
               "remoteHost":"13.114.209.29",
               "USER_SESSION_ID":"user-session-123",
@@ -692,7 +693,8 @@ class YouTubeMusicPlaybackRepositoryTest {
                         request.url.host == "music.youtube.com" && request.url.encodedPath == "/" -> {
                             bootstrapHtml to "text/html; charset=utf-8"
                         }
-                        request.url.encodedPath == "/s/player/test-player/base.js" -> {
+                        request.url.encodedPath == "/s/player/tv-sts-fallback-player/base.js" -> {
+                            playerJsEntered.countDown()
                             playerJs to "application/javascript; charset=utf-8"
                         }
                         request.url.encodedPath.contains("/youtubei/v1/player") -> {
@@ -754,10 +756,13 @@ class YouTubeMusicPlaybackRepositoryTest {
             playableAudio?.url
         )
 
+        // STS 暖缓存是异步预热不阻塞播放，等它真正发出 player.js 请求再断言；
+        // jsUrl 独占避免进程级 signatureTimestampCache 命中后不再请求
+        assertTrue(playerJsEntered.await(2, TimeUnit.SECONDS))
         assertTrue(
             requests.any { request ->
                 request.url.host == "music.youtube.com" &&
-                    request.url.encodedPath == "/s/player/test-player/base.js"
+                    request.url.encodedPath == "/s/player/tv-sts-fallback-player/base.js"
             }
         )
 

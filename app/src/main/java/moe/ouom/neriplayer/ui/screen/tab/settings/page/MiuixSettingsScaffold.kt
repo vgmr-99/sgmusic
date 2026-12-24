@@ -79,6 +79,7 @@ import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassBackdropRegistrationEnabled
 import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassController
+import moe.ouom.neriplayer.data.model.settings.appearance.SettingsTransitionStyle
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsPageTransitionHost
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.ui.util.shouldAllowCollapsingTopAppBar
@@ -532,6 +533,7 @@ internal fun MiuixSettingsResponsiveDetailScaffold(
     detailContent: (LazyListScope.(SettingsPage) -> Unit)? = null,
     detailListStates: Map<SettingsPage, LazyListState>? = null,
     detailTopAppBarStates: Map<SettingsPage, TopAppBarState>? = null,
+    transitionStyleOverride: SettingsTransitionStyle? = null,
     content: LazyListScope.() -> Unit
 ) {
     if (!splitLayout) {
@@ -581,7 +583,8 @@ internal fun MiuixSettingsResponsiveDetailScaffold(
                     activePage = selectedPage,
                     isolateAdvancedGlassTransitions = isolateAdvancedGlassTransitions,
                     backEnabled = showSplitDetailBackButton,
-                    onBack = onBack
+                    onBack = onBack,
+                    transitionStyleOverride = transitionStyleOverride
                 ) { page ->
                     if (page != null) {
                         MiuixSettingsDetailScaffold(

@@ -58,7 +58,7 @@ internal suspend fun PlayerManager.embedLocalSongAssetsImpl(
         customCoverUrl = embedding.coverReference ?: prepared.customCoverUrl,
         originalCoverUrl = originalCoverBackup ?: prepared.originalCoverUrl
     )
-    val outcome = writeLocalEditableMetadata(
+    val outcome = dispatchLocalEditableMetadataWrite(
         song = target,
         coverReference = embedding.coverReference,
         writeCover = embedding.writesCover,
@@ -106,7 +106,12 @@ internal suspend fun PlayerManager.embedLocalSongAssetsImpl(
 private suspend fun PlayerManager.rewriteTagsEditedDuringEmbedding(
     updated: SongItem
 ): LocalMediaMetadataWriteOutcome {
-    val outcome = writeLocalEditableMetadata(song = updated, writeCover = false, writeLyrics = false)
+    val outcome = dispatchLocalEditableMetadataWrite(
+        song = updated,
+        coverReference = updated.customCoverUrl,
+        writeCover = false,
+        writeLyrics = false
+    )
     if (outcome != LocalMediaMetadataWriteOutcome.SUCCESS) {
         NPLogger.w(
             "NERI-PlayerManager",

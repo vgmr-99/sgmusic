@@ -16,15 +16,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScalePage
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPreferences
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlSize
@@ -290,19 +286,20 @@ internal fun NowPlayingWideLayout(
     lyrics: @Composable (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     phoneLandscape: Boolean,
-    phoneTopActions: @Composable () -> Unit
+    phoneTopActions: @Composable () -> Unit,
+    lyricsPerspectiveEnabled: Boolean = true
 ) {
     BoxWithConstraints(modifier.testTag("nowPlayingWideLayout")) {
         val spec = resolveNowPlayingWideLayoutSpec(maxWidth, maxHeight, phoneLandscape)
         if (phoneLandscape) {
             NowPlayingPhoneLandscape(
                 spec, topBar, cover, identity, phoneTopActions,
-                progress, controls, toolbar, lyrics
+                progress, controls, toolbar, lyrics, lyricsPerspectiveEnabled
             )
         } else {
             NowPlayingTabletLandscape(
                 spec, controlsAtBottom, progressAtBottom, topBar, cover,
-                identity, progress, controls, toolbar, lyrics
+                identity, progress, controls, toolbar, lyrics, lyricsPerspectiveEnabled
             )
         }
     }
@@ -319,7 +316,8 @@ private fun NowPlayingTabletLandscape(
     progress: @Composable () -> Unit,
     controls: @Composable () -> Unit,
     toolbar: @Composable (Boolean) -> Unit,
-    lyrics: @Composable (Boolean) -> Unit
+    lyrics: @Composable (Boolean) -> Unit,
+    lyricsPerspectiveEnabled: Boolean
 ) {
     val placement = resolveNowPlayingWideControlPlacement(
         controlsAtBottom, progressAtBottom, spec.compactHeight
@@ -340,11 +338,13 @@ private fun NowPlayingTabletLandscape(
     }
     if (spec.compactHeight) {
         NowPlayingCompactLandscape(
-            spec, placement, topBar, cover, tabletIdentity, tabletProgress, tabletControls, tabletToolbar, lyrics
+            spec, placement, topBar, cover, tabletIdentity, tabletProgress, tabletControls, tabletToolbar, lyrics,
+            lyricsPerspectiveEnabled
         )
     } else {
         NowPlayingExpandedLandscape(
-            spec, placement, topBar, cover, tabletIdentity, tabletProgress, tabletControls, tabletToolbar, lyrics
+            spec, placement, topBar, cover, tabletIdentity, tabletProgress, tabletControls, tabletToolbar, lyrics,
+            lyricsPerspectiveEnabled
         )
     }
 }
@@ -359,7 +359,8 @@ private fun NowPlayingExpandedLandscape(
     progress: @Composable () -> Unit,
     controls: @Composable () -> Unit,
     toolbar: @Composable (Boolean) -> Unit,
-    lyrics: @Composable (Boolean) -> Unit
+    lyrics: @Composable (Boolean) -> Unit,
+    lyricsPerspectiveEnabled: Boolean
 ) {
     Row(
         modifier = Modifier.fillMaxSize(),
@@ -388,7 +389,8 @@ private fun NowPlayingExpandedLandscape(
         NowPlayingWideLyricPane(
             compactHeight = false,
             lyrics = lyrics,
-            modifier = Modifier.weight(1f).fillMaxHeight()
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            perspectiveEnabled = lyricsPerspectiveEnabled
         )
     }
 }
@@ -421,7 +423,8 @@ private fun NowPlayingPhoneLandscape(
     progress: @Composable () -> Unit,
     controls: @Composable () -> Unit,
     toolbar: @Composable (Boolean) -> Unit,
-    lyrics: @Composable (Boolean) -> Unit
+    lyrics: @Composable (Boolean) -> Unit,
+    lyricsPerspectiveEnabled: Boolean
 ) {
     // 极短横屏保留封面和操作入口的空间，内容可滚动到完整底栏
     val scrollState = rememberScrollState()
@@ -456,7 +459,8 @@ private fun NowPlayingPhoneLandscape(
                 NowPlayingWideLyricPane(
                     compactHeight = true,
                     lyrics = lyrics,
-                    modifier = Modifier.fillMaxWidth().weight(1f)
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    perspectiveEnabled = lyricsPerspectiveEnabled
                 )
                 Spacer(Modifier.height(spec.sectionSpacing))
                 Column(
@@ -481,7 +485,8 @@ private fun NowPlayingCompactLandscape(
     progress: @Composable () -> Unit,
     controls: @Composable () -> Unit,
     toolbar: @Composable (Boolean) -> Unit,
-    lyrics: @Composable (Boolean) -> Unit
+    lyrics: @Composable (Boolean) -> Unit,
+    lyricsPerspectiveEnabled: Boolean
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -510,7 +515,8 @@ private fun NowPlayingCompactLandscape(
                 NowPlayingWideLyricPane(
                     compactHeight = true,
                     lyrics = lyrics,
-                    modifier = Modifier.fillMaxWidth().weight(1f)
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    perspectiveEnabled = lyricsPerspectiveEnabled
                 )
             }
         }
@@ -550,7 +556,8 @@ private fun NowPlayingCompactControlFooter(
 private fun NowPlayingWideLyricPane(
     compactHeight: Boolean,
     lyrics: @Composable (Boolean) -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    perspectiveEnabled: Boolean
 ) {
     Box(modifier = modifier.testTag("nowPlayingLyricPane")) {
         Box(

@@ -60,6 +60,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
+import moe.ouom.neriplayer.data.model.settings.appearance.SettingsTransitionStyle
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassController
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassHost
@@ -113,17 +114,17 @@ class SettingsPageTransitionTest {
     }
 
     @Test
-    fun phonePortraitSettingsPagesKeepDirectionalSpringWithoutScaleOrFade() {
+    fun phonePortraitSettingsPagesUseContainerScaleAndFade() {
         renderSinglePane(420f, 700f, smallestWidth = 360)
-        assertPhoneSlideFrames(SettingsPage.General, SettingsPage.Accounts, forward = true)
-        assertPhoneSlideFrames(SettingsPage.Accounts, SettingsPage.General, forward = false)
+        assertContainerFrames(SettingsPage.General, SettingsPage.Accounts)
+        assertContainerFrames(SettingsPage.Accounts, SettingsPage.General)
     }
 
     @Test
-    fun phoneLandscapeUsesItsSmallestWidthAndKeepsTheOriginalSpring() {
+    fun phoneLandscapeUsesItsSmallestWidthAndContainerTransition() {
         renderSinglePane(840f, 360f, smallestWidth = 360)
-        assertPhoneSlideFrames(SettingsPage.General, SettingsPage.Accounts, forward = true)
-        assertPhoneSlideFrames(SettingsPage.Accounts, SettingsPage.General, forward = false)
+        assertContainerFrames(SettingsPage.General, SettingsPage.Accounts)
+        assertContainerFrames(SettingsPage.Accounts, SettingsPage.General)
     }
 
     @Test
@@ -156,6 +157,27 @@ class SettingsPageTransitionTest {
             advanceFrame()
             assertColoredFrameHasVisibleContent("快速切换恢复 General/$frame")
         }
+        // 队列串行交接（等当前转场 idle -> SideEffect 提交 settledPage ->
+        // displayedPage 更新 -> 下一段转场挂载）每段都要额外帧，固定帧数预算
+        // 可能恰好落在 General 已退出、尚未重新挂载（或新旧同名场景并存，
+        // singleOrNull 返回 null）的窗口。等到真正落稳再做下面同一组断言；
+        // 若转场真卡死，这里耗尽上限后仍按原断言失败，不掩盖问题。
+        var settleFrame = 0
+        while (settleFrame < FrameCount * 4 &&
+            (sceneBoundsOrNull(SettingsPage.General) == null ||
+                sceneBoundsOrNull(SettingsPage.Accounts) != null ||
+                sceneBoundsOrNull(SettingsPage.Playback) != null)
+        ) {
+            advanceFrame()
+            assertColoredFrameHasVisibleContent("快速切换落稳 General/$settleFrame")
+            settleFrame++
+        }
+        val sceneCounts = listOf(SettingsPage.General, SettingsPage.Accounts, SettingsPage.Playback)
+            .associateWith { page ->
+                composeRule.onAllNodesWithTag(settingsPageTransitionSceneTag(page), true)
+                    .fetchSemanticsNodes().size
+            }
+        assertTrue("快速切换落稳后场景计数异常: $sceneCounts", sceneCounts.getValue(SettingsPage.General) == 1)
         assertRectEquals(root, requireNotNull(sceneBoundsOrNull(SettingsPage.General)))
         assertTrue(sceneBoundsOrNull(SettingsPage.Accounts) == null)
         assertTrue(sceneBoundsOrNull(SettingsPage.Playback) == null)
@@ -172,8 +194,16 @@ class SettingsPageTransitionTest {
                 val previous = composeRule.runOnIdle { requireNotNull(selectedPage.value) }
                 composeRule.runOnIdle { selectedPage.value = target }
                 var sawScaledScene = false
-                repeat(FrameCount) {
+                // 队列交接帧数不固定（idle -> settledPage -> displayedPage -> 挂载），
+                // 固定帧预算可能整段落在转场开始前；等到真正落稳再断言，
+                // 上限耗尽仍按原断言失败
+                var frame = 0
+                while (frame < FrameCount * 4 &&
+                    (sceneBoundsOrNull(target)?.let { it.width < right.width - 0.5f } != false ||
+                        sceneBoundsOrNull(previous) != null)
+                ) {
                     advanceFrame()
+                    frame++
                     composeRule.onAllNodesWithTag(SETTINGS_SPLIT_NAVIGATION_PANE_TAG).assertCountEquals(1)
                     assertRectEquals(left, bounds(SETTINGS_SPLIT_NAVIGATION_PANE_TAG))
                     assertRectEquals(right, bounds(SETTINGS_SPLIT_DETAIL_PANE_TAG))
@@ -208,7 +238,7 @@ class SettingsPageTransitionTest {
             oldRow.top,
             2f
         )
-        finishTransition()
+        finishSplitTransitionTo(SettingsPage.Accounts)
         composeRule.onNodeWithTag(rowTag(SettingsPage.Accounts, 2)).assertIsDisplayed()
         composeRule.runOnIdle {
             assertEquals(5, listStates.getValue(SettingsPage.General).firstVisibleItemIndex)
@@ -216,20 +246,68 @@ class SettingsPageTransitionTest {
             assertEquals(generalBarOffset, topBarStates.getValue(SettingsPage.General).heightOffset, 0.01f)
             selectedPage.value = SettingsPage.General
         }
-        finishTransition()
+        finishSplitTransitionTo(SettingsPage.General)
         assertRectEquals(originalRow, bounds(rowTag(SettingsPage.General, 5)))
 
         composeRule.runOnIdle { selectedPage.value = SettingsPage.Storage }
-        finishTransition()
-        composeRule.onNodeWithTag(rowTag(SettingsPage.Storage, 7)).assertIsDisplayed()
+        finishSplitTransitionTo(SettingsPage.Storage)
+        val storageRow = composeRule
+            .onAllNodesWithTag(rowTag(SettingsPage.Storage, 7), useUnmergedTree = true)
+            .fetchSemanticsNodes().singleOrNull()
+        assertTrue(
+            "Storage row7 not displayed: scene=${sceneBoundsOrNull(SettingsPage.Storage)} " +
+                "row=${storageRow?.boundsInRoot} " +
+                "firstVisible=${listStates.getValue(SettingsPage.Storage).firstVisibleItemIndex} " +
+                "offset=${listStates.getValue(SettingsPage.Storage).firstVisibleItemScrollOffset}",
+            storageRow != null &&
+                storageRow.boundsInRoot.width > 0f && storageRow.boundsInRoot.height > 0f &&
+                sceneBoundsOrNull(SettingsPage.Storage)?.contains(storageRow.boundsInRoot.center) == true
+        )
         composeRule.runOnIdle { selectedPage.value = SettingsPage.StorageCacheDetails }
-        finishTransition()
+        finishSplitTransitionTo(SettingsPage.StorageCacheDetails)
         composeRule.onNodeWithTag(rowTag(SettingsPage.StorageCacheDetails, 3)).assertIsDisplayed()
         val backLabel = InstrumentationRegistry.getInstrumentation().targetContext.getString(CoreCommonR.string.action_back)
         composeRule.onNodeWithContentDescription(backLabel).performClick()
-        finishTransition()
+        finishSplitTransitionTo(SettingsPage.Storage)
         composeRule.runOnIdle { assertEquals(SettingsPage.Storage, selectedPage.value) }
-        composeRule.onNodeWithTag(rowTag(SettingsPage.Storage, 7)).assertIsDisplayed()
+        // finishSplitTransitionTo 只等场景全宽+唯一存在；displayedPage 队列交接
+        // 可滞后，此时 blocked 场景的语义仍被 clearAndSetSemantics 清除，
+        // merged 树里行不可见。有界等语义解封，队列真卡死仍按原断言失败。
+        var unblockFrame = 0
+        while (unblockFrame < FrameCount * 4 &&
+            composeRule.onAllNodesWithTag(rowTag(SettingsPage.Storage, 7))
+                .fetchSemanticsNodes().size != 1
+        ) {
+            advanceFrame()
+            unblockFrame++
+        }
+        assertTrue(
+            "Storage row7 merged 节点未解封: frames=$unblockFrame " +
+                "sceneCounts=${sceneCounts()} " +
+                "rowMerged=${composeRule.onAllNodesWithTag(rowTag(SettingsPage.Storage, 7)).fetchSemanticsNodes().size} " +
+                "rowUnmerged=${composeRule.onAllNodesWithTag(rowTag(SettingsPage.Storage, 7), useUnmergedTree = true).fetchSemanticsNodes().size}",
+            composeRule.onAllNodesWithTag(rowTag(SettingsPage.Storage, 7))
+                .fetchSemanticsNodes().size == 1
+        )
+        assertEquals(
+            "Storage 滚动位置未保持",
+            7,
+            listStates.getValue(SettingsPage.Storage).firstVisibleItemIndex
+        )
+        // merged 节点已解封但 assertIsDisplayed 仍可能因行中心落在场景外失败；
+        // 与去程同款中心入场景断言并带几何诊断，区分语义未解封与滚动落点问题
+        val returnedRow = composeRule
+            .onAllNodesWithTag(rowTag(SettingsPage.Storage, 7), useUnmergedTree = true)
+            .fetchSemanticsNodes().singleOrNull()
+        assertTrue(
+            "Storage row7 not displayed after back: scene=${sceneBoundsOrNull(SettingsPage.Storage)} " +
+                "row=${returnedRow?.boundsInRoot} " +
+                "firstVisible=${listStates.getValue(SettingsPage.Storage).firstVisibleItemIndex} " +
+                "offset=${listStates.getValue(SettingsPage.Storage).firstVisibleItemScrollOffset}",
+            returnedRow != null &&
+                returnedRow.boundsInRoot.width > 0f && returnedRow.boundsInRoot.height > 0f &&
+                sceneBoundsOrNull(SettingsPage.Storage)?.contains(returnedRow.boundsInRoot.center) == true
+        )
     }
 
     @Test
@@ -364,7 +442,8 @@ class SettingsPageTransitionTest {
                         splitLayout = false,
                         isolateAdvancedGlassTransitions = false,
                         backEnabled = false,
-                        onBack = {}
+                        onBack = {},
+                        transitionStyleOverride = SettingsTransitionStyle.CONTAINER
                     ) { page ->
                         val opacity = LocalAdvancedGlassSceneOpacity.current
                         SideEffect { opacityGetters[page] = opacity }
@@ -415,6 +494,7 @@ class SettingsPageTransitionTest {
                     homeContent = { item { Text("唯一左侧栏") } },
                     detailListStates = states,
                     detailTopAppBarStates = bars,
+                    transitionStyleOverride = SettingsTransitionStyle.CONTAINER,
                     detailContent = { scenePage ->
                         items(40, key = { "${scenePage.name}-$it" }) { index ->
                             Text(
@@ -469,42 +549,45 @@ class SettingsPageTransitionTest {
         composeRule.runOnIdle { assertEquals(ParentOpacity, opacityGetters.getValue(target)(), 0.001f) }
     }
 
-    private fun assertPhoneSlideFrames(initial: SettingsPage, target: SettingsPage, forward: Boolean) {
+    private fun assertContainerFrames(initial: SettingsPage, target: SettingsPage) {
         val root = bounds(RootTag)
         composeRule.runOnIdle { selectedPage.value = target }
-        var sawMovingPair = false
+        var sawScaledScene = false
         repeat(PhoneFrameCount) { frame ->
             advanceFrame()
-            val oldScene = transformedSceneBoundsOrNull(initial)
-            val newScene = transformedSceneBoundsOrNull(target)
-            listOfNotNull(oldScene, newScene).forEach { scene ->
-                assertEquals("手机设置页面不应缩放宽度: $frame", root.width, scene.width, 1f)
-                assertEquals("手机设置页面不应缩放高度: $frame", root.height, scene.height, 1f)
-                assertEquals("手机设置页面不应纵向位移: $frame", root.top, scene.top, 1f)
-            }
-            if (oldScene != null && newScene != null) {
-                if (forward) {
-                    assertTrue("手机前进方向错误: $frame", oldScene.left <= root.left + 1f && newScene.left >= root.left - 1f)
-                    assertEquals("手机横移露出间隙: $frame", oldScene.right, newScene.left, 2f)
-                } else {
-                    assertTrue("手机返回方向错误: $frame", oldScene.left >= root.left - 1f && newScene.left <= root.left + 1f)
-                    assertEquals("手机横移露出间隙: $frame", newScene.right, oldScene.left, 2f)
-                }
-                sawMovingPair = sawMovingPair ||
-                    (abs(oldScene.left - root.left) > 1f && abs(oldScene.left - root.left) < root.width - 1f)
+            listOfNotNull(
+                transformedSceneBoundsOrNull(initial),
+                transformedSceneBoundsOrNull(target)
+            ).forEach { scene ->
+                // CONTAINER: scale 0.85 -> 1.0，宽高同比例
+                assertTrue(
+                    "容器缩放越界: $frame/$scene",
+                    scene.width >= root.width * 0.84f - 1f && scene.width <= root.width + 1f
+                )
+                assertEquals(
+                    "容器缩放宽高比不一致: $frame",
+                    scene.width / root.width, scene.height / root.height, 0.01f
+                )
+                assertEquals(
+                    "容器中心横向漂移过大: $frame",
+                    root.center.x, scene.center.x, root.width * 0.15f + 1f
+                )
+                assertEquals(
+                    "容器中心纵向漂移过大: $frame",
+                    root.center.y, scene.center.y, root.height * 0.15f + 1f
+                )
+                sawScaledScene = sawScaledScene || scene.width < root.width * 0.92f
             }
             composeRule.runOnIdle {
-                opacityGetters.values.forEach { assertEquals("手机页面不应新增玻璃淡入淡出", ParentOpacity, it(), 0f) }
+                opacityGetters.values.forEach {
+                    assertEquals("手机页面不应新增玻璃淡入淡出", ParentOpacity, it(), 0f)
+                }
             }
-            val pixels = composeRule.onNodeWithTag(RootTag).captureToImage().toPixelMap()
-            listOf(pixels.width / 4, pixels.width * 3 / 4).forEach { x ->
-                val pixel = pixels[x, pixels.height / 4]
-                assertTrue("手机横向spring画面不应变暗: $frame/$pixel", max(pixel.red, max(pixel.green, pixel.blue)) >= 0.95f)
-            }
+            assertColoredFrameHasVisibleContent("container $initial->$target/$frame")
         }
-        assertTrue("未观察到手机真实横向滑动: $initial->$target", sawMovingPair)
+        assertTrue("未观察到容器缩放: $initial->$target", sawScaledScene)
         assertRectEquals(root, requireNotNull(transformedSceneBoundsOrNull(target)))
-        assertTrue("手机spring退出页未结束", sceneBoundsOrNull(initial) == null)
+        assertTrue("容器退出页未结束", sceneBoundsOrNull(initial) == null)
     }
 
     private fun assertColoredFrameHasVisibleContent(stage: String): Color {
@@ -548,7 +631,8 @@ class SettingsPageTransitionTest {
                                 splitLayout = false,
                                 isolateAdvancedGlassTransitions = true,
                                 backEnabled = false,
-                                onBack = {}
+                                onBack = {},
+                                transitionStyleOverride = SettingsTransitionStyle.CONTAINER
                             ) { page ->
                                 val sceneOpacity = LocalAdvancedGlassSceneOpacity.current
                                 SideEffect { opacityGetters[page] = sceneOpacity }
@@ -681,7 +765,7 @@ class SettingsPageTransitionTest {
     private fun assertCenteredScale(actual: Rect, root: Rect) {
         assertEquals("页面发生横向位移", root.center.x, actual.center.x, 1f)
         assertEquals("页面发生纵向位移", root.center.y, actual.center.y, 1f)
-        assertTrue("缩放幅度不符合轻微缩放: $actual/$root", actual.width >= root.width * 0.979f - 1f)
+        assertTrue("缩放幅度不符合容器缩放: $actual/$root", actual.width >= root.width * 0.84f - 1f)
         assertTrue("页面越过容器", actual.width <= root.width + 1f && actual.height <= root.height + 1f)
     }
 
@@ -694,6 +778,8 @@ class SettingsPageTransitionTest {
 
     private fun advanceFrame() {
         composeRule.mainClock.advanceTimeByFrame()
+        // v2 手动时钟：waitForIdle 不推进 scheduler，已排队的 effect 跳靠 runCurrent 刷
+        composeRule.mainClock.runCurrent()
         composeRule.waitForIdle()
     }
 
@@ -707,6 +793,42 @@ class SettingsPageTransitionTest {
 
     private fun finishTransition(frameCount: Int = FrameCount) {
         repeat(frameCount) { advanceFrame() }
+    }
+
+    // 分栏转场队列交接帧数不固定，且旧场景移除（约 320ms）早于新场景
+    // 进入结束（350ms）；等到目标场景全宽且只有它存在再断言，
+    // 上限耗尽仍按原断言失败
+    private fun sceneCounts(): Map<SettingsPage, Int> = listOf(
+        SettingsPage.General, SettingsPage.Accounts,
+        SettingsPage.Storage, SettingsPage.StorageCacheDetails
+    ).associateWith { page ->
+        composeRule.onAllNodesWithTag(settingsPageTransitionSceneTag(page), useUnmergedTree = true)
+            .fetchSemanticsNodes().size
+    }
+
+    private fun finishSplitTransitionTo(page: SettingsPage) {
+        val detailWidth = bounds(SETTINGS_SPLIT_DETAIL_PANE_TAG).width
+        var frame = 0
+        // 计数式退出：目标场景恰好 1 个且全宽、其他页 0 个。
+        // singleOrNull 的 null 分不清 0 个与 ≥2 个，旧条件会把重复场景误判为已退出、
+        // 把从未挂载静默耗尽成行断言失败
+        while (frame < FrameCount * 4 &&
+            !(sceneCounts().let { counts ->
+                counts.getValue(page) == 1 &&
+                    counts.all { (other, count) -> other == page || count == 0 }
+            } && sceneBoundsOrNull(page)?.let { it.width >= detailWidth - 0.5f } == true)
+        ) {
+            advanceFrame()
+            frame++
+        }
+        assertTrue(
+            "finishSplitTransitionTo($page) 未落稳: frames=$frame sceneCounts=${sceneCounts()} " +
+                "scene=${sceneBoundsOrNull(page)} detailWidth=$detailWidth",
+            sceneCounts().let { counts ->
+                counts.getValue(page) == 1 &&
+                    counts.all { (other, count) -> other == page || count == 0 }
+            }
+        )
     }
 
     private fun capture(name: String) {

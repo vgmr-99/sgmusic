@@ -246,8 +246,7 @@ class MoreOptionsSheetPredictiveBackTest {
     }
 
     private fun verifyHandleReversal(samples: MutableList<SheetDragSample>, stage: String) {
-        val baseline = observeSheetDrag(samples, "$stage-baseline", 200L)
-        assertSettledSheet(baseline, baseline.last().offset)
+        val baseline = awaitSettledSheet(samples, "$stage-baseline", expectedOffset = null)
         val root = composeRule.onNode(isDialog())
         val description = composeRule.activity.getString(
             androidx.compose.material3.R.string.m3c_bottom_sheet_drag_handle_description
@@ -297,10 +296,9 @@ class MoreOptionsSheetPredictiveBackTest {
         } finally {
             if (pointerDown) root.performTouchInput { cancel() }
         }
-        val released = observeSheetDrag(samples, "$stage-released", 2_000L)
+        val released = awaitSettledSheet(samples, "$stage-released", baseline.last().offset)
         assertTrue("真实触摸全程不能误关闭或丢失窗口焦点",
             (baseline + released).all { it.visible && it.dismissals == 0 && it.attached && it.focused })
-        assertSettledSheet(released.takeLast(12), baseline.last().offset)
         assertRestored(idle, frame("$stage-after-drag"))
     }
 
@@ -329,14 +327,63 @@ class MoreOptionsSheetPredictiveBackTest {
             observedSheetView.hasWindowFocus())
     }
 
-    private fun assertSettledSheet(samples: List<SheetDragSample>, expectedOffset: Float?) {
-        assertTrue("需要连续稳定帧", samples.size >= 12 && expectedOffset != null && expectedOffset.isFinite())
-        assertTrue("真实 Sheet 必须稳定在展开锚点: ${samples.last()}", samples.all {
-            it.current == SheetValue.Expanded && it.target == SheetValue.Expanded && !it.running &&
-                it.offset != null && it.offset.isFinite() && abs(it.offset - checkNotNull(expectedOffset)) <= 1f &&
-                it.visible && it.dismissals == 0 && it.attached && it.focused
-        })
+    /**
+     * 逐帧推进虚拟时钟，直到连续 12 帧全部满足原严格稳定条件，而不是观察固定时长后
+     * 抽查末尾帧：慢设备上固定窗口可能在动画走完前就结束，快设备上又白等。
+     * [expectedOffset] 为 null（baseline）时以 12 帧窗口的末帧 offset 为锚，
+     * 窗口内每一帧都必须距该锚点 ≤1px。超时 5s 虚拟时钟仍未稳定则失败，
+     * 并打印首个未稳定帧以便定位是动画未走完还是状态本身不对。
+     */
+    private fun awaitSettledSheet(
+        all: MutableList<SheetDragSample>,
+        stage: String,
+        expectedOffset: Float?
+    ): List<SheetDragSample> {
+        assertTrue("期望锚点必须有限: $expectedOffset",
+            expectedOffset == null || expectedOffset.isFinite())
+        val observed = mutableListOf<SheetDragSample>()
+        val window = mutableListOf<SheetDragSample>()
+        var firstUnsettled: SheetDragSample? = null
+        val deadline = composeRule.mainClock.currentTime + 5_000L
+        while (true) {
+            val sample = sheetDragSample(stage)
+            observed += sample
+            all += sample
+            if (isSettledSheetFrame(sample, expectedOffset ?: sample.offset)) {
+                window += sample
+                if (window.size == 12) {
+                    // 有明确锚点时逐帧条件已逐帧校验 offset，无需再以末帧为锚复查
+                    if (expectedOffset != null) return observed
+                    val anchor = checkNotNull(window.last().offset)
+                    if (window.all { abs(checkNotNull(it.offset) - anchor) <= 1f }) {
+                        return observed
+                    }
+                    // 窗口末帧锚点下仍有帧偏移超限：记首个超限帧，滑动窗口继续等
+                    if (firstUnsettled == null) {
+                        firstUnsettled = window.first { abs(checkNotNull(it.offset) - anchor) > 1f }
+                    }
+                    window.removeAt(0)
+                }
+            } else {
+                if (firstUnsettled == null) firstUnsettled = sample
+                window.clear()
+            }
+            if (composeRule.mainClock.currentTime >= deadline) break
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        throw AssertionError(
+            "真实 Sheet 5s 虚拟时钟内未连续 12 帧稳定在展开锚点: stage=$stage " +
+                "expectedOffset=$expectedOffset firstUnsettled=$firstUnsettled last=${observed.last()}"
+        )
     }
+
+    private fun isSettledSheetFrame(sample: SheetDragSample, expectedOffset: Float?): Boolean =
+        sample.current == SheetValue.Expanded && sample.target == SheetValue.Expanded && !sample.running &&
+            sample.offset != null && sample.offset.isFinite() &&
+            expectedOffset != null && expectedOffset.isFinite() &&
+            abs(sample.offset - expectedOffset) <= 1f &&
+            sample.visible && sample.dismissals == 0 && sample.attached && sample.focused
 
     private fun saveSheetDragTrace(samples: List<SheetDragSample>, failure: Throwable?) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

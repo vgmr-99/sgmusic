@@ -9,6 +9,8 @@ import xml.etree.ElementTree as ET
 LYRICS_CLASS = "moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest"
 ROTATION_CLASS = "moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest"
 GLASS_CLASS = "moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest"
+LANGUAGE_CLASS = "moe.ouom.neriplayer.activity.MainActivityLanguageContinuityTest"
+PLAYBACK_LIMIT_CLASS = "moe.ouom.neriplayer.ui.PlaybackFailureLimitTest"
 LYRICS_CASES = {
     "cleanExternalLyricsPageBottomRowsReceiveNativeTouchesWithMiniPlayer",
     "cleanExternalLyricsPageBottomRowsReceiveNativeTouchesAtExpandedUiDensity",
@@ -22,6 +24,14 @@ GLASS_CASES = {
     "productionGraphMatchesFrozenGraphForOpaqueAndTransparentInputs",
     "sameSessionUpdatesDoNotPollutePreviouslyBoundEffects",
     "frozenOracleRespondsToCoverageBlurAndLiquidTieOrder",
+}
+LANGUAGE_CASES = {
+    "onboardingLanguageRoundTripsKeepActivityAndStepAndLocalizeTheNextDialog",
+    "settingsLanguageRoundTripsKeepTheLanguagePageAndLocalizeItsDialog",
+    "settingsSearchLanguageRoundTripsKeepQueryAndLocalizeTitlesAndCategories",
+}
+PLAYBACK_LIMIT_CASES = {
+    "repeatAllQueueOfUndecodableLocalFilesStopsAtFailureLimit",
 }
 LIBRARY_MODULES = {"modules/database", "modules/local", "modules/playback/runtime"}
 ASSUMPTION_TYPES = {
@@ -51,10 +61,13 @@ def case_is_skipped(case: ET.Element, allow_skipped: bool) -> bool:
 
 def validate_reports(root: Path, shared_shards: int = 4) -> dict[str, set[str]]:
     inventory = {"app": set(), "libraries": set(), "skipped": set()}
+    # 顺序必须与 workflow 的独立宿主 shard 编号一致：4 歌词、5 旋转、6 玻璃、7 语言、8 播放上限
     dedicated_hosts = [
         (LYRICS_CLASS, LYRICS_CASES),
         (ROTATION_CLASS, ROTATION_CASES),
         (GLASS_CLASS, GLASS_CASES),
+        (LANGUAGE_CLASS, LANGUAGE_CASES),
+        (PLAYBACK_LIMIT_CLASS, PLAYBACK_LIMIT_CASES),
     ]
     for shard in range(shared_shards + len(dedicated_hosts)):
         lane = root / f"android-instrumented-test-reports-{shard}"
@@ -95,7 +108,9 @@ def validate_reports(root: Path, shared_shards: int = 4) -> dict[str, set[str]]:
             class_name, name = case.get("classname"), case.get("name")
             if not class_name or not name:
                 raise ValueError(f"Incomplete testcase identity in shard {shard}")
-            if shard < shared_shards and class_name in {LYRICS_CLASS, ROTATION_CLASS, GLASS_CLASS}:
+            if shard < shared_shards and class_name in {
+                LYRICS_CLASS, ROTATION_CLASS, GLASS_CLASS, LANGUAGE_CLASS, PLAYBACK_LIMIT_CLASS
+            }:
                 raise ValueError(f"Unexpected dedicated host test in shard {shard}")
             key = f"{class_name}#{name}"
             if key in inventory["app"]:

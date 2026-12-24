@@ -384,7 +384,7 @@ internal object PlaybackWidgetUpdater {
             views.setImageViewBitmap(R.id.widget_album_art, albumArtwork)
             views.setInt(R.id.widget_album_shell, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
         } else {
-            views.setImageViewResource(R.id.widget_album_art, R.drawable.ic_neriplayer_round)
+            views.setImageViewResource(R.id.widget_album_art, R.drawable.splash_logo_vector)
             if (!compact) {
                 views.setInt(R.id.widget_album_shell, "setBackgroundResource", R.drawable.widget_album_background)
             }

@@ -137,10 +137,18 @@ class SettingsAccountCardsTest {
         composeRule.onNodeWithTag("settingsAccountLogin:netease").performClick()
         composeRule.onNodeWithTag("settingsAccountLogout:bilibili").performClick()
         composeRule.onNodeWithTag("settingsAccountCard:netease").performClick()
-        composeRule.onNodeWithTag("settingsAccountLogin:qq").assertDoesNotExist()
+        // QQ 扫码登录已恢复（8034d59），无已保存授权时应有登录入口、无登出入口
+        composeRule.onNodeWithTag("settingsAccountLogin:qq").performScrollTo().performClick()
         composeRule.onNodeWithTag("settingsAccountLogout:qq").assertDoesNotExist()
         composeRule.runOnIdle {
-            assertEquals(listOf(SettingsAccountPlatform.YouTube, SettingsAccountPlatform.Netease), loginCalls)
+            assertEquals(
+                listOf(
+                    SettingsAccountPlatform.YouTube,
+                    SettingsAccountPlatform.Netease,
+                    SettingsAccountPlatform.QqMusic
+                ),
+                loginCalls
+            )
             assertEquals(listOf(SettingsAccountPlatform.Bilibili, SettingsAccountPlatform.Netease), managementCalls)
         }
     }

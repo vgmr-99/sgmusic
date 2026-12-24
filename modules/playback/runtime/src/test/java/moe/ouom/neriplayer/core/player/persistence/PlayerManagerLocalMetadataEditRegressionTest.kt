@@ -100,6 +100,7 @@ import org.robolectric.shadows.ShadowLog
 import java.io.File
 import java.io.FileDescriptor
 import java.net.URI
+import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.CoroutineContext
@@ -134,8 +135,12 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     private var managedDownloadCached = false
     private var editSourceContext: ResolvedLocalMediaSource? = null
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Before
     fun setUp() {
+        // 生产路径会 park/resume 到 Dispatchers.Main.immediate；Robolectric 默认
+        // paused looper 无人泵送会永久挂起，全类统一用 Unconfined 内联执行
+        Dispatchers.setMain(Dispatchers.Unconfined)
         application = spy(ApplicationProvider.getApplicationContext<Application>())
         doReturn(temporaryFolder.root).`when`(application).filesDir
         repositories = mock(PlayerRepositoryDependencies::class.java)
@@ -178,8 +183,11 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         LocalMediaSupport.clearLyricsLookupCache()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @After
     fun tearDown() {
+        resetLocalEditableMetadataWriter()
+        Dispatchers.resetMain()
         LocalMediaSupport.clearLyricsLookupCache()
         manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
         manager._currentSongFlow.value = previousCurrentSong
@@ -1403,20 +1411,22 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         onWrite: ((SongItem, String?, Boolean, Boolean) -> Unit)? = null,
         writeOutcome: LocalMediaMetadataWriteOutcome = LocalMediaMetadataWriteOutcome.SUCCESS,
         block: suspend (List<SongItem>) -> Unit
-    ) = withContext(Dispatchers.IO) {
-        val writes = mutableListOf<SongItem>()
-        val facade = Class.forName("moe.ouom.neriplayer.core.player.persistence.PlayerManagerPersistenceExtensionsKt")
-        mockStatic(facade, Answer { invocation ->
-            if (invocation.method.name == "writeLocalEditableMetadata") {
-                val target = invocation.getArgument<SongItem>(1)
-                writes += target
-                onWrite?.invoke(target, invocation.getArgument(2), invocation.getArgument(3), invocation.getArgument(4))
-                if (writes.size == 1) afterFirstWrite?.invoke(target)
-                writeOutcome
-            } else {
-                invocation.callRealMethod()
-            }
-        }).use { block(writes) }
+    ) {
+        // 走生产注入缝而非 mockStatic：mockStatic 只对注册线程可见，生产经
+        // Dispatchers.IO 跳转到其他线程后 mock 失效、真实写入挂死（见生产注释）
+        val writes = Collections.synchronizedList(mutableListOf<SongItem>())
+        val previous = localEditableMetadataWriter
+        localEditableMetadataWriter = { target, coverReference, writeCover, writeLyrics ->
+            writes += target
+            onWrite?.invoke(target, coverReference, writeCover, writeLyrics)
+            if (writes.size == 1) afterFirstWrite?.invoke(target)
+            writeOutcome
+        }
+        try {
+            block(writes)
+        } finally {
+            localEditableMetadataWriter = previous
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

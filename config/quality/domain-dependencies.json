@@ -1029,7 +1029,13 @@
       "okio.ByteString",
       "okio.ByteString$Companion",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "java.*",
+      "kotlin.*",
+      "kotlinx.*",
+      "okhttp3.*",
+      "okio.*",
+      "org.json.*"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -1200,7 +1206,17 @@
       "okio.ByteString$Companion",
       "org.brotli.dec.BrotliInputStream",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "android.*",
+      "java.*",
+      "javax.*",
+      "kotlin.*",
+      "kotlinx.*",
+      "moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaArtistInfo*",
+      "okhttp3.*",
+      "okio.*",
+      "org.brotli.*",
+      "org.json.*"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -1481,7 +1497,23 @@
       "org.schabi.newpipe.extractor.downloader.Downloader",
       "org.schabi.newpipe.extractor.downloader.Request",
       "org.schabi.newpipe.extractor.downloader.Response",
-      "org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager"
+      "org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager",
+      "android.*",
+      "androidx.annotation.*",
+      "androidx.core.*",
+      "androidx.javascriptengine.*",
+      "androidx.media3.*",
+      "androidx.webkit.*",
+      "java.*",
+      "kotlin.*",
+      "kotlinx.*",
+      "moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthModelsKt",
+      "moe.ouom.neriplayer.data.model.youtube.cache.NewPipeFallbackSnapshotKt",
+      "moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlaybackBootstrapKt",
+      "okhttp3.*",
+      "okio.*",
+      "org.json.*",
+      "org.schabi.newpipe.*"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -1630,7 +1662,12 @@
       "okhttp3.Response",
       "okhttp3.ResponseBody",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "java.*",
+      "kotlin.*",
+      "kotlinx.*",
+      "okhttp3.*",
+      "org.json.*"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -1779,7 +1816,15 @@
       "okhttp3.Response",
       "okhttp3.ResponseBody",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "android.*",
+      "java.*",
+      "javax.*",
+      "kotlin.*",
+      "kotlinx.*",
+      "okhttp3.*",
+      "org.json.*",
+      "moe.ouom.neriplayer.common.format.KugouCoverUrlKt"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -1992,7 +2037,17 @@
       "moe.ouom.neriplayer.common.coroutines.RunCatchingNonCancellationKt",
       "okhttp3.OkHttpClient",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "android.*",
+      "androidx.room.*",
+      "com.google.*",
+      "java.*",
+      "kotlin.*",
+      "kotlinx.*",
+      "moe.ouom.neriplayer.data.model.SongSourceTags*",
+      "moe.ouom.neriplayer.data.model.bilibili.skip.BiliVideoSkipModelsKt",
+      "okhttp3.*",
+      "org.json.*"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -2209,7 +2264,16 @@
       "okhttp3.OkHttpClient",
       "org.json.JSONObject",
       "java.io.IOException",
-      "moe.ouom.neriplayer.common.storage.AccountPreferencesOpener"
+      "moe.ouom.neriplayer.common.storage.AccountPreferencesOpener",
+      "android.*",
+      "androidx.datastore.*",
+      "androidx.security.*",
+      "java.*",
+      "kotlin.*",
+      "kotlinx.*",
+      "moe.ouom.neriplayer.common.auth.AuthBundleCodec*",
+      "org.json.*",
+      "moe.ouom.neriplayer.common.auth.DecodedAuthBundle*"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -2363,7 +2427,14 @@
       "java.util.concurrent.CancellationException",
       "moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "android.*",
+      "com.google.*",
+      "java.*",
+      "kotlin.*",
+      "kotlinx.*",
+      "moe.ouom.neriplayer.common.json.JsonArrayExtensionsKt",
+      "org.json.*"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -2514,7 +2585,16 @@
       "moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary",
       "org.json.JSONArray",
       "org.json.JSONObject",
-      "moe.ouom.neriplayer.common.storage.AccountPreferencesOpener"
+      "moe.ouom.neriplayer.common.storage.AccountPreferencesOpener",
+      "android.*",
+      "androidx.datastore.*",
+      "androidx.security.*",
+      "java.*",
+      "kotlin.*",
+      "kotlinx.*",
+      "moe.ouom.neriplayer.common.auth.AuthBundleCodec*",
+      "org.json.*",
+      "moe.ouom.neriplayer.common.auth.DecodedAuthBundle*"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -2763,7 +2843,12 @@
       "org.schabi.newpipe.extractor.services.youtube.YoutubeService",
       "org.schabi.newpipe.extractor.stream.AudioStream",
       "org.schabi.newpipe.extractor.stream.DeliveryMethod",
-      "org.schabi.newpipe.extractor.stream.StreamInfo"
+      "org.schabi.newpipe.extractor.stream.StreamInfo",
+      "android.*",
+      "com.google.*",
+      "java.*",
+      "kotlin.*",
+      "kotlinx.*"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -3014,7 +3099,19 @@
       "org.schabi.newpipe.extractor.stream.DeliveryMethod",
       "org.schabi.newpipe.extractor.stream.StreamInfo",
       "moe.ouom.neriplayer.common.storage.AccountPreferencesOpener",
-      "moe.ouom.neriplayer.common.storage.SecurePreferencesOpener"
+      "moe.ouom.neriplayer.common.storage.SecurePreferencesOpener",
+      "android.*",
+      "androidx.annotation.*",
+      "androidx.security.*",
+      "androidx.webkit.*",
+      "java.*",
+      "kotlin.*",
+      "kotlinx.*",
+      "moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthModelsKt",
+      "moe.ouom.neriplayer.data.model.youtube.auth.YouTubeCookieRotationStateKt",
+      "okhttp3.*",
+      "org.json.*",
+      "org.schabi.newpipe.*"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -3105,7 +3202,14 @@
       "moe.ouom.neriplayer.data.model.music.MusicPlatform",
       "moe.ouom.neriplayer.platform.bilibili.playback.resolver.BiliSongResolverKt",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "java.*",
+      "kotlin.*",
+      "kotlinx.*",
+      "moe.ouom.neriplayer.common.json.JsonArrayExtensionsKt",
+      "moe.ouom.neriplayer.data.model.SongSourceTags*",
+      "moe.ouom.neriplayer.data.model.comments.CommentPageKt",
+      "org.json.*"
     ],
     "bridges": {},
     "descriptor_only": []
@@ -3238,7 +3342,10 @@
       "moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchFilter",
       "moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResult",
       "moe.ouom.neriplayer.common.coroutines.RunCatchingNonCancellationKt",
-      "moe.ouom.neriplayer.common.search.SearchTextMatcher"
+      "moe.ouom.neriplayer.common.search.SearchTextMatcher",
+      "java.*",
+      "kotlin.*",
+      "kotlinx.*"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -3272,7 +3379,13 @@
       "moe.ouom.neriplayer.common.logging.NPLogger",
       "moe.ouom.neriplayer.data.model.SongItem",
       "moe.ouom.neriplayer.data.model.music.MusicPlatform",
-      "moe.ouom.neriplayer.data.model.playback.*"
+      "moe.ouom.neriplayer.data.model.playback.*",
+      "android.*",
+      "java.*",
+      "javax.*",
+      "kotlinx.*",
+      "okio.*",
+      "moe.ouom.neriplayer.common.format.KugouCoverUrlKt"
     ],
     "bridges": {},
     "descriptor_only": []

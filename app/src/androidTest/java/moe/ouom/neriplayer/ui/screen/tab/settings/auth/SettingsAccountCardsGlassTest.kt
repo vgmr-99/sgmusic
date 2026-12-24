@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -37,6 +38,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
@@ -83,6 +85,8 @@ class SettingsAccountCardsGlassTest {
     private var fallbackColor = Color.Unspecified
     private val loginCalls = mutableListOf<SettingsAccountPlatform>()
     private val managementCalls = mutableListOf<SettingsAccountPlatform>()
+    // fixture 按 entries 生成卡片，期望数必须同源，不能写死平台个数
+    private val expectedCardCount: Int get() = SettingsAccountPlatform.entries.size
 
     @Before
     fun assumeDeviceUnlocked() {
@@ -91,13 +95,13 @@ class SettingsAccountCardsGlassTest {
 
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
-    fun fourAccountCardsUseStableNativeSettingsGlassAndFallBackWhenDisabled() {
+    fun allAccountCardsUseStableNativeSettingsGlassAndFallBackWhenDisabled() {
         assertGlassAndFallback(AdvancedBlurQuality.High)
     }
 
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
-    fun fourAccountCardsUseStableLocalSettingsGlassAndFallBackWhenDisabled() {
+    fun allAccountCardsUseStableLocalSettingsGlassAndFallBackWhenDisabled() {
         assertGlassAndFallback(AdvancedBlurQuality.Low)
     }
 
@@ -109,8 +113,7 @@ class SettingsAccountCardsGlassTest {
         assertFallbackPixels()
         composeRule.onNodeWithTag("settingsAccountIdentity:netease", true)
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
-        composeRule.onNodeWithTag("settingsAccountCard:qq")
-            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+        composeRule.onNodeWithTag("settingsAccountCard:qq").assertHasClickAction()
 
         val card = composeRule.onNodeWithTag("settingsAccountCard:netease")
         val initial = card.captureToImage()
@@ -146,7 +149,7 @@ class SettingsAccountCardsGlassTest {
         val accounts = mutableStateOf(fixtureAccounts())
         val enabled = mutableStateOf(true)
         render(accounts, enabled, quality, host = true, phone = false)
-        composeRule.waitUntil(2_000) { registry.regions.size == 4 && background.hasActiveBlur }
+        composeRule.waitUntil(2_000) { registry.regions.size == expectedCardCount && background.hasActiveBlur }
         val initialRegions = currentRegions()
         assertRegionGeometry(initialRegions)
         val initialEffect = background.renderEffect
@@ -175,7 +178,7 @@ class SettingsAccountCardsGlassTest {
             composeRule.runOnIdle {
                 val regions = currentRegions()
                 assertEquals(initialRegions.map { it.boundsInWindow }, regions.map { it.boundsInWindow })
-                assertEquals(4, regions.size)
+                assertEquals(expectedCardCount, regions.size)
                 assertTrue(background.hasActiveBlur)
                 if (quality == AdvancedBlurQuality.Low) assertSame(initialPlan, background.localBlurPlan)
                 else assertSame(initialEffect, background.renderEffect)
@@ -199,7 +202,8 @@ class SettingsAccountCardsGlassTest {
         host: Boolean,
         phone: Boolean
     ) {
-        val size = if (phone) DpSize(380.dp, 1100.dp) else DpSize(900.dp, 700.dp)
+        // 场景高度须容纳全部平台卡片，否则靠下卡片滚出可视区、玻璃区域数凑不齐
+        val size = if (phone) DpSize(380.dp, 1450.dp) else DpSize(900.dp, 1100.dp)
         composeRule.setContent {
             MaterialTheme {
                 BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -269,7 +273,7 @@ class SettingsAccountCardsGlassTest {
         resolveCurrentAdvancedGlassRegions(registry.regions).sortedBy { it.boundsInWindow.top }
 
     private fun assertRegionGeometry(regions: List<AdvancedGlassRegion>) {
-        assertEquals(4, regions.size)
+        assertEquals(expectedCardCount, regions.size)
         regions.forEach { region ->
             assertEquals(AdvancedGlassRole.SettingsSection, region.role)
             assertTrue(region.boundsInWindow.width > 0f && region.boundsInWindow.height > 0f)
@@ -297,13 +301,19 @@ class SettingsAccountCardsGlassTest {
 
     private fun assertFallbackPixels() {
         SettingsAccountPlatform.entries.forEach { platform ->
-            val node = composeRule.onNodeWithTag("settingsAccountCard:${platform.key}").assertIsDisplayed()
+            // 靠下卡片可能在可视区外：逐卡滚入视口再断言像素，避免截到屏外/空白
+            val node = composeRule.onNodeWithTag("settingsAccountCard:${platform.key}")
+                .performScrollTo().assertIsDisplayed()
             val image = node.captureToImage()
             val pixels = image.toPixelMap()
             val y = (image.width * 0.025f).toInt().coerceAtLeast(2)
             val sample = pixels[image.width / 2, y]
             assertTrue("${platform.key} 应保留Material回退背景", colorDistance(sample, fallbackColor) < 0.025f)
         }
+        // 滚回首卡，恢复后续断言/点击预期的初始滚动位置
+        composeRule.onNodeWithTag("settingsAccountCard:${SettingsAccountPlatform.entries.first().key}")
+            .performScrollTo()
+        composeRule.waitForIdle()
     }
 
     private fun fixtureAccounts(): List<SettingsAccountCardUiState> = SettingsAccountPlatform.entries.map { platform ->

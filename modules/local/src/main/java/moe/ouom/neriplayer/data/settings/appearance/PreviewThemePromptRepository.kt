@@ -6,7 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.SettingsKeys
 import moe.ouom.neriplayer.data.settings.dataStore
@@ -25,14 +26,20 @@ class PreviewThemePromptRepository(
     )
 
     /**
-     * 拾光音乐内置默认简洁主题（悬浮底栏 + 可收紧播放栏），不再提供「预览版 vs 旧主题」
-     * 的二选一弹窗，因此这里恒为 false。新安装的 ui_style 默认值由 AutoSettingsSchema
-     * 的 DEFAULT_STORAGE_VALUE = "clean" 保证。
-     *
-     * 保留该 repository / flow 是为了不影响既有调用点与测试接口，answer() 也保留以便
-     * 将来需要时恢复，但当前不会有任何界面触发它。
+     * 只邀请存量 Material 用户试用 Clean 预览主题：已答过、或当前已是 Clean
+     * （含新安装无存储值、按默认 Clean）都不弹窗；Clean 时顺手标记已答，
+     * 之后切回 Material 也不再询问。
      */
-    val shouldPromptFlow: Flow<Boolean> = flowOf(false)
+    val shouldPromptFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        when {
+            preferences[PREVIEW_THEME_PROMPT_ANSWERED] == true -> false
+            UiStyle.fromStorage(preferences[SettingsKeys.UI_STYLE]) == UiStyle.Clean -> {
+                dataStore.edit { it[PREVIEW_THEME_PROMPT_ANSWERED] = true }
+                false
+            }
+            else -> true
+        }
+    }.distinctUntilChanged()
 
     suspend fun answer(enable: Boolean) {
         dataStore.edit { preferences ->

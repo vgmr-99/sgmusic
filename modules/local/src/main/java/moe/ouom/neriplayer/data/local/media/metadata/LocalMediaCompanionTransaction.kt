@@ -431,17 +431,29 @@ private fun durableCompanionFile(record: LocalMetadataRecoveryRecord, prefix: St
 private class CompanionSnapshot(val identity: String, val bytes: ByteArray)
 
 private fun companionSnapshot(context: Context, reference: String, writable: Boolean = false): CompanionSnapshot {
+    val file = companionFile(reference)
     val descriptor = if (writable) {
         openCompanionForRewrite(context, reference.toUri()) ?: throw IOException("伴随文件不可写")
     } else {
-        companionFile(reference)?.let { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
+        file?.let { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
             ?: context.contentResolver.openFileDescriptor(reference.toUri(), "r") ?: throw IOException("伴随文件不可读")
     }
-    return descriptor.use { companionSnapshot(it, writable) }
+    return descriptor.use { companionSnapshot(it, writable, file) }
 }
 
-private fun companionSnapshot(descriptor: ParcelFileDescriptor, writable: Boolean): CompanionSnapshot {
-    val stat = Os.fstat(descriptor.fileDescriptor)
+private fun companionSnapshot(
+    descriptor: ParcelFileDescriptor,
+    writable: Boolean,
+    file: java.io.File? = null
+): CompanionSnapshot {
+    val fdStat = Os.fstat(descriptor.fileDescriptor)
+    // 真机 open 的 fd 必有类型位；仅宿主 fstat 无类型位时纯路径引用以路径
+    // stat 补齐身份，content:// 仍 fail-closed，下游 digest+identity 双校验不变
+    val stat = if (!OsConstants.S_ISREG(fdStat.st_mode) && file?.isFile == true) {
+        Os.stat(file.absolutePath)
+    } else {
+        fdStat
+    }
     check(OsConstants.S_ISREG(stat.st_mode)) {
         if (writable) "伴随写入对象已改变" else "伴随文件不支持稳定普通文件身份"
     }

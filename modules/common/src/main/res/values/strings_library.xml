@@ -120,8 +120,8 @@
     <string name="link_playlist_import_unsupported">暂不支持这个平台的歌单链接</string>
     <string name="link_playlist_import_failed">导入失败：%1$s</string>
     <string name="link_playlist_import_default_name">%1$s 导入歌单</string>
-    <string name="library_account_login_required">Sign in to view your playlists: Settings > Platform sign-in</string>
-    <string name="library_load_failed">Load failed, pull to retry</string>
+    <string name="library_account_login_required">登录后可查看个人歌单，去设置 → 第三方平台登录</string>
+    <string name="library_load_failed">加载失败，请下拉重试</string>
     <string name="account_playlist_play_all">全部播放</string>
     <string name="account_playlist_add_to_queue">加入队列</string>
     <string name="account_playlist_download_all">下载全部</string>

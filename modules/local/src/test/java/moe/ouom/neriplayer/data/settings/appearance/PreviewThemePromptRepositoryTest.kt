@@ -33,10 +33,10 @@ class PreviewThemePromptRepositoryTest {
     }
 
     @Test
-    fun `preview choice is never prompted regardless of stored style`() = runTest {
+    fun `only unanswered material users are prompted`() = runTest {
         withStore { store ->
             store.edit { it[SettingsKeys.UI_STYLE] = "material" }
-            assertFalse(PreviewThemePromptRepository(store).shouldPromptFlow.first())
+            assertTrue(PreviewThemePromptRepository(store).shouldPromptFlow.first())
 
             store.edit { it[SettingsKeys.UI_STYLE] = "clean" }
             assertFalse(PreviewThemePromptRepository(store).shouldPromptFlow.first())
@@ -48,6 +48,7 @@ class PreviewThemePromptRepositoryTest {
         val file = "reopen-test"
         withStore(file) { store ->
             store.edit { it[SettingsKeys.UI_STYLE] = "material" }
+            assertTrue(PreviewThemePromptRepository(store).shouldPromptFlow.first())
 
             PreviewThemePromptRepository(store).answer(enable = false)
 
@@ -62,7 +63,7 @@ class PreviewThemePromptRepositoryTest {
     @Test
     fun `accepting publishes clean and updates the startup cache after one commit`() = runTest {
         withStore { store ->
-            store.edit { it[SettingsKeys.DYNAMIC_COLOR] = false }
+            store.edit { it[SettingsKeys.UI_STYLE] = "material"; it[SettingsKeys.DYNAMIC_COLOR] = false }
             val writes = ControlledWritesStore(store)
             val preferences = InMemorySharedPreferencesRegistry()
             val context = preferences.install(mock(Context::class.java))
@@ -95,7 +96,7 @@ class PreviewThemePromptRepositoryTest {
             val result = runCatching { repository.answer(enable = true) }
 
             assertSame(failure, result.exceptionOrNull())
-            assertFalse(repository.shouldPromptFlow.first())
+            assertTrue(repository.shouldPromptFlow.first())
             assertEquals("material", store.data.first()[SettingsKeys.UI_STYLE])
             assertTrue(preferences["theme_snapshot_cache"].snapshot().isEmpty())
             assertEquals(0, writes.successfulWrites)

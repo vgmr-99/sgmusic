@@ -128,6 +128,12 @@ class DownloadedCoverOfflineRenderingTest {
             ManagedDownloadStorage.settings.updateDirectoryUri(null)
             ManagedDownloadStorage.snapshotCacheStore.invalidate()
             ManagedDownloadStorage.treeChildRegistry.clear()
+            // startupRecoveryMutex 围不住预热/扫描/对账，它们以真实 context
+            // 覆盖单槽 snapshot 与 catalog；发布 fixture 前先排空，
+            // 避免封面解析 one-shot 定格远程 URL
+            ManagedDownloadStorage.snapshotWarmupJob?.cancelAndJoin()
+            GlobalDownloadManager.refreshJob?.cancelAndJoin()
+            GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
             val audioDirectory = AndroidLocalMediaDownloads.defaultRootDirectory(context).apply {
                 check(mkdirs())
             }
@@ -177,11 +183,19 @@ class DownloadedCoverOfflineRenderingTest {
             assertExternalImportArtwork(context, ownedDirectory, audio, song, expectedColor)
             publishFinalizedAudioSnapshot(context, audio, song)
             assertEquals(audio.absolutePath, ManagedDownloadStorage.peekDownloadedAudio(song)?.reference)
+            // peek 不校验 key；生产路径走 key 校验的 cachedSnapshot，一并断言
+            assertTrue(
+                ManagedDownloadStorage.cachedDownloadLibrarySnapshot(
+                    context,
+                    restorePersisted = false
+                ) != null
+            )
             assertNull(AudioDownloadManager.peekLocalCoverUri(song))
             assertFalse(File(context.filesDir, "local_audio_covers").exists())
 
             val resolvedCover = AtomicReference<String?>()
             val loadedCover = AtomicReference<String?>()
+            val loadError = AtomicReference<String?>()
             composeRule.setContent {
                 if (mounted.value) {
                     CompositionLocalProvider(LocalContext provides context) {
@@ -200,15 +214,40 @@ class DownloadedCoverOfflineRenderingTest {
                             contentDescription = "Downloaded embedded artwork",
                             contentScale = ContentScale.FillBounds,
                             onSuccess = { loadedCover.set(it.result.request.data.toString()) },
+                            onError = {
+                                loadError.set(
+                                    "${it.result.request.data}: ${it.result.throwable}"
+                                )
+                            },
                             modifier = Modifier.size(96.dp).background(Color.Black).testTag(CoverTag)
                         )
                     }
                 }
             }
             contentSet = true
-            composeRule.waitUntil(timeoutMillis = 10_000L) {
-                val cover = resolvedCover.get()
-                cover?.toUri()?.scheme == "file" && loadedCover.get() == cover
+            // 内嵌封面解析走 limitedParallelism(2) 的共享 IO 调度器，shard 并行
+            // 负载下排队可超过 10s；与同类仪器等待一致放宽到 30s，断言不变。
+            // 超时时把 resolved/loaded/error 打出来，区分"没解析出本地封面"
+            // 与"解析出了但 Coil 没加载成功"，避免下次还是只有 ComposeTimeout。
+            try {
+                composeRule.waitUntil(timeoutMillis = 30_000L) {
+                    val cover = resolvedCover.get()
+                    cover?.toUri()?.scheme == "file" && loadedCover.get() == cover
+                }
+            } catch (timeout: Throwable) {
+                if (timeout !is AssertionError &&
+                    timeout::class.simpleName != "ComposeTimeoutException"
+                ) {
+                    throw timeout
+                }
+                throw AssertionError(
+                    "downloaded $extension embedded cover did not render: " +
+                        "resolved=${resolvedCover.get()} loaded=${loadedCover.get()} " +
+                        "loadError=${loadError.get()} " +
+                        "extractedDirExists=" +
+                        File(context.filesDir, "local_audio_covers").exists(),
+                    timeout
+                )
             }
             val cover = requireNotNull(resolvedCover.get())
             val extracted = File(requireNotNull(cover.toUri().path))

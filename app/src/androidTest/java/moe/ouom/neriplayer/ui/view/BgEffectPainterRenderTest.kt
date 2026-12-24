@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.view
 
+import android.animation.ValueAnimator
 import android.graphics.Color as AndroidColor
 import android.graphics.Bitmap
 import android.graphics.RenderEffect
@@ -225,7 +226,7 @@ class BgEffectPainterRenderTest {
             val lightPixelRatio = coloredPixelRatio(lightFrame, MinLightThemeColorChannel)
             assertTrue("浅色主题必须在隐藏前真实绘制，浅色像素比例=$lightPixelRatio",
                 lightPixelRatio >= MinColoredPixelRatio)
-            awaitProductionFrame { changedPixelRatio(lightFrame, it) >= MinChangedPixelRatio }
+            awaitChangedFrameIfAnimatorsEnabled(lightFrame)
             composeRule.runOnIdle { visible.value = false }
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.onNodeWithTag(ProductionTag).assertDoesNotExist()
@@ -239,7 +240,7 @@ class BgEffectPainterRenderTest {
             val reopenedDarkPixelRatio = darkPixelRatio(reopenedDarkFrame)
             assertTrue("深色主题重显后必须真实绘制，深色像素比例=$reopenedDarkPixelRatio",
                 reopenedDarkPixelRatio >= MinColoredPixelRatio)
-            awaitProductionFrame { changedPixelRatio(reopenedDarkFrame, it) >= MinChangedPixelRatio }
+            awaitChangedFrameIfAnimatorsEnabled(reopenedDarkFrame)
         }
     }
 
@@ -287,13 +288,36 @@ class BgEffectPainterRenderTest {
         }
     }
 
+    /**
+     * 系统关动画时生产只渲染一帧静态背景（b194448），画面不会继续变化；
+     * 此时深/浅帧比例断言已能排除旧帧与宿主丢失，只在动画开启时等动态变化
+     */
+    private fun awaitChangedFrameIfAnimatorsEnabled(frame: ImageBitmap) {
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            awaitProductionFrame { changedPixelRatio(frame, it) >= MinChangedPixelRatio }
+        }
+    }
+
     private fun awaitProductionFrame(ready: (ImageBitmap) -> Boolean): ImageBitmap {
         var frame: ImageBitmap? = null
-        composeRule.waitUntil(DrawTimeoutMs) {
-            composeRule.mainClock.advanceTimeBy(64L)
-            val captured = composeRule.onNodeWithTag(ProductionTag).captureToImage()
-            frame = captured
-            ready(captured)
+        try {
+            // swiftshader 软件渲染下 captureToImage+取色较慢，5s 预算偶发不够；
+            // 有界放宽到 15s，超时带最后一帧像素比例诊断
+            composeRule.waitUntil(ProductionFrameTimeoutMs) {
+                composeRule.mainClock.advanceTimeBy(64L)
+                val captured = composeRule.onNodeWithTag(ProductionTag).captureToImage()
+                frame = captured
+                ready(captured)
+            }
+        } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+            val last = frame
+            throw AssertionError(
+                "awaitProductionFrame timeout: frame=${last?.width}x${last?.height} " +
+                    "red=${last?.let { redPalettePixelRatio(it) }} " +
+                    "colored=${last?.let { coloredPixelRatio(it) }} " +
+                    "dark=${last?.let { darkPixelRatio(it) }}",
+                error
+            )
         }
         return checkNotNull(frame)
     }
@@ -432,6 +456,7 @@ class BgEffectPainterRenderTest {
         const val DirectTag = "direct-runtime-shader"
         const val ProductionTag = "production-hyper-background"
         const val DrawTimeoutMs = 5_000L
+        const val ProductionFrameTimeoutMs = 15_000L
         const val PixelInset = 2
         const val InitialAnimTime = 0.75f
         const val UpdatedAnimTime = 2.25f
