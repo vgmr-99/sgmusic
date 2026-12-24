@@ -11,6 +11,8 @@ ROTATION_CLASS = "moe.ouom.neriplayer.activity.MainActivityRotationContinuityTes
 GLASS_CLASS = "moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest"
 LANGUAGE_CLASS = "moe.ouom.neriplayer.activity.MainActivityLanguageContinuityTest"
 PLAYBACK_LIMIT_CLASS = "moe.ouom.neriplayer.ui.PlaybackFailureLimitTest"
+START_DESTINATION_CLASS = "moe.ouom.neriplayer.activity.MainActivityStartDestinationRestorationTest"
+THEME_REVEAL_CLASS = "moe.ouom.neriplayer.ui.theme.reveal.MainActivityThemeRevealContinuityTest"
 LYRICS_CASES = {
     "cleanExternalLyricsPageBottomRowsReceiveNativeTouchesWithMiniPlayer",
     "cleanExternalLyricsPageBottomRowsReceiveNativeTouchesAtExpandedUiDensity",
@@ -32,6 +34,17 @@ LANGUAGE_CASES = {
 }
 PLAYBACK_LIMIT_CASES = {
     "repeatAllQueueOfUndecodableLocalFilesStopsAtFailureLimit",
+}
+START_DESTINATION_CASES = {
+    "changingStartDestinationKeepsRestoredTabBackStack",
+    "unchangedStartDestinationKeepsRestoredTabBackStack",
+    "freshLibraryLaunchKeepsLibraryAsTabBackTarget",
+}
+THEME_REVEAL_CASES = {
+    "cleanThemeRoundTripsKeepRealBackgroundsAndNavigationUsable",
+    "materialThemeRoundTripsKeepRealBackgroundsAndNavigationUsable",
+    "cleanMainTabScrollingViewportsReachTheWindowBottom",
+    "materialMainTabScrollingViewportsReachTheWindowBottom",
 }
 LIBRARY_MODULES = {"modules/database", "modules/local", "modules/playback/runtime"}
 ASSUMPTION_TYPES = {
@@ -61,13 +74,15 @@ def case_is_skipped(case: ET.Element, allow_skipped: bool) -> bool:
 
 def validate_reports(root: Path, shared_shards: int = 4) -> dict[str, set[str]]:
     inventory = {"app": set(), "libraries": set(), "skipped": set()}
-    # 顺序必须与 workflow 的独立宿主 shard 编号一致：4 歌词、5 旋转、6 玻璃、7 语言、8 播放上限
+    # 顺序必须与 workflow 的独立宿主 shard 编号一致：4 歌词、5 旋转、6 玻璃、7 语言、8 播放上限、9 启动页、10 主题揭示
     dedicated_hosts = [
         (LYRICS_CLASS, LYRICS_CASES),
         (ROTATION_CLASS, ROTATION_CASES),
         (GLASS_CLASS, GLASS_CASES),
         (LANGUAGE_CLASS, LANGUAGE_CASES),
         (PLAYBACK_LIMIT_CLASS, PLAYBACK_LIMIT_CASES),
+        (START_DESTINATION_CLASS, START_DESTINATION_CASES),
+        (THEME_REVEAL_CLASS, THEME_REVEAL_CASES),
     ]
     for shard in range(shared_shards + len(dedicated_hosts)):
         lane = root / f"android-instrumented-test-reports-{shard}"
@@ -109,7 +124,8 @@ def validate_reports(root: Path, shared_shards: int = 4) -> dict[str, set[str]]:
             if not class_name or not name:
                 raise ValueError(f"Incomplete testcase identity in shard {shard}")
             if shard < shared_shards and class_name in {
-                LYRICS_CLASS, ROTATION_CLASS, GLASS_CLASS, LANGUAGE_CLASS, PLAYBACK_LIMIT_CLASS
+                LYRICS_CLASS, ROTATION_CLASS, GLASS_CLASS, LANGUAGE_CLASS, PLAYBACK_LIMIT_CLASS,
+                START_DESTINATION_CLASS, THEME_REVEAL_CLASS
             }:
                 raise ValueError(f"Unexpected dedicated host test in shard {shard}")
             key = f"{class_name}#{name}"

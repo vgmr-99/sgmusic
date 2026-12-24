@@ -26,6 +26,19 @@ PLAYBACK_LIMIT_CLASS = "moe.ouom.neriplayer.ui.PlaybackFailureLimitTest"
 PLAYBACK_LIMIT_CASES = {
     "repeatAllQueueOfUndecodableLocalFilesStopsAtFailureLimit",
 }
+START_DESTINATION_CLASS = "moe.ouom.neriplayer.activity.MainActivityStartDestinationRestorationTest"
+START_DESTINATION_CASES = {
+    "changingStartDestinationKeepsRestoredTabBackStack",
+    "unchangedStartDestinationKeepsRestoredTabBackStack",
+    "freshLibraryLaunchKeepsLibraryAsTabBackTarget",
+}
+THEME_REVEAL_CLASS = "moe.ouom.neriplayer.ui.theme.reveal.MainActivityThemeRevealContinuityTest"
+THEME_REVEAL_CASES = {
+    "cleanThemeRoundTripsKeepRealBackgroundsAndNavigationUsable",
+    "materialThemeRoundTripsKeepRealBackgroundsAndNavigationUsable",
+    "cleanMainTabScrollingViewportsReachTheWindowBottom",
+    "materialMainTabScrollingViewportsReachTheWindowBottom",
+}
 
 
 class InstrumentationReportsTest(unittest.TestCase):
@@ -42,6 +55,8 @@ class InstrumentationReportsTest(unittest.TestCase):
         self.write(6, "app", [(GLASS_CLASS, name) for name in GLASS_CASES])
         self.write(7, "app", [(LANGUAGE_CLASS, name) for name in LANGUAGE_CASES])
         self.write(8, "app", [(PLAYBACK_LIMIT_CLASS, name) for name in PLAYBACK_LIMIT_CASES])
+        self.write(9, "app", [(START_DESTINATION_CLASS, name) for name in START_DESTINATION_CASES])
+        self.write(10, "app", [(THEME_REVEAL_CLASS, name) for name in THEME_REVEAL_CASES])
 
     def write(self, shard, module, cases, skipped=False, result_tag=None, result_text=None, result_type=None):
         output = self.root / f"android-instrumented-test-reports-{shard}" / module
@@ -61,7 +76,7 @@ class InstrumentationReportsTest(unittest.TestCase):
 
     def test_accepts_complete_disjoint_test_routes(self):
         inventory = verification.validate_reports(self.root)
-        self.assertEqual(len(inventory["app"]), 16)
+        self.assertEqual(len(inventory["app"]), 23)
         self.assertEqual(len(inventory["libraries"]), 3)
 
     def test_counts_agp_assumption_failures_without_type_as_skipped(self):
@@ -71,7 +86,7 @@ class InstrumentationReportsTest(unittest.TestCase):
                    result_text="org.junit.internal.AssumptionViolatedException: got: <false>, expected: is <true>\n\tat org.junit.Assume.assumeTrue(Assume.java:50)")
         inventory = verification.validate_reports(self.root)
         self.assertEqual(inventory["skipped"], {"ExampleTest#case0", "modules/local:LocalTest#case"})
-        self.assertEqual(len(inventory["app"]), 16)
+        self.assertEqual(len(inventory["app"]), 23)
         self.assertEqual(len(inventory["libraries"]), 3)
 
     def test_explicit_assumption_type_is_authoritative(self):
@@ -108,6 +123,8 @@ class InstrumentationReportsTest(unittest.TestCase):
             (6, GLASS_CLASS, GLASS_CASES),
             (7, LANGUAGE_CLASS, LANGUAGE_CASES),
             (8, PLAYBACK_LIMIT_CLASS, PLAYBACK_LIMIT_CASES),
+            (9, START_DESTINATION_CLASS, START_DESTINATION_CASES),
+            (10, THEME_REVEAL_CLASS, THEME_REVEAL_CASES),
         ]:
             with self.subTest(shard=shard):
                 self.write(shard, "app", [(class_name, name) for name in names], result_tag="failure",
@@ -194,7 +211,7 @@ class InstrumentationReportsTest(unittest.TestCase):
             verification.validate_reports(self.root)
 
     def test_rejects_missing_language_and_playback_host_lanes(self):
-        for shard in (7, 8):
+        for shard in (7, 8, 9, 10):
             with self.subTest(shard=shard):
                 path = self.root / f"android-instrumented-test-reports-{shard}"
                 report = path / "app/build/outputs/androidTest-results/connected/debug/TEST-result.xml"
@@ -212,17 +229,32 @@ class InstrumentationReportsTest(unittest.TestCase):
                     verification.validate_reports(self.root)
                 self.write(7, "app", [(LANGUAGE_CLASS, name) for name in LANGUAGE_CASES])
 
+    def test_rejects_each_missing_start_destination_and_theme_reveal_method(self):
+        for shard, class_name, names in [
+            (9, START_DESTINATION_CLASS, START_DESTINATION_CASES),
+            (10, THEME_REVEAL_CLASS, THEME_REVEAL_CASES),
+        ]:
+            for missing in names:
+                with self.subTest(shard=shard, missing=missing):
+                    self.write(shard, "app", [(class_name, name) for name in names - {missing}])
+                    with self.assertRaisesRegex(ValueError, "incomplete dedicated host"):
+                        verification.validate_reports(self.root)
+                    self.write(shard, "app", [(class_name, name) for name in names])
+
     def test_rejects_unexpected_class_in_language_and_playback_hosts(self):
-        for shard, names in [(7, LANGUAGE_CASES), (8, PLAYBACK_LIMIT_CASES)]:
+        for shard, names in [(7, LANGUAGE_CASES), (8, PLAYBACK_LIMIT_CASES),
+                             (9, START_DESTINATION_CASES), (10, THEME_REVEAL_CASES)]:
             with self.subTest(shard=shard):
                 self.write(shard, "app", [("ExampleTest", name) for name in names])
                 with self.assertRaisesRegex(ValueError, "incomplete dedicated host"):
                     verification.validate_reports(self.root)
-                class_name = LANGUAGE_CLASS if shard == 7 else PLAYBACK_LIMIT_CLASS
+                class_name = {7: LANGUAGE_CLASS, 8: PLAYBACK_LIMIT_CLASS,
+                              9: START_DESTINATION_CLASS, 10: THEME_REVEAL_CLASS}[shard]
                 self.write(shard, "app", [(class_name, name) for name in names])
 
     def test_rejects_language_and_playback_classes_in_shared_shards(self):
-        for class_name in (LANGUAGE_CLASS, PLAYBACK_LIMIT_CLASS):
+        for class_name in (LANGUAGE_CLASS, PLAYBACK_LIMIT_CLASS,
+                           START_DESTINATION_CLASS, THEME_REVEAL_CLASS):
             with self.subTest(class_name=class_name):
                 self.write(1, "app", [(class_name, "unexpected")])
                 with self.assertRaisesRegex(ValueError, "dedicated host"):

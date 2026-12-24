@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange
 import androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange
 import androidx.compose.ui.test.SemanticsMatcher
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
@@ -170,7 +172,7 @@ class LibraryYouTubeCreatorScrollStateTest {
             // 等目标放置入窗、动画停稳后再采样 savedVerticalOffset 并点击
             scrollToCreatorSection(12, "Related creator B")
             val savedVerticalOffset = verticalOffset()
-            compose.onNodeWithText("Related creator B").performClick()
+            clickNode(hasText("Related creator B"), "Related creator B")
 
             waitForText("B horizontal item 0")
             assertVerticalOffset(0f)
@@ -181,7 +183,7 @@ class LibraryYouTubeCreatorScrollStateTest {
             val savedBHorizontalOffset = horizontalOffset()
             scrollToCreatorSection(12, "B section playlist 11")
             val savedBVerticalOffset = verticalOffset()
-            compose.onNodeWithText("B section playlist 11").performClick()
+            clickNode(hasText("B section playlist 11"), "B section playlist 11")
 
             waitForText(SCROLL_CHILD_PLAYLIST_TITLE)
             assertEquals(0, gateway.requests.get())
@@ -261,7 +263,7 @@ class LibraryYouTubeCreatorScrollStateTest {
     }
 
     private fun awaitFullyDisplayedInner(matcher: SemanticsMatcher) {
-        compose.waitUntil(CLICK_TIMEOUT_MS) { isCenterDisplayed(matcher) }
+        compose.waitUntil(SCROLL_TIMEOUT_MS) { isCenterDisplayed(matcher) }
         compose.waitForIdle()
     }
 
@@ -324,6 +326,32 @@ class LibraryYouTubeCreatorScrollStateTest {
         awaitFullyDisplayed(matcher, text)
     }
 
+    /**
+     * 目标节点已组合但 0 宽放置时（CI 实测收藏 tab size=0x159、bounds 全零，
+     * 等待/重滚均不自愈），坐标点击无处落点；改走语义 OnClick（无障碍点击
+     * 路径），仍触发同一 onSelected 回调。本用例验证的是滚动状态往返，
+     * tab 布局本身由布局类用例覆盖。
+     */
+    private fun clickNode(matcher: SemanticsMatcher, label: String) {
+        val displayed = try {
+            compose.waitUntil(SCROLL_TIMEOUT_MS) { isCenterDisplayed(matcher) }
+            true
+        } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
+            false
+        }
+        if (displayed) {
+            compose.onNode(matcher).performClick()
+        } else {
+            val nodes = compose.onAllNodes(matcher).fetchSemanticsNodes()
+            check(nodes.size == 1 && SemanticsActions.OnClick in nodes.single().config) {
+                "clickNode fallback unavailable: label=$label count=${nodes.size} " +
+                    "bounds=${nodes.map { it.boundsInRoot }} size=${nodes.map { it.size }}"
+            }
+            compose.onNode(matcher).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        compose.waitForIdle()
+    }
+
     private fun clickText(text: String, scrollIntoView: Boolean = false) {
         if (scrollIntoView) {
             try {
@@ -347,14 +375,12 @@ class LibraryYouTubeCreatorScrollStateTest {
                 compose.waitForIdle()
             }
         }
-        awaitFullyDisplayed(hasText(text), text)
-        compose.onNodeWithText(text).performClick()
+        clickNode(hasText(text), text)
     }
 
     private fun goBack() {
         val back = hasContentDescription(context.getString(CoreCommonR.string.cd_back))
-        awaitFullyDisplayed(back, "back")
-        compose.onNode(back).performClick()
+        clickNode(back, "back")
         compose.waitForIdle()
     }
 

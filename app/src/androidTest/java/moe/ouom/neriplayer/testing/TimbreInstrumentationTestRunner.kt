@@ -27,7 +27,9 @@ internal fun withAdditionalExcludedTestClass(arguments: Bundle?): Bundle {
         "neriplayerAdditionalExcludedClass",
         "neriplayerAdditionalExcludedClass2",
         "neriplayerAdditionalExcludedClass3",
-        "neriplayerAdditionalExcludedClass4"
+        "neriplayerAdditionalExcludedClass4",
+        "neriplayerAdditionalExcludedClass5",
+        "neriplayerAdditionalExcludedClass6"
     )
         .map { key ->
             val value = merged.getString(key).orEmpty().trim()
