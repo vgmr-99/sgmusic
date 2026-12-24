@@ -32,7 +32,10 @@ internal object PlaybackMediaItemFactory {
         neteaseFallbackEnabled: () -> Boolean,
         youtubeQuality: () -> String,
         biliQuality: () -> String,
-        neteaseQuality: () -> String
+        neteaseQuality: () -> String,
+        // 平台搜索曲目（QQ/酷狗/酷我/汽水等）实际走 LX/账号直连取流，
+        // 缓存键必须跟随 LX 音质档位；用网易云音质会导致换档后仍命中旧缓存。
+        lxQuality: () -> String = neteaseQuality
     ): String {
         ServerSongRef.from(song)?.let { return it.cacheKey }
         if (LocalSongSupport.isLocalSong(song, context)) return "local-${song.stableKey().hashCode()}"
@@ -40,7 +43,7 @@ internal object PlaybackMediaItemFactory {
             return youtubeSongCacheKey(song, youtubeQualityOverride, youtubePreferM4a, youtubeQuality)
         }
         if (isBiliSource(song)) return biliSongCacheKey(song, biliQuality)
-        if (isPlatformSearchSource(song)) return platformSearchCacheKey(song, neteaseQuality())
+        if (isPlatformSearchSource(song)) return platformSearchCacheKey(song, lxQuality())
         return neteaseCacheKey(song.id, neteaseQuality(), neteaseFallbackEnabled())
     }
 

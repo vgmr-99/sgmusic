@@ -127,4 +127,12 @@
     <string name="nowplaying_action_label_lyrics">歌词</string>
     <string name="nowplaying_action_label_add">歌单</string>
     <string name="nowplaying_account_direct">账号直连</string>
+    <string name="nowplaying_switch_platform">切换播放平台</string>
+    <string name="nowplaying_switch_platform_desc">自动搜索并匹配当前歌曲，保持队列与播放进度</string>
+    <string name="nowplaying_switch_platform_action">切换平台</string>
+    <string name="nowplaying_switch_platform_current">当前</string>
+    <string name="nowplaying_switch_platform_searching">正在%1$s搜索…</string>
+    <string name="nowplaying_switch_platform_not_found">在%1$s没有找到匹配的歌曲，换个平台试试</string>
+    <string name="nowplaying_switch_platform_failed">切换失败：%1$s</string>
+    <string name="nowplaying_switch_platform_success">已切换到%1$s</string>
 </resources>

@@ -54,7 +54,8 @@ class PlaybackMediaItemFactoryTest {
             neteaseFallbackEnabled = { false },
             youtubeQuality = { error("youtube quality must not be read") },
             biliQuality = { error("bili quality must not be read") },
-            neteaseQuality = { quality }
+            neteaseQuality = { error("netease quality must not be read") },
+            lxQuality = { quality }
         )
 
         assertEquals(
@@ -72,6 +73,25 @@ class PlaybackMediaItemFactoryTest {
         assertTrue(PlaybackMediaItemFactory.isPlatformSearchSource(song(channelId = "qishui")))
         assertFalse(PlaybackMediaItemFactory.isPlatformSearchSource(song(channelId = "netease")))
         assertFalse(PlaybackMediaItemFactory.isPlatformSearchSource(song()))
+    }
+
+    @Test
+    fun `platform search cache key follows lx quality so switching quality misses old cache`() {
+        val platformSong = song(channelId = "kugou", audioId = "abc", album = "album")
+        val reads = mutableListOf<String>()
+        val key = PlaybackMediaItemFactory.cacheKey(
+            song = platformSong,
+            context = context,
+            youtubeQualityOverride = null,
+            youtubePreferM4a = false,
+            neteaseFallbackEnabled = { true },
+            youtubeQuality = { reads += "youtube"; "very_high" },
+            biliQuality = { reads += "bili"; "lossless" },
+            neteaseQuality = { reads += "netease"; "exhigh" },
+            lxQuality = { reads += "lx"; "flac" }
+        )
+        assertEquals("platform-kugou-abc-flac", key)
+        assertEquals(listOf("lx"), reads)
     }
 
     @Test

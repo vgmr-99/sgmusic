@@ -564,7 +564,6 @@ private fun NowPlayingWideLyricPane(
             Modifier
                 .fillMaxSize()
                 .padding(horizontal = if (compactHeight) 8.dp else 20.dp)
-                .wideLyricsPerspective(perspectiveEnabled)
         ) {
             lyrics(compactHeight)
         }

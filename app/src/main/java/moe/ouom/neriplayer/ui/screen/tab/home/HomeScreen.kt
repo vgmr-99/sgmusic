@@ -445,17 +445,6 @@ fun HomeScreen(
                     scrolledContainerColor = Color.Transparent
                 )
             )
-            val openSearch = LocalHomeOpenSearch.current
-            if (cleanStyle && openSearch != null) {
-                HomeSearchPill(
-                    onClick = openSearch,
-                    modifier = Modifier
-                        .widthIn(max = 1240.dp)
-                        .align(Alignment.CenterHorizontally)
-                        .padding(horizontal = pageHorizontalPadding + gridContentPadding, vertical = 4.dp)
-                )
-            }
-
             Box(
                 modifier = Modifier
                     .padding(horizontal = pageHorizontalPadding, vertical = 4.dp)

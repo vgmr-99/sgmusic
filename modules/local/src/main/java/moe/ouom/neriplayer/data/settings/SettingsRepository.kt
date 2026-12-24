@@ -211,9 +211,6 @@ class SettingsRepository(private val context: Context) {
     val nowPlayingCoverLyricsEnabledFlow: Flow<Boolean> =
         autoSettingsRepository.nowPlayingCoverLyricsEnabledFlow
 
-    val nowPlayingAutoHideControlsFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingAutoHideControlsFlow
-
     val lyricsDisplayModeFlow: Flow<String> =
         autoSettingsRepository.lyricsDisplayModeFlow
 
@@ -222,12 +219,6 @@ class SettingsRepository(private val context: Context) {
 
     val nowPlayingToolbarDockEnabledFlow: Flow<Boolean> =
         autoSettingsRepository.nowPlayingToolbarDockEnabledFlow
-
-    val nowPlayingBackgroundFlowEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingBackgroundFlowEnabledFlow
-
-    val nowPlayingLandscape3dEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingLandscape3dEnabledFlow
 
     val playbackControlLayoutPreferencesFlow: Flow<PlaybackControlLayoutPreferences> =
         dataStoreSettingFlow { preferences ->
@@ -1166,10 +1157,6 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAdvancedLyricsEnabled(enabled: Boolean) {
         autoSettingsRepository.setAdvancedLyricsEnabled(enabled)
-    }
-
-    suspend fun setNowPlayingAutoHideControls(enabled: Boolean) {
-        autoSettingsRepository.setNowPlayingAutoHideControls(enabled)
     }
 
     suspend fun setLyricsDisplayMode(mode: String) {

@@ -364,6 +364,9 @@ data class ExploreUiState(
     val platformBrowseTracks: List<PlatformSearchResult> = emptyList(),
     val platformBrowseTracksLoading: Boolean = false,
     val platformBrowseTrackTitle: String = "",
+    /** 展开中歌单的平台来源和原始 ID，用于收藏歌单 */
+    val platformBrowseTrackSourceTag: String? = null,
+    val platformBrowseTrackRawId: String? = null,
     /**
      * 展开中歌单的官方页面链接。
      *
@@ -1269,6 +1272,8 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
             platformBrowseTracksLoading = true,
             platformBrowseTracks = emptyList(),
             platformBrowseTrackTitle = card.title,
+            platformBrowseTrackSourceTag = card.provider.code,
+            platformBrowseTrackRawId = PlatformBrowseSupport.stripProviderPrefix(card.id),
             platformBrowseTrackWebUrl = card.webUrl,
             platformBrowseTrackScope = scope
         )
@@ -1310,6 +1315,8 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         _uiState.value = _uiState.value.copy(
             platformBrowseTracks = emptyList(),
             platformBrowseTrackTitle = "",
+            platformBrowseTrackSourceTag = null,
+            platformBrowseTrackRawId = null,
             platformBrowseTracksLoading = false,
             platformBrowseTrackWebUrl = null,
             platformBrowseTrackScope = PlatformBrowseTrackScope.NONE

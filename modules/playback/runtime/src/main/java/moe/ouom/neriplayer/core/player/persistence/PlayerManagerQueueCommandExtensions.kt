@@ -14,17 +14,19 @@ import moe.ouom.neriplayer.data.model.SongItem
 internal fun PlayerManager.replaceCurrentInQueueAndPlayImpl(
     song: SongItem,
     commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL,
-    bypassLoudVolumeWarning: Boolean = false
+    bypassLoudVolumeWarning: Boolean = false,
+    resumePositionMs: Long = 0L
 ) {
     ensureInitialized()
     if (!initialized) return
-    replaceCurrentWithReadyPlayer(song, commandSource, bypassLoudVolumeWarning)
+    replaceCurrentWithReadyPlayer(song, commandSource, bypassLoudVolumeWarning, resumePositionMs)
 }
 
 private fun PlayerManager.replaceCurrentWithReadyPlayer(
     song: SongItem,
     source: PlaybackCommandSource,
     bypassWarning: Boolean,
+    resumePositionMs: Long,
 ) {
     if (currentQueueSnapshot().currentIndex < 0) {
         NPLogger.d(
@@ -34,31 +36,34 @@ private fun PlayerManager.replaceCurrentWithReadyPlayer(
         playPlaylist(listOf(song), 0, source)
         return
     }
-    replaceCurrentIfRoomAllowed(song, source, bypassWarning)
+    replaceCurrentIfRoomAllowed(song, source, bypassWarning, resumePositionMs)
 }
 
 private fun PlayerManager.replaceCurrentIfRoomAllowed(
     song: SongItem,
     source: PlaybackCommandSource,
     bypassWarning: Boolean,
+    resumePositionMs: Long,
 ) {
     if (shouldBlockLocalRoomControl(source)) return
-    replaceCurrentIfSongAllowed(song, source, bypassWarning)
+    replaceCurrentIfSongAllowed(song, source, bypassWarning, resumePositionMs)
 }
 
 private fun PlayerManager.replaceCurrentIfSongAllowed(
     song: SongItem,
     source: PlaybackCommandSource,
     bypassWarning: Boolean,
+    resumePositionMs: Long,
 ) {
     if (shouldBlockLocalSongSwitch(song, source)) return
-    replaceCurrentAfterLoudnessGate(song, source, bypassWarning)
+    replaceCurrentAfterLoudnessGate(song, source, bypassWarning, resumePositionMs)
 }
 
 private fun PlayerManager.replaceCurrentAfterLoudnessGate(
     song: SongItem,
     source: PlaybackCommandSource,
     bypassWarning: Boolean,
+    resumePositionMs: Long,
 ) {
     if (requestUsbExclusiveLoudPlaybackConfirmation(
             commandSource = source,
@@ -67,17 +72,22 @@ private fun PlayerManager.replaceCurrentAfterLoudnessGate(
                 replaceCurrentInQueueAndPlayImpl(
                     song = song,
                     commandSource = source,
-                    bypassLoudVolumeWarning = true
+                    bypassLoudVolumeWarning = true,
+                    resumePositionMs = resumePositionMs
                 )
             }
         )
     ) {
         return
     }
-    applyCurrentReplacement(song, source)
+    applyCurrentReplacement(song, source, resumePositionMs)
 }
 
-private fun PlayerManager.applyCurrentReplacement(song: SongItem, source: PlaybackCommandSource) {
+private fun PlayerManager.applyCurrentReplacement(
+    song: SongItem,
+    source: PlaybackCommandSource,
+    resumePositionMs: Long = 0L
+) {
     var existingIndex = -1
     val updatedQueue = updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
         val planned = queueEdits.replaceCurrent(snapshot, song) ?: return@updateCurrentQueue null
@@ -89,9 +99,13 @@ private fun PlayerManager.applyCurrentReplacement(song: SongItem, source: Playba
 
     NPLogger.d(
         "NERI-PlayerManager",
-        "replaceCurrentInQueueAndPlay(): song=${song.name}/${song.id}, existingIndex=$existingIndex, targetIndex=${updatedQueue.currentIndex}, queueSize=${updatedQueue.playlist.size}, source=$source, stack=[${debugStackHint()}]"
+        "replaceCurrentInQueueAndPlay(): song=${song.name}/${song.id}, existingIndex=$existingIndex, targetIndex=${updatedQueue.currentIndex}, queueSize=${updatedQueue.playlist.size}, source=$source, resumePositionMs=$resumePositionMs, stack=[${debugStackHint()}]"
     )
-    playAtIndex(updatedQueue.currentIndex, commandSource = source)
+    playAtIndex(
+        index = updatedQueue.currentIndex,
+        resumePositionMs = resumePositionMs.coerceAtLeast(0L),
+        commandSource = source
+    )
     emitPlaybackCommand(
         type = "PLAY_FROM_QUEUE",
         source = source,

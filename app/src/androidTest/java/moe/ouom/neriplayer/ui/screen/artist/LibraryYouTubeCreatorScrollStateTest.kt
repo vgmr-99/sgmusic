@@ -7,8 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange
 import androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange
 import androidx.compose.ui.test.SemanticsMatcher
@@ -160,15 +158,7 @@ class LibraryYouTubeCreatorScrollStateTest {
                 }
             }
             clickText(context.getString(CoreCommonR.string.library_tab_favorite))
-            // 本地页也有「歌手」且滑动开始前是全树唯一节点，直接点会命中本地页；
-            // 等收藏页独有的「热点」出现，确认收藏页已组合
-            waitForText(context.getString(CoreCommonR.string.library_favorite_tab_hot))
             clickText(context.getString(CoreCommonR.string.library_favorite_tab_artists))
-            val youtubePlatform = hasText(
-                context.getString(CoreCommonR.string.library_artist_platform_youtube)
-            ).and(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-            awaitFullyDisplayed(youtubePlatform)
-            compose.onNode(youtubePlatform).performClick()
             clickText(creators[0].title, scrollIntoView = true)
             waitForText("A horizontal item 0")
 

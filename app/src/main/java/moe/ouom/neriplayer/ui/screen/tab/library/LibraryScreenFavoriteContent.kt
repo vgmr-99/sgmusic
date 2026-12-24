@@ -52,7 +52,6 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.Bolt
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -85,11 +84,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_NETEASE_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_BILI_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_YOUTUBE_ARTIST
@@ -98,19 +95,16 @@ import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.ui.viewmodel.tab.toBiliPlaylist
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
-import moe.ouom.neriplayer.ui.viewmodel.tab.FollowedArtistImportViewModel
-import moe.ouom.neriplayer.ui.viewmodel.tab.FollowedArtistImportError
-import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
-import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import org.burnoutcrew.reorderable.ItemPosition
 import org.burnoutcrew.reorderable.ReorderableItem
@@ -125,7 +119,6 @@ import moe.ouom.neriplayer.core.di.AppContainer
 @Composable
 internal fun FavoritePlaylistList(
     listState: LazyListState,
-    onHotPlaylistClick: (PlaybackStatsPeriod) -> Unit,
     onNeteasePlaylistClick: (PlaylistSummary) -> Unit,
     onNeteaseAlbumClick: (AlbumSummary) -> Unit,
     onNeteaseArtistClick: (NeteaseArtistSummary) -> Unit,
@@ -133,35 +126,24 @@ internal fun FavoritePlaylistList(
     onYouTubeMusicPlaylistClick: (YouTubeMusicPlaylist) -> Unit,
     onBiliUploaderClick: (BiliUploaderSummary) -> Unit,
     onYouTubeMusicCreatorClick: (YouTubeMusicCreatorSummary) -> Unit,
-    offlineMode: Boolean,
-    importViewModel: FollowedArtistImportViewModel = viewModel()
+    onPlayFavoriteSongs: (List<SongItem>, String) -> Unit = { _, _ -> },
+    offlineMode: Boolean
 ) {
     val context = LocalContext.current
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsStateWithLifecycle()
     val miniPlayerHeight = LocalMiniPlayerHeight.current
     val scope = rememberCoroutineScope()
-    val importState by importViewModel.uiState.collectAsStateWithLifecycle()
-    val importFeedback = when (importState.error) {
-        FollowedArtistImportError.LOGIN_REQUIRED -> stringResource(CoreCommonR.string.library_artist_import_login)
-        FollowedArtistImportError.ACCOUNT_CHANGED -> stringResource(CoreCommonR.string.library_artist_import_account_changed)
-        FollowedArtistImportError.FAILED -> stringResource(CoreCommonR.string.library_artist_import_failed)
-        null -> importState.importedCount?.let { count ->
-            if (count == 0) stringResource(CoreCommonR.string.library_artist_import_no_new)
-            else pluralStringResource(CoreCommonR.plurals.library_artist_import_success, count, count)
-        }
-    }
-    LaunchedEffect(importState, importFeedback) {
-        if (importFeedback != null) {
-            AppFeedback.show(context, message = importFeedback)
-            importViewModel.consumeFeedback(importState)
-        }
-    }
-    var selectedArtistPlatform by rememberSaveable { mutableStateOf(FavoriteArtistPlatform.NETEASE) }
     var sortMode by rememberSaveable { mutableStateOf(false) }
     var selectedFavoriteCategory by rememberSaveable {
         mutableIntStateOf(FAVORITE_CATEGORY_PLAYLIST)
     }
+    val activeFavoriteCategory =
+        if (selectedFavoriteCategory == FAVORITE_CATEGORY_ARTIST) {
+            FAVORITE_CATEGORY_ARTIST
+        } else {
+            FAVORITE_CATEGORY_PLAYLIST
+        }
     var favoriteSearchQuery by rememberSaveable { mutableStateOf("") }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showDeleteSelectedConfirm by rememberSaveable { mutableStateOf(false) }
@@ -169,20 +151,15 @@ internal fun FavoritePlaylistList(
     val playlistFavorites = remember(favorites) {
         favorites.filterNot { isArtistFavoriteSource(it.source) }
     }
-    val artistFavorites = remember(favorites, selectedArtistPlatform) {
-        favorites.filter { it.source == selectedArtistPlatform.source }
+    val artistFavorites = remember(favorites) {
+        favorites.filter { isArtistFavoriteSource(it.source) }
     }
-    val isHotCategory = selectedFavoriteCategory == FAVORITE_CATEGORY_HOT
-    val visibleFavorites = remember(playlistFavorites, artistFavorites, selectedFavoriteCategory) {
-        when (selectedFavoriteCategory) {
+    val visibleFavorites = remember(playlistFavorites, artistFavorites, activeFavoriteCategory) {
+        when (activeFavoriteCategory) {
             FAVORITE_CATEGORY_ARTIST -> artistFavorites
-            FAVORITE_CATEGORY_PLAYLIST -> playlistFavorites
-            else -> emptyList()
+            else -> playlistFavorites
         }
     }
-    var hotPlaylistRetry by remember { mutableStateOf(0) }
-    val hotPlaylistResult = if (isHotCategory) rememberHotPlaylists(hotPlaylistRetry) else null
-    val hotPlaylists = hotPlaylistResult?.getOrNull()
 
     fun favoriteKey(favorite: FavoritePlaylist): String {
         return "${favorite.source}:${favorite.id}"
@@ -258,37 +235,18 @@ internal fun FavoritePlaylistList(
             LibrarySecondaryTabs(
                 labels = listOf(
                     stringResource(CoreCommonR.string.library_favorite_tab_playlists),
-                    stringResource(CoreCommonR.string.library_favorite_tab_artists),
-                    stringResource(CoreCommonR.string.library_favorite_tab_hot)
+                    stringResource(CoreCommonR.string.library_favorite_tab_artists)
                 ),
-                selectedIndex = selectedFavoriteCategory,
+                selectedIndex = activeFavoriteCategory,
                 onSelected = { index ->
-                    if (selectedFavoriteCategory != index) {
+                    if (activeFavoriteCategory != index) {
                         selectedFavoriteCategory = index
                         exitEditMode()
                     }
                 }
             )
         }
-        if (selectedFavoriteCategory == FAVORITE_CATEGORY_ARTIST) {
-            item(key = "favorite_artist_platforms") {
-                FavoriteArtistPlatformHeader(
-                    selected = selectedArtistPlatform,
-                    count = artistFavorites.size,
-                    onSelect = {
-                        if (selectedArtistPlatform != it) {
-                            selectedArtistPlatform = it
-                            exitEditMode()
-                        }
-                    },
-                    importState = importState,
-                    onImport = { importViewModel.importArtists(selectedArtistPlatform.source) },
-                    offlineMode = offlineMode,
-                    editMode = sortMode
-                )
-            }
-        }
-        if (!sortMode && !isHotCategory) {
+        if (!sortMode) {
             item(key = "favorite_search") {
                 LibraryInlineSearchField(
                     query = favoriteSearchQuery,
@@ -297,7 +255,7 @@ internal fun FavoritePlaylistList(
                 )
             }
         }
-        if (sortMode && !isHotCategory) {
+        if (sortMode) {
             item(key = "favorite_sort_mode_header") {
                 val allSelected =
                     selectedKeys.size == displayedFavorites.size && displayedFavorites.isNotEmpty()
@@ -364,75 +322,7 @@ internal fun FavoritePlaylistList(
                 }
             }
         }
-        if (isHotCategory) {
-            if (hotPlaylistResult?.isFailure == true) {
-                item(key = "favorite_hot_failed") {
-                    HapticTextButton(onClick = { hotPlaylistRetry += 1 }) { Text(stringResource(AppR.string.stats_load_failed)) }
-                }
-            } else if (hotPlaylists == null) {
-                item(key = "favorite_hot_loading") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 48.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-            } else {
-                items(
-                    items = hotPlaylists,
-                    key = { playlist -> "hot_playlist_${playlist.period.name}" }
-                ) { playlist ->
-                    val titleResId = hotPlaylistTitleResId(playlist.period)
-                    val subtitle = if (playlist.tracks.isEmpty()) {
-                        stringResource(CoreCommonR.string.library_hot_empty_hint)
-                    } else {
-                        stringResource(
-                            CoreCommonR.string.library_hot_playlist_summary,
-                            playlist.trackCount,
-                            formatPlayCount(context, playlist.totalPlayCount)
-                        )
-                    }
-                    Card(
-                        shape = cardShape,
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color.Transparent
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .animateItem()
-                            .clip(cardShape)
-                            .clickable { onHotPlaylistClick(playlist.period) }
-                    ) {
-                        ListItem(
-                            headlineContent = {
-                                Text(text = stringResource(titleResId))
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = subtitle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            colors = ListItemDefaults.colors(
-                                containerColor = Color.Transparent
-                            ),
-                            leadingContent = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Bolt,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(56.dp)
-                                )
-                            }
-                        )
-                    }
-                }
-            }
-        } else if (displayedFavorites.isEmpty()) {
+        if (displayedFavorites.isEmpty()) {
             item {
                 Card(
                     shape = cardShape,
@@ -444,7 +334,7 @@ internal fun FavoritePlaylistList(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .clip(cardShape)
                 ) {
-                    val isArtistCategory = selectedFavoriteCategory == FAVORITE_CATEGORY_ARTIST
+                    val isArtistCategory = activeFavoriteCategory == FAVORITE_CATEGORY_ARTIST
                     val isSearchEmpty = favoriteSearchQuery.isNotBlank() && visibleFavorites.isNotEmpty()
                     ListItem(
                         headlineContent = {
@@ -586,6 +476,13 @@ internal fun FavoritePlaylistList(
                                         "bili" -> {
                                             onBiliPlaylistClick(favorite.toBiliPlaylist())
                                         }
+                                        else -> {
+                                            // QQ / 酷狗 / 酷我 / 汽水等平台歌单收藏：
+                                            // 直接播放收藏时保存的曲目，避免重新请求平台接口失败。
+                                            if (favorite.songs.isNotEmpty()) {
+                                                onPlayFavoriteSongs(favorite.songs, favorite.name)
+                                            }
+                                        }
                                     }
                                 },
                                 onLongClick = {
@@ -716,6 +613,16 @@ internal fun favoriteSourceLabel(source: String): String {
         "neteaseAlbum" -> stringResource(AppR.string.media_favorite_netease_album)
         "netease" -> "Netease"
         "bili" -> "Bilibili"
+        "qq" -> "QQ音乐"
+        "kugou" -> "酷狗音乐"
+        "kw" -> "酷我音乐"
+        "qishui" -> "汽水音乐"
+        "mg" -> "咪咕音乐"
+        "qqAlbum" -> "QQ音乐专辑"
+        "kugouAlbum" -> "酷狗音乐专辑"
+        "kwAlbum" -> "酷我音乐专辑"
+        "qishuiAlbum" -> "汽水音乐专辑"
+        "mgAlbum" -> "咪咕音乐专辑"
         FAVORITE_SOURCE_NETEASE_ARTIST -> stringResource(CoreCommonR.string.library_favorite_source_artist)
         FAVORITE_SOURCE_BILI_ARTIST -> stringResource(CoreCommonR.string.library_artist_platform_bili)
         FAVORITE_SOURCE_YOUTUBE_ARTIST -> "YouTube"

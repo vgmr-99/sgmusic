@@ -271,7 +271,7 @@ internal fun AboutScreen(
         onOpenWebsite = {
             val intent = Intent(
                 Intent.ACTION_VIEW,
-                "https://vgmr.cc/sgyy".toUri()
+                "https://yy.vgmr.cc".toUri()
             )
             context.tryStartActivity(intent)
             Unit
@@ -392,7 +392,7 @@ private fun aboutContentCardEntries(
             subtitle = stringResource(R.string.about_feedback_subtitle),
             onClick = onOpenFeedback
         ),
-        // 官网：vgmr.cc/sgyy，点击在浏览器打开
+        // 官网：yy.vgmr.cc，点击在浏览器打开
         AboutCardEntry(
             key = "website",
             title = stringResource(R.string.about_website_title),

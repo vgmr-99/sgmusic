@@ -80,7 +80,9 @@ internal fun ExploreSearchTypeBar(
     onPlatformSearchTypeClick: (PlatformSearchType) -> Unit = {},
     selectedAlpha: Float,
     unselectedAlpha: Float,
-    borderAlpha: Float
+    borderAlpha: Float,
+    /** 与平台下拉按钮并排时传 0.dp，避免分类胶囊比按钮低一截 */
+    topPadding: androidx.compose.ui.unit.Dp = 8.dp
 ) {
     AnimatedContent(
         targetState = source,
@@ -168,7 +170,7 @@ internal fun ExploreSearchTypeBar(
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp)
+                        .padding(top = topPadding)
                         .testTag(EXPLORE_NETEASE_SEARCH_TYPE_BAR_TAG),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -194,7 +196,7 @@ internal fun ExploreSearchTypeBar(
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp)
+                        .padding(top = topPadding)
                         .testTag(EXPLORE_BILIBILI_SEARCH_TYPE_BAR_TAG),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -220,7 +222,7 @@ internal fun ExploreSearchTypeBar(
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp)
+                        .padding(top = topPadding)
                         .testTag(EXPLORE_YOUTUBE_SEARCH_TYPE_BAR_TAG),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -249,7 +251,7 @@ internal fun ExploreSearchTypeBar(
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp)
+                        .padding(top = topPadding)
                         .testTag(EXPLORE_PLATFORM_SEARCH_TYPE_BAR_TAG),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {

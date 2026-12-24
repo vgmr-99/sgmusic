@@ -14,10 +14,6 @@
     <string name="settings_liquid_glass_requires_clean">Requires the clean style</string>
     <string name="settings_nowplaying_immersive_mode">Immersive mode</string>
     <string name="settings_nowplaying_immersive_mode_desc">Large-cover layout: full-width artwork, left-aligned title and no cover lyrics; long-press play on Now Playing to toggle</string>
-    <string name="settings_nowplaying_background_flow">Flowing cover background</string>
-    <string name="settings_nowplaying_background_flow_desc">Generate a slowly drifting blurred background from the cover on Now Playing; turn off to use the static gradient</string>
-    <string name="settings_nowplaying_landscape_3d">Landscape 3D effects</string>
-    <string name="settings_nowplaying_landscape_3d_desc">Tilt the lyrics pane in 3D perspective and feather the cover edges into the background in landscape; turn off for flat lyrics and a square cover</string>
     <string name="settings_nowplaying_style">Now Playing style</string>
     <string name="settings_nowplaying_style_desc">Switch the Now Playing visual: layout, progress bar shape and control icon style</string>
     <string name="nowplaying_style_classic">Classic</string>

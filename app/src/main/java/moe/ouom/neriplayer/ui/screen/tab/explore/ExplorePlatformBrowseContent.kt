@@ -44,8 +44,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.ui.screen.playlist.platformCollectionFavoriteId
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +58,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +96,8 @@ internal data class PlatformBrowseState(
     val categories: List<String> = emptyList(),
     val selectedCategory: String = "",
     val trackTitle: String = "",
+    val trackSourceTag: String? = null,
+    val trackRawId: String? = null,
     val tracks: List<PlatformSearchResult> = emptyList(),
     val tracksLoading: Boolean = false,
     /**
@@ -195,43 +205,8 @@ private fun PlatformBrowseCardGrid(
         ),
         modifier = Modifier.exploreCenteredMaxWidth(ExploreBrowseContentMaxWidth)
     ) {
-        if (browse.categories.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                // 和网易云的精品歌单页一样：分类横向滚动 + 两端渐隐
-                val tagListState = rememberLazyListState()
-                val showTagStartFade by remember(tagListState) {
-                    derivedStateOf { tagListState.canScrollBackward }
-                }
-                val showTagEndFade by remember(tagListState) {
-                    derivedStateOf { tagListState.canScrollForward }
-                }
-                LazyRow(
-                    state = tagListState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .exploreHorizontalEdgeFade(
-                            showStartFade = showTagStartFade,
-                            showEndFade = showTagEndFade
-                        ),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // 用 LazyListScope 的 items(count) 成员，
-                    // 免得和外层网格的 items(List) 重载撞车
-                    items(browse.categories.size) { index ->
-                        val category = browse.categories[index]
-                        ExploreTagChip(
-                            // 展示中文名，选中判定仍然用原始 key
-                            label = categoryLabel(category),
-                            selected = category == browse.selectedCategory,
-                            onClick = { onCategoryClick(category) },
-                            selectedAlpha = tagChipSelectedAlpha,
-                            unselectedAlpha = tagChipUnselectedAlpha,
-                            borderAlpha = tagChipBorderAlpha
-                        )
-                    }
-                }
-            }
-        }
+        // 分类行已上移到探索页头部的「平台下拉 + 分类胶囊」单行，
+        // 这里不再重复渲染，避免上下两行分类占空间。
         when {
             browse.loading -> item(span = { GridItemSpan(maxLineSpan) }) {
                 // 光一个转圈容易让人以为卡死，带上文案说明正在做什么
@@ -328,6 +303,22 @@ internal fun PlatformBrowseTrackList(
     val miniPlayerHeight = LocalMiniPlayerHeight.current
     val context = LocalContext.current
     val songs = browse.tracks.map { it.toSongItem() }
+    val scope = rememberCoroutineScope()
+    val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
+    val favorites by favoriteRepo.favorites.collectAsStateWithLifecycle()
+    val favoriteSource = browse.trackSourceTag?.takeIf { it.isNotBlank() }
+    val favoriteId = remember(favoriteSource, browse.trackRawId, browse.trackTitle) {
+        favoriteSource?.let { source ->
+            platformCollectionFavoriteId(
+                source,
+                false,
+                browse.trackRawId?.takeIf { it.isNotBlank() } ?: browse.trackTitle
+            )
+        }
+    }
+    val isFavorite = remember(favorites, favoriteId, favoriteSource) {
+        favoriteId != null && favoriteSource != null && favoriteRepo.isFavorite(favoriteId, favoriteSource)
+    }
     LazyColumn(
         contentPadding = PaddingValues(
             start = 8.dp,
@@ -357,8 +348,37 @@ internal fun PlatformBrowseTrackList(
                     text = browse.trackTitle,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                if (favoriteId != null && favoriteSource != null) {
+                    IconButton(onClick = {
+                        scope.launch {
+                            if (isFavorite) {
+                                favoriteRepo.removeFavorite(favoriteId, favoriteSource)
+                            } else {
+                                favoriteRepo.addFavorite(
+                                    id = favoriteId,
+                                    name = browse.trackTitle,
+                                    coverUrl = browse.tracks.firstNotNullOfOrNull { it.coverUrl },
+                                    trackCount = browse.tracks.size,
+                                    source = favoriteSource,
+                                    playlistId = browse.trackRawId,
+                                    songs = songs
+                                )
+                            }
+                        }
+                    }) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (isFavorite) {
+                                stringResource(CoreCommonR.string.action_unfavorite)
+                            } else {
+                                stringResource(CoreCommonR.string.action_favorite_playlist)
+                            }
+                        )
+                    }
+                }
             }
         }
         if (browse.tracksLoading) {
