@@ -128,6 +128,12 @@ class DownloadedCoverOfflineRenderingTest {
             ManagedDownloadStorage.settings.updateDirectoryUri(null)
             ManagedDownloadStorage.snapshotCacheStore.invalidate()
             ManagedDownloadStorage.treeChildRegistry.clear()
+            // startupRecoveryMutex 围不住预热/扫描/对账，它们以真实 context
+            // 覆盖单槽 snapshot 与 catalog；发布 fixture 前先排空，
+            // 避免封面解析 one-shot 定格远程 URL
+            ManagedDownloadStorage.snapshotWarmupJob?.cancelAndJoin()
+            GlobalDownloadManager.refreshJob?.cancelAndJoin()
+            GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
             val audioDirectory = AndroidLocalMediaDownloads.defaultRootDirectory(context).apply {
                 check(mkdirs())
             }
@@ -177,6 +183,13 @@ class DownloadedCoverOfflineRenderingTest {
             assertExternalImportArtwork(context, ownedDirectory, audio, song, expectedColor)
             publishFinalizedAudioSnapshot(context, audio, song)
             assertEquals(audio.absolutePath, ManagedDownloadStorage.peekDownloadedAudio(song)?.reference)
+            // peek 不校验 key；生产路径走 key 校验的 cachedSnapshot，一并断言
+            assertTrue(
+                ManagedDownloadStorage.cachedDownloadLibrarySnapshot(
+                    context,
+                    restorePersisted = false
+                ) != null
+            )
             assertNull(AudioDownloadManager.peekLocalCoverUri(song))
             assertFalse(File(context.filesDir, "local_audio_covers").exists())
 

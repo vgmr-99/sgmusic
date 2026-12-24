@@ -259,6 +259,20 @@ class LibraryYouTubeCreatorScrollStateTest {
      * 不改变待验证的滚动 offset。
      */
     private fun awaitFullyDisplayed(matcher: SemanticsMatcher) {
+        try {
+            awaitFullyDisplayedInner(matcher)
+        } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+            val nodes = compose.onAllNodes(matcher).fetchSemanticsNodes()
+            val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            throw AssertionError(
+                "awaitFullyDisplayed timeout: matcher=$matcher count=${nodes.size} " +
+                    "bounds=${nodes.map { it.boundsInRoot }} root=$root",
+                error
+            )
+        }
+    }
+
+    private fun awaitFullyDisplayedInner(matcher: SemanticsMatcher) {
         compose.waitUntil(CLICK_TIMEOUT_MS) {
             val node = compose.onAllNodes(matcher).fetchSemanticsNodes().singleOrNull()
                 ?: return@waitUntil false
@@ -273,8 +287,18 @@ class LibraryYouTubeCreatorScrollStateTest {
 
     private fun clickText(text: String, scrollIntoView: Boolean = false) {
         if (scrollIntoView) {
-            compose.waitUntil(CLICK_TIMEOUT_MS) {
-                compose.onAllNodesWithText(text).fetchSemanticsNodes().size == 1
+            try {
+                compose.waitUntil(CLICK_TIMEOUT_MS) {
+                    compose.onAllNodesWithText(text).fetchSemanticsNodes().size == 1
+                }
+            } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+                val nodes = compose.onAllNodesWithText(text).fetchSemanticsNodes()
+                val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+                throw AssertionError(
+                    "clickText unique-node timeout: text=$text count=${nodes.size} " +
+                        "bounds=${nodes.map { it.boundsInRoot }} root=$root",
+                    error
+                )
             }
             compose.onNodeWithText(text).performScrollTo()
         }

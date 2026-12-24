@@ -19,9 +19,9 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isClickable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -137,7 +137,7 @@ class NowPlayingOverlayDialogsComposeTest {
         composeRule.onAllNodesWithContentDescription(selected).assertCountEquals(1)
         composeRule.onNode(
             hasContentDescription(selected) and
-                hasAnyAncestor(isClickable() and hasAnyDescendant(hasText(label)))
+                hasAnyAncestor(hasClickAction() and hasAnyDescendant(hasText(label)))
         ).assertIsDisplayed()
     }
 

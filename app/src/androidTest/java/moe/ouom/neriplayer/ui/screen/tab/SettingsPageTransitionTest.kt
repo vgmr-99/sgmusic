@@ -270,6 +270,22 @@ class SettingsPageTransitionTest {
         composeRule.onNodeWithContentDescription(backLabel).performClick()
         finishSplitTransitionTo(SettingsPage.Storage)
         composeRule.runOnIdle { assertEquals(SettingsPage.Storage, selectedPage.value) }
+        // finishSplitTransitionTo 只等场景全宽+唯一存在；displayedPage 队列交接
+        // 可滞后，此时 blocked 场景的语义仍被 clearAndSetSemantics 清除，
+        // merged 树里行不可见。有界等语义解封，队列真卡死仍按原断言失败。
+        var unblockFrame = 0
+        while (unblockFrame < FrameCount * 4 &&
+            composeRule.onAllNodesWithTag(rowTag(SettingsPage.Storage, 7))
+                .fetchSemanticsNodes().size != 1
+        ) {
+            advanceFrame()
+            unblockFrame++
+        }
+        assertEquals(
+            "Storage 滚动位置未保持",
+            7,
+            listStates.getValue(SettingsPage.Storage).firstVisibleItemIndex
+        )
         composeRule.onNodeWithTag(rowTag(SettingsPage.Storage, 7)).assertIsDisplayed()
     }
 
