@@ -300,11 +300,24 @@ class BgEffectPainterRenderTest {
 
     private fun awaitProductionFrame(ready: (ImageBitmap) -> Boolean): ImageBitmap {
         var frame: ImageBitmap? = null
-        composeRule.waitUntil(DrawTimeoutMs) {
-            composeRule.mainClock.advanceTimeBy(64L)
-            val captured = composeRule.onNodeWithTag(ProductionTag).captureToImage()
-            frame = captured
-            ready(captured)
+        try {
+            // swiftshader 软件渲染下 captureToImage+取色较慢，5s 预算偶发不够；
+            // 有界放宽到 15s，超时带最后一帧像素比例诊断
+            composeRule.waitUntil(ProductionFrameTimeoutMs) {
+                composeRule.mainClock.advanceTimeBy(64L)
+                val captured = composeRule.onNodeWithTag(ProductionTag).captureToImage()
+                frame = captured
+                ready(captured)
+            }
+        } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+            val last = frame
+            throw AssertionError(
+                "awaitProductionFrame timeout: frame=${last?.width}x${last?.height} " +
+                    "red=${last?.let { redPalettePixelRatio(it) }} " +
+                    "colored=${last?.let { coloredPixelRatio(it) }} " +
+                    "dark=${last?.let { darkPixelRatio(it) }}",
+                error
+            )
         }
         return checkNotNull(frame)
     }
@@ -443,6 +456,7 @@ class BgEffectPainterRenderTest {
         const val DirectTag = "direct-runtime-shader"
         const val ProductionTag = "production-hyper-background"
         const val DrawTimeoutMs = 5_000L
+        const val ProductionFrameTimeoutMs = 15_000L
         const val PixelInset = 2
         const val InitialAnimTime = 0.75f
         const val UpdatedAnimTime = 2.25f

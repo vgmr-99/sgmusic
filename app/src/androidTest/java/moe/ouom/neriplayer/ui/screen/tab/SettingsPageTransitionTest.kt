@@ -286,7 +286,20 @@ class SettingsPageTransitionTest {
             7,
             listStates.getValue(SettingsPage.Storage).firstVisibleItemIndex
         )
-        composeRule.onNodeWithTag(rowTag(SettingsPage.Storage, 7)).assertIsDisplayed()
+        // merged 节点已解封但 assertIsDisplayed 仍可能因行中心落在场景外失败；
+        // 与去程同款中心入场景断言并带几何诊断，区分语义未解封与滚动落点问题
+        val returnedRow = composeRule
+            .onAllNodesWithTag(rowTag(SettingsPage.Storage, 7), useUnmergedTree = true)
+            .fetchSemanticsNodes().singleOrNull()
+        assertTrue(
+            "Storage row7 not displayed after back: scene=${sceneBoundsOrNull(SettingsPage.Storage)} " +
+                "row=${returnedRow?.boundsInRoot} " +
+                "firstVisible=${listStates.getValue(SettingsPage.Storage).firstVisibleItemIndex} " +
+                "offset=${listStates.getValue(SettingsPage.Storage).firstVisibleItemScrollOffset}",
+            returnedRow != null &&
+                returnedRow.boundsInRoot.width > 0f && returnedRow.boundsInRoot.height > 0f &&
+                sceneBoundsOrNull(SettingsPage.Storage)?.contains(returnedRow.boundsInRoot.center) == true
+        )
     }
 
     @Test
