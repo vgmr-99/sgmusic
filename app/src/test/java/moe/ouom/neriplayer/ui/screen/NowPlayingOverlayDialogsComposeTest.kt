@@ -18,11 +18,11 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -119,8 +119,7 @@ class NowPlayingOverlayDialogsComposeTest {
         composeRule.runOnIdle { assertEquals(listOf(options[2]), selections) }
 
         composeRule.runOnIdle { selectedKey = null }
-        composeRule.onAllNodesWithContentDescription(text(CoreCommonR.string.common_selected))
-            .assertCountEquals(0)
+        composeRule.onAllNodes(isSelected()).assertCountEquals(0)
         val titleBounds = composeRule.onNodeWithText("Audio quality")
             .fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithText("Audio quality").performTouchInput {
@@ -131,17 +130,12 @@ class NowPlayingOverlayDialogsComposeTest {
     }
 
     private fun assertSelectedQuality(label: String) {
-        // 组合内 stringResource 与 context.getString 同为默认中文（同文件
-        // Fill/Lyric 用例以中文标签通过为证），不能硬编码英文 "Selected"。
-        // Dialog 是独立语义窗：unmerged 树查询只覆盖主窗，图标节点查不到
-        // （CI 实测中英文标签 count 均为 0）；clickable 行合并后代语义，
-        // 合并树里该行同时携带档位名与选中图标的 contentDescription，
-        // 以三者同节点断言选中行，且全树仅一行带选中描述。
-        val selected = text(CoreCommonR.string.common_selected)
-        composeRule.onAllNodesWithContentDescription(selected).assertCountEquals(1)
-        composeRule.onNode(
-            hasClickAction() and hasText(label) and hasContentDescription(selected)
-        ).assertIsDisplayed()
+        // 选中状态由生产 selectable 暴露为语义 selected（对勾图标的
+        // contentDescription 在合并语义中读不到，CI 实测中英文标签、
+        // 合并/unmerged 树 count 均为 0）。全树仅一行 selected，
+        // 且正是该档位的可点击行。
+        composeRule.onAllNodes(isSelected()).assertCountEquals(1)
+        composeRule.onNode(hasClickAction() and hasText(label)).assertIsSelected()
     }
 
     private fun assertFillChoices(style: UiStyle, dark: Boolean) {
