@@ -446,10 +446,28 @@ internal fun rememberSongDisplayCoverUrl(
             return@LaunchedEffect
         }
 
-        val resolvedCover = withContext(embeddedCoverResolutionDispatcher) {
-            song.displayCoverUrl(appContext, resolveLocalFallback)
-                ?.takeIf { isAllowedCoverCandidate(it, allowRemoteCoverFallback) }
-                ?.takeIf { isUsableCoverReference(appContext, it) }
+        // 已下载歌曲的内嵌封面解析依赖驻留快照；快照/目录对账未就绪时
+        // 首轮只能拿到远程 URL 且不会再触发解析，离线下永久无封面。
+        // 有界重试两轮等索引就绪，拿到本地封面立即停。
+        var resolvedCover: String? = null
+        var embeddedAttempt = 0
+        while (true) {
+            resolvedCover = withContext(embeddedCoverResolutionDispatcher) {
+                song.displayCoverUrl(appContext, resolveLocalFallback)
+                    ?.takeIf { isAllowedCoverCandidate(it, allowRemoteCoverFallback) }
+                    ?.takeIf { isUsableCoverReference(appContext, it) }
+            }
+            val stillRemoteOrMissing = resolvedCover.isNullOrBlank() ||
+                CustomSongCoverStorage.isRemoteReference(resolvedCover)
+            if (!stillRemoteOrMissing || embeddedAttempt >= 2 ||
+                !GlobalDownloadManager.hasDownloadedSongCached(song)
+            ) {
+                break
+            }
+            embeddedAttempt++
+            delay(750L)
+            currentCoroutineContext().ensureActive()
+            if (!isCurrentResolution()) return@LaunchedEffect
         }
         currentCoroutineContext().ensureActive()
         if (!isCurrentResolution()) return@LaunchedEffect

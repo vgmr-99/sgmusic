@@ -192,6 +192,14 @@ class DownloadedCoverOfflineRenderingTest {
             )
             assertNull(AudioDownloadManager.peekLocalCoverUri(song))
             assertFalse(File(context.filesDir, "local_audio_covers").exists())
+            // 发布 fixture/快照后新启动的预热/扫描/对账同样能覆盖单槽
+            // snapshot 与 catalog，使封面解析 one-shot 定格远程 URL；
+            // 进组合前再排空一次并复核 fixture 仍在
+            ManagedDownloadStorage.snapshotWarmupJob?.cancelAndJoin()
+            GlobalDownloadManager.refreshJob?.cancelAndJoin()
+            GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
+            assertTrue(GlobalDownloadManager.hasDownloadedSongCached(song))
+            assertEquals(audio.absolutePath, ManagedDownloadStorage.peekDownloadedAudio(song)?.reference)
 
             val resolvedCover = AtomicReference<String?>()
             val loadedCover = AtomicReference<String?>()
@@ -245,7 +253,10 @@ class DownloadedCoverOfflineRenderingTest {
                         "resolved=${resolvedCover.get()} loaded=${loadedCover.get()} " +
                         "loadError=${loadError.get()} " +
                         "extractedDirExists=" +
-                        File(context.filesDir, "local_audio_covers").exists(),
+                        File(context.filesDir, "local_audio_covers").exists() +
+                        " hasDownloaded=${GlobalDownloadManager.hasDownloadedSongCached(song)}" +
+                        " peekCover=${AudioDownloadManager.peekLocalCoverUri(song)}" +
+                        " peekAudio=${ManagedDownloadStorage.peekDownloadedAudio(song)?.reference}",
                     timeout
                 )
             }

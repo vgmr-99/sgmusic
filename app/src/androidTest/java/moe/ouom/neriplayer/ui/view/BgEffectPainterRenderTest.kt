@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.graphics.Color as AndroidColor
 import android.graphics.Bitmap
 import android.graphics.RenderEffect
+import android.net.Uri
 import android.os.Build
 import android.os.Looper
 import android.view.View
@@ -265,7 +266,10 @@ class BgEffectPainterRenderTest {
                         HyperBackground(
                             modifier = Modifier.fillMaxSize().testTag(ProductionTag),
                             isDark = true,
-                            coverUrl = cover.absolutePath,
+                            // 生产 coverUrl 是 URL/Uri 字符串；裸文件路径 Coil
+                            // 解析不出 scheme 时提色静默失败、停在默认调色板
+                            // （CI 实测 red=0 colored=1 dark=1），传 file Uri
+                            coverUrl = Uri.fromFile(cover).toString(),
                             coverIdentityKey = cover.name
                         )
                     }
@@ -302,7 +306,7 @@ class BgEffectPainterRenderTest {
         var frame: ImageBitmap? = null
         try {
             // swiftshader 软件渲染下 captureToImage+取色较慢，5s 预算偶发不够；
-            // 有界放宽到 15s，超时带最后一帧像素比例诊断
+            // 有界放宽到 30s（与同类仪器等待一致），超时带最后一帧像素比例诊断
             composeRule.waitUntil(ProductionFrameTimeoutMs) {
                 composeRule.mainClock.advanceTimeBy(64L)
                 val captured = composeRule.onNodeWithTag(ProductionTag).captureToImage()
@@ -456,7 +460,7 @@ class BgEffectPainterRenderTest {
         const val DirectTag = "direct-runtime-shader"
         const val ProductionTag = "production-hyper-background"
         const val DrawTimeoutMs = 5_000L
-        const val ProductionFrameTimeoutMs = 15_000L
+        const val ProductionFrameTimeoutMs = 30_000L
         const val PixelInset = 2
         const val InitialAnimTime = 0.75f
         const val UpdatedAnimTime = 2.25f

@@ -244,14 +244,14 @@ class LibraryYouTubeCreatorScrollStateTest {
      * 点的正是中心点，中心入窗即可保证注入点在窗口内。只等待、不滚动，
      * 不改变待验证的滚动 offset。
      */
-    private fun awaitFullyDisplayed(matcher: SemanticsMatcher) {
+    private fun awaitFullyDisplayed(matcher: SemanticsMatcher, label: String = "") {
         try {
             awaitFullyDisplayedInner(matcher)
         } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
             val nodes = compose.onAllNodes(matcher).fetchSemanticsNodes()
             val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
             throw AssertionError(
-                "awaitFullyDisplayed timeout: matcher=$matcher count=${nodes.size} " +
+                "awaitFullyDisplayed timeout: label=$label matcher=$matcher count=${nodes.size} " +
                     "bounds=${nodes.map { it.boundsInRoot }} " +
                     "placed=${nodes.map { it.layoutInfo.isPlaced }} " +
                     "size=${nodes.map { it.size }} root=$root",
@@ -303,12 +303,25 @@ class LibraryYouTubeCreatorScrollStateTest {
         compose.onNode(verticalList).performScrollToIndex(index)
         if (awaitPlaced()) return
         // 3) 离开再回来：迫使 section 重新进入可见区、嵌套行按真实约束重测；
-        //    最终仍停在 index 的停稳位置，offset 采样语义不变
-        compose.onNode(verticalList).performScrollToIndex(index - 1)
+        //    最终仍停在 index 的停稳位置，offset 采样语义不变。CI 实测单轮
+        //    离开/回来后仍是 0 宽放置，故多轮交替并在每轮后横向归零重测
+        repeat(3) {
+            compose.onNode(verticalList).performScrollToIndex(index - 1)
+            compose.waitForIdle()
+            runCatching {
+                compose.onNodeWithText(text).onAncestors().filterToOne(horizontalList)
+                    .performScrollToIndex(0)
+            }
+            compose.waitForIdle()
+            compose.onNode(verticalList).performScrollToIndex(index)
+            if (awaitPlaced()) return
+        }
+        // 4) performScrollTo 按可滚动祖先最小滚动把目标带入窗；采样在其后，
+        //    保存/恢复比较的仍是同一停稳 offset
+        runCatching { compose.onNodeWithText(text).performScrollTo() }
         compose.waitForIdle()
-        compose.onNode(verticalList).performScrollToIndex(index)
         if (awaitPlaced()) return
-        awaitFullyDisplayed(matcher)
+        awaitFullyDisplayed(matcher, text)
     }
 
     private fun clickText(text: String, scrollIntoView: Boolean = false) {
@@ -327,14 +340,20 @@ class LibraryYouTubeCreatorScrollStateTest {
                 )
             }
             compose.onNodeWithText(text).performScrollTo()
+            compose.waitForIdle()
+            // 0 宽放置时 performScrollTo 不自愈：再滚一次迫使按真实约束重测
+            if (!isCenterDisplayed(hasText(text))) {
+                runCatching { compose.onNodeWithText(text).performScrollTo() }
+                compose.waitForIdle()
+            }
         }
-        awaitFullyDisplayed(hasText(text))
+        awaitFullyDisplayed(hasText(text), text)
         compose.onNodeWithText(text).performClick()
     }
 
     private fun goBack() {
         val back = hasContentDescription(context.getString(CoreCommonR.string.cd_back))
-        awaitFullyDisplayed(back)
+        awaitFullyDisplayed(back, "back")
         compose.onNode(back).performClick()
         compose.waitForIdle()
     }
