@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassNavigationHandoff
@@ -240,9 +242,7 @@ internal fun SettingsPageTransitionHost(
     var settledPage by remember { mutableStateOf(activePage) }
     val currentActivePage by rememberUpdatedState(activePage)
     val screenSize = LocalWindowInfo.current.containerSize
-    val storedTransitionStyle by AppContainer.settingsRepo.settingsTransitionStyleFlow
-        .collectAsStateWithLifecycle(initialValue = SettingsTransitionStyle.CONTAINER)
-    val transitionStyle = transitionStyleOverride ?: storedTransitionStyle
+    val transitionStyle = rememberSettingsTransitionStyle(transitionStyleOverride)
     // 返回手势按进度拖动缩放淡入的转场；拖到上一级后松手要立刻切换显示页，否则转场会先回弹
     val pageTransition = rememberHostPredictiveBackTransition(
         targetState = displayedPage,
@@ -273,6 +273,15 @@ internal fun SettingsPageTransitionHost(
                 if (displayedPage != active) displayedPage = active
             }
         }
+    }
+    // 按请求键控的等待者：每个新 activePage 一个，旧的自动取消（最新请求胜出）。
+    // 常驻 snapshotFlow 的 settledPage 门闩在转场落稳 emission 丢失时会永久卡在
+    // 旧页（返回程 Storage 场景从未挂载）；这里等转场 idle 后直接推进 displayedPage
+    LaunchedEffect(activePage) {
+        snapshotFlow {
+            !pageTransition.isRunning && pageTransition.currentState == pageTransition.targetState
+        }.first { it }
+        if (displayedPage != activePage) displayedPage = activePage
     }
     pageTransition.AnimatedContent(
         modifier = modifier.fillMaxSize().clipToBounds(),
@@ -377,9 +386,7 @@ internal fun PhoneSettingsPageTransitionHost(
         label = "settings_page_switch"
     )
     val screenSize = LocalWindowInfo.current.containerSize
-    val storedTransitionStyle by AppContainer.settingsRepo.settingsTransitionStyleFlow
-        .collectAsStateWithLifecycle(initialValue = SettingsTransitionStyle.CONTAINER)
-    val transitionStyle = transitionStyleOverride ?: storedTransitionStyle
+    val transitionStyle = rememberSettingsTransitionStyle(transitionStyleOverride)
     pageTransition.AnimatedContent(
         modifier = Modifier.fillMaxSize(),
         transitionSpec = {
@@ -417,4 +424,23 @@ internal fun PhoneSettingsPageTransitionHost(
     LaunchedEffect(activePage) {
         SettingsTransitionOrigin.clear()
     }
+}
+
+/**
+ * transitionStyleOverride 是为可测性留的接缝：传了 override 或容器未初始化
+ * （单元测试裸 Application、安全模式）时不能读 settingsRepo——其 lazy 求值
+ * 会访问未初始化的 lateinit application 直接崩溃，此时降级默认样式。
+ */
+@Composable
+private fun rememberSettingsTransitionStyle(
+    override: SettingsTransitionStyle?
+): SettingsTransitionStyle {
+    val stored by remember(override == null) {
+        if (override == null && AppContainer.isInitialized()) {
+            AppContainer.settingsRepo.settingsTransitionStyleFlow
+        } else {
+            flowOf(SettingsTransitionStyle.CONTAINER)
+        }
+    }.collectAsStateWithLifecycle(initialValue = SettingsTransitionStyle.CONTAINER)
+    return override ?: stored
 }

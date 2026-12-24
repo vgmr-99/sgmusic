@@ -176,11 +176,9 @@ class LibraryYouTubeCreatorScrollStateTest {
                 .onAncestors().filterToOne(horizontalList).performScrollToIndex(8)
             compose.waitUntil(SCROLL_TIMEOUT_MS) { horizontalOffset() > 0f }
             val savedHorizontalOffset = horizontalOffset()
-            compose.onNode(verticalList).performScrollToIndex(12)
-            compose.waitUntil(SCROLL_TIMEOUT_MS) { verticalOffset() > 0f }
-            // 不用 performScrollTo（会改动待验证的滚动 offset）：等目标中心入窗、
-            // 滚动动画停稳后再采样 savedVerticalOffset 并点击
-            awaitFullyDisplayed(hasText("Related creator B"))
+            // 不用 performScrollTo（会改动待验证的滚动 offset）：滚到 index 12
+            // 等目标放置入窗、动画停稳后再采样 savedVerticalOffset 并点击
+            scrollToCreatorSection(12, "Related creator B")
             val savedVerticalOffset = verticalOffset()
             compose.onNodeWithText("Related creator B").performClick()
 
@@ -191,9 +189,7 @@ class LibraryYouTubeCreatorScrollStateTest {
                 .onAncestors().filterToOne(horizontalList).performScrollToIndex(10)
             compose.waitUntil(SCROLL_TIMEOUT_MS) { horizontalOffset() > 0f }
             val savedBHorizontalOffset = horizontalOffset()
-            compose.onNode(verticalList).performScrollToIndex(12)
-            compose.waitUntil(SCROLL_TIMEOUT_MS) { verticalOffset() > 0f }
-            awaitFullyDisplayed(hasText("B section playlist 11"))
+            scrollToCreatorSection(12, "B section playlist 11")
             val savedBVerticalOffset = verticalOffset()
             compose.onNodeWithText("B section playlist 11").performClick()
 
@@ -266,23 +262,48 @@ class LibraryYouTubeCreatorScrollStateTest {
             val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
             throw AssertionError(
                 "awaitFullyDisplayed timeout: matcher=$matcher count=${nodes.size} " +
-                    "bounds=${nodes.map { it.boundsInRoot }} root=$root",
+                    "bounds=${nodes.map { it.boundsInRoot }} " +
+                    "placed=${nodes.map { it.layoutInfo.isPlaced }} " +
+                    "size=${nodes.map { it.size }} root=$root",
                 error
             )
         }
     }
 
     private fun awaitFullyDisplayedInner(matcher: SemanticsMatcher) {
-        compose.waitUntil(CLICK_TIMEOUT_MS) {
-            val node = compose.onAllNodes(matcher).fetchSemanticsNodes().singleOrNull()
-                ?: return@waitUntil false
-            val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
-            val bounds = node.boundsInRoot
-            bounds.width > 0f && bounds.height > 0f &&
-                bounds.center.x >= root.left && bounds.center.x <= root.right &&
-                bounds.center.y >= root.top && bounds.center.y <= root.bottom
-        }
+        compose.waitUntil(CLICK_TIMEOUT_MS) { isCenterDisplayed(matcher) }
         compose.waitForIdle()
+    }
+
+    private fun isCenterDisplayed(matcher: SemanticsMatcher): Boolean {
+        val node = compose.onAllNodes(matcher).fetchSemanticsNodes().singleOrNull()
+            ?: return false
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val bounds = node.boundsInRoot
+        return bounds.width > 0f && bounds.height > 0f &&
+            bounds.center.x >= root.left && bounds.center.x <= root.right &&
+            bounds.center.y >= root.top && bounds.center.y <= root.bottom
+    }
+
+    /**
+     * performScrollToIndex 的 animateScrollToItem 偶发在到达目标前停稳，目标
+     * section 停在 LazyColumn 预取位：已组合、语义存在但未放置，bounds 全零，
+     * 只等不滚永远等不到。重发同一 index 自愈；正常路径第一遍即放置成功、
+     * 零额外滚动，采样 offset 的语义不变。
+     */
+    private fun scrollToCreatorSection(index: Int, text: String) {
+        val matcher = hasText(text)
+        repeat(2) {
+            compose.onNode(verticalList).performScrollToIndex(index)
+            try {
+                compose.waitUntil(SCROLL_TIMEOUT_MS) { isCenterDisplayed(matcher) }
+                compose.waitForIdle()
+                return
+            } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
+                // 目标停在预取位时重发同一 index
+            }
+        }
+        awaitFullyDisplayed(matcher)
     }
 
     private fun clickText(text: String, scrollIntoView: Boolean = false) {

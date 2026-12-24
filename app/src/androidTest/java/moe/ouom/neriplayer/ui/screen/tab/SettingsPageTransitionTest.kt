@@ -281,6 +281,14 @@ class SettingsPageTransitionTest {
             advanceFrame()
             unblockFrame++
         }
+        assertTrue(
+            "Storage row7 merged 节点未解封: frames=$unblockFrame " +
+                "sceneCounts=${sceneCounts()} " +
+                "rowMerged=${composeRule.onAllNodesWithTag(rowTag(SettingsPage.Storage, 7)).fetchSemanticsNodes().size} " +
+                "rowUnmerged=${composeRule.onAllNodesWithTag(rowTag(SettingsPage.Storage, 7), useUnmergedTree = true).fetchSemanticsNodes().size}",
+            composeRule.onAllNodesWithTag(rowTag(SettingsPage.Storage, 7))
+                .fetchSemanticsNodes().size == 1
+        )
         assertEquals(
             "Storage 滚动位置未保持",
             7,
@@ -788,20 +796,37 @@ class SettingsPageTransitionTest {
     // 分栏转场队列交接帧数不固定，且旧场景移除（约 320ms）早于新场景
     // 进入结束（350ms）；等到目标场景全宽且只有它存在再断言，
     // 上限耗尽仍按原断言失败
+    private fun sceneCounts(): Map<SettingsPage, Int> = listOf(
+        SettingsPage.General, SettingsPage.Accounts,
+        SettingsPage.Storage, SettingsPage.StorageCacheDetails
+    ).associateWith { page ->
+        composeRule.onAllNodesWithTag(settingsPageTransitionSceneTag(page), useUnmergedTree = true)
+            .fetchSemanticsNodes().size
+    }
+
     private fun finishSplitTransitionTo(page: SettingsPage) {
-        val pages = listOf(
-            SettingsPage.General, SettingsPage.Accounts,
-            SettingsPage.Storage, SettingsPage.StorageCacheDetails
-        )
         val detailWidth = bounds(SETTINGS_SPLIT_DETAIL_PANE_TAG).width
         var frame = 0
+        // 计数式退出：目标场景恰好 1 个且全宽、其他页 0 个。
+        // singleOrNull 的 null 分不清 0 个与 ≥2 个，旧条件会把重复场景误判为已退出、
+        // 把从未挂载静默耗尽成行断言失败
         while (frame < FrameCount * 4 &&
-            (sceneBoundsOrNull(page)?.let { it.width < detailWidth - 0.5f } != false ||
-                pages.any { it != page && sceneBoundsOrNull(it) != null })
+            !(sceneCounts().let { counts ->
+                counts.getValue(page) == 1 &&
+                    counts.all { (other, count) -> other == page || count == 0 }
+            } && sceneBoundsOrNull(page)?.let { it.width >= detailWidth - 0.5f } == true)
         ) {
             advanceFrame()
             frame++
         }
+        assertTrue(
+            "finishSplitTransitionTo($page) 未落稳: frames=$frame sceneCounts=${sceneCounts()} " +
+                "scene=${sceneBoundsOrNull(page)} detailWidth=$detailWidth",
+            sceneCounts().let { counts ->
+                counts.getValue(page) == 1 &&
+                    counts.all { (other, count) -> other == page || count == 0 }
+            }
+        )
     }
 
     private fun capture(name: String) {
