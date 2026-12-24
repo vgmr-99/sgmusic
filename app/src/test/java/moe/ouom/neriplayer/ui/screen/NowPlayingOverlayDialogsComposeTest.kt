@@ -17,19 +17,19 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlin.math.abs
-import kotlin.math.max
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
@@ -41,7 +41,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LyricBehaviorContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LyricBehaviorSheetState
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -120,7 +119,7 @@ class NowPlayingOverlayDialogsComposeTest {
         composeRule.runOnIdle { assertEquals(listOf(options[2]), selections) }
 
         composeRule.runOnIdle { selectedKey = null }
-        composeRule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true)
+        composeRule.onAllNodesWithContentDescription(text(CoreCommonR.string.common_selected))
             .assertCountEquals(0)
         val titleBounds = composeRule.onNodeWithText("Audio quality")
             .fetchSemanticsNode().boundsInRoot
@@ -132,25 +131,17 @@ class NowPlayingOverlayDialogsComposeTest {
     }
 
     private fun assertSelectedQuality(label: String) {
-        // qualifier en-rUS 下组合内 stringResource 解析为英文，context.getString 仍是默认中文
-        val selected = "Selected"
-        // clickable 合并后代语义，合并树里图标 contentDescription 不单独成节点；
-        // 用 unmerged 树查图标。祖先链 matcher 在 Dialog 独立语义窗里匹配不到
-        // 可点击 Row（CI 实测 count=1 但 assertExists 失败），改验图标与档位名
-        // 同行：两者中心 Y 对齐且图标在档位名右侧。
-        composeRule.onAllNodesWithContentDescription(selected, useUnmergedTree = true)
-            .assertCountEquals(1)
-        val iconBounds = composeRule
-            .onNodeWithContentDescription(selected, useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        val labelBounds = composeRule.onNodeWithText(label, useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        assertTrue(
-            "selected icon not on $label row: icon=$iconBounds label=$labelBounds",
-            abs(iconBounds.center.y - labelBounds.center.y) <=
-                max(iconBounds.height, labelBounds.height) / 2f &&
-                iconBounds.left >= labelBounds.right
-        )
+        // 组合内 stringResource 与 context.getString 同为默认中文（同文件
+        // Fill/Lyric 用例以中文标签通过为证），不能硬编码英文 "Selected"。
+        // Dialog 是独立语义窗：unmerged 树查询只覆盖主窗，图标节点查不到
+        // （CI 实测中英文标签 count 均为 0）；clickable 行合并后代语义，
+        // 合并树里该行同时携带档位名与选中图标的 contentDescription，
+        // 以三者同节点断言选中行，且全树仅一行带选中描述。
+        val selected = text(CoreCommonR.string.common_selected)
+        composeRule.onAllNodesWithContentDescription(selected).assertCountEquals(1)
+        composeRule.onNode(
+            hasClickAction() and hasText(label) and hasContentDescription(selected)
+        ).assertIsDisplayed()
     }
 
     private fun assertFillChoices(style: UiStyle, dark: Boolean) {

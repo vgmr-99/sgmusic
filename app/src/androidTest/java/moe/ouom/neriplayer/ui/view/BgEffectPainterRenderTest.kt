@@ -31,6 +31,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import coil.Coil
+import coil.ImageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,6 +45,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -55,6 +59,7 @@ class BgEffectPainterRenderTest {
     private lateinit var directPainter: BgEffectPainter
     private lateinit var referenceView: View
     private lateinit var directView: HyperBackgroundShaderView
+    private var coverPreflight: String = "not-run"
 
     @Before
     fun assumeDeviceUnlocked() {
@@ -257,7 +262,29 @@ class BgEffectPainterRenderTest {
             bitmap.recycle()
         }
         val generation = mutableIntStateOf(0)
+        // 生产 HyperBackground 走 Coil 单例；仪器环境里应用单例带磁盘缓存与
+        // 共享 OkHttp，本地 file 封面提色曾静默失败停在默认调色板
+        // （CI 实测 red=0 colored=1 dark=1）。换隔离 loader（无磁盘缓存、
+        // 保留内存缓存供下方清除步骤）使提色路径确定，测后恢复单例。
+        val savedLoader = Coil.imageLoader(context)
+        val isolatedLoader = ImageLoader.Builder(context).diskCache(null).build()
         try {
+            Coil.setImageLoader(isolatedLoader)
+            // 预检：与生产相同的请求必须能解出红色封面；失败时把结果带进
+            // 断言信息，区分封面加载失败与调色板应用失败。
+            val preflight = runBlocking {
+                isolatedLoader.execute(
+                    ImageRequest.Builder(context)
+                        .data(Uri.fromFile(cover))
+                        .size(320)
+                        .allowHardware(false)
+                        .build()
+                )
+            }
+            coverPreflight = preflight.javaClass.simpleName
+            check(preflight is SuccessResult) {
+                "cover preflight load failed: $preflight"
+            }
             composeRule.mainClock.autoAdvance = false
             composeRule.setContent {
                 key(generation.intValue) {
@@ -288,6 +315,8 @@ class BgEffectPainterRenderTest {
                 assertTrue("横竖尺寸重建后必须保留封面取色，红色像素比例=$ratio", ratio > 0.90)
             }
         } finally {
+            Coil.setImageLoader(savedLoader)
+            isolatedLoader.shutdown()
             if (cover.exists()) check(cover.delete())
         }
     }
@@ -319,7 +348,7 @@ class BgEffectPainterRenderTest {
                 "awaitProductionFrame timeout: frame=${last?.width}x${last?.height} " +
                     "red=${last?.let { redPalettePixelRatio(it) }} " +
                     "colored=${last?.let { coloredPixelRatio(it) }} " +
-                    "dark=${last?.let { darkPixelRatio(it) }}",
+                    "dark=${last?.let { darkPixelRatio(it) }} preflight=$coverPreflight",
                 error
             )
         }

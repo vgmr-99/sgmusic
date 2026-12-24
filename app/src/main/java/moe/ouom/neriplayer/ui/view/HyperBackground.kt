@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.view
  */
 
 import android.animation.ValueAnimator
+import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.view.View
@@ -63,6 +64,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.ui.animation.AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS
 import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
 import moe.ouom.neriplayer.util.media.isRemoteImageSource
+import java.io.File
 import kotlin.math.abs
 
 private const val DynamicBackgroundFallbackColor = 0xFF808080.toInt()
@@ -77,6 +79,19 @@ internal fun shouldCommitDynamicBackgroundPalette(
     requestIdentity: String,
     latestIdentity: String?
 ): Boolean = requestIdentity == latestIdentity
+
+/**
+ * 本地封面以 file://、content:// 或裸路径字符串到达这里；Coil 的 String
+ * 映射只保证 http(s) URL，本地来源必须以 Uri/File 形式交给 Coil，
+ * 否则提色请求静默失败、背景停在默认调色板。
+ */
+internal fun dynamicBackgroundCoverData(coverUrl: String): Any = when {
+    coverUrl.startsWith("/") -> File(coverUrl)
+    coverUrl.startsWith("file://", ignoreCase = true) ||
+        coverUrl.startsWith("content://", ignoreCase = true) ||
+        coverUrl.startsWith("android.resource://", ignoreCase = true) -> Uri.parse(coverUrl)
+    else -> coverUrl
+}
 
 internal enum class DynamicBackgroundColorRole {
     Base,
@@ -248,7 +263,7 @@ fun HyperBackground(
         try {
             val loader = Coil.imageLoader(context)
             val req = ImageRequest.Builder(context)
-                .data(coverUrl)
+                .data(coverUrl?.let(::dynamicBackgroundCoverData))
                 .size(PaletteCoverDecodeSizePx)
                 .precision(Precision.INEXACT)
                 .allowHardware(false) // Palette 需要 software bitmap
