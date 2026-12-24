@@ -27,6 +27,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -137,8 +139,15 @@ class NowPlayingOverlayDialogsComposeTest {
         val selected = "Selected"
         // clickable 合并后代语义，合并树里图标 contentDescription 不单独成节点；
         // 用 unmerged 树查图标，再验其可点击祖先行包含档位名
-        composeRule.onAllNodesWithContentDescription(selected, useUnmergedTree = true)
-            .assertCountEquals(1)
+        val selectedNodes = composeRule
+            .onAllNodesWithContentDescription(selected, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        assertEquals(
+            "selected icon missing, tree=" +
+                composeRule.onRoot(useUnmergedTree = true).printToString(),
+            1,
+            selectedNodes.size
+        )
         composeRule.onNode(
             hasContentDescription(selected) and
                 hasAnyAncestor(hasClickAction() and hasAnyDescendant(hasText(label))),
