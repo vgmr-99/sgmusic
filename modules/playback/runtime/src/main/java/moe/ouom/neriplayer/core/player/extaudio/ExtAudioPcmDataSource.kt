@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+
 package moe.ouom.neriplayer.core.player.extaudio
 
 import android.content.Context
@@ -17,7 +19,6 @@ import java.io.IOException
  *
  * 只读本地文件；网络 URI 会被 [ExtAudioRoutingDataSource] 挡在门外。
  */
-@OptIn(UnstableApi::class)
 internal class ExtAudioPcmDataSource(
     private val context: Context,
 ) : DataSource {

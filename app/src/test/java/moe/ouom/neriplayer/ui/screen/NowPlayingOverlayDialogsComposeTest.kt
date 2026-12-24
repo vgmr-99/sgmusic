@@ -121,10 +121,8 @@ class NowPlayingOverlayDialogsComposeTest {
         composeRule.runOnIdle { assertEquals(listOf(options[2]), selections) }
 
         composeRule.runOnIdle { selectedKey = null }
-        composeRule.onAllNodesWithContentDescription(
-            text(CoreCommonR.string.common_selected),
-            useUnmergedTree = true
-        ).assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true)
+            .assertCountEquals(0)
         val titleBounds = composeRule.onNodeWithText("Audio quality")
             .fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithText("Audio quality").performTouchInput {
@@ -135,7 +133,8 @@ class NowPlayingOverlayDialogsComposeTest {
     }
 
     private fun assertSelectedQuality(label: String) {
-        val selected = text(CoreCommonR.string.common_selected)
+        // qualifier en-rUS 下组合内 stringResource 解析为英文，context.getString 仍是默认中文
+        val selected = "Selected"
         // clickable 合并后代语义，合并树里图标 contentDescription 不单独成节点；
         // 用 unmerged 树查图标，再验其可点击祖先行包含档位名
         composeRule.onAllNodesWithContentDescription(selected, useUnmergedTree = true)
