@@ -49,6 +49,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -423,10 +426,16 @@ fun NowPlayingQualityOptionsDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            // selectable 把选中状态暴露为语义 selected；
-                            // 仅靠对勾图标 contentDescription 时合并语义
-                            // 吞掉该描述，无障碍与测试都读不到选中行
-                            .selectable(selected = selected) { onSelect(option) }
+                            // 选中状态必须暴露为语义 selected：仅靠对勾图标
+                            // contentDescription 时合并语义吞掉该描述，
+                            // 无障碍与测试都读不到选中行。显式 semantics 与
+                            // selectable 写同一布局节点的同一属性（不产生
+                            // 第二个语义节点），role 让读屏按单选行播报。
+                            .semantics { this.selected = selected }
+                            .selectable(
+                                selected = selected,
+                                role = Role.RadioButton
+                            ) { onSelect(option) }
                             .padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
