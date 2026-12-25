@@ -39,11 +39,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -79,14 +83,21 @@ internal fun AnimatedFavoriteIcon(
     // 取消收藏不放；系统关动画时完全不放，只保留图标切换。
     val context = LocalContext.current
     val burst = remember { Animatable(0f) }
+    val heartScale = remember { Animatable(1f) }
+    val burstScope = rememberCoroutineScope()
     var previousFavorite by remember { mutableStateOf(isFavorite) }
     LaunchedEffect(isFavorite) {
         val becameFavorite = isFavorite && !previousFavorite
         previousFavorite = isFavorite
         if (becameFavorite && ValueAnimator.areAnimatorsEnabled()) {
             context.performHapticFeedback(HapticFeedbackEffect.Tick)
+            // Heart pops to ~1.35x and springs back while beads fly.
+            burstScope.launch {
+                heartScale.snapTo(1.35f)
+                heartScale.animateTo(1f, NeriMotion.bouncy())
+            }
             burst.snapTo(0f)
-            burst.animateTo(1f, tween(durationMillis = 460, easing = NeriMotion.EmphasizedDecelerate))
+            burst.animateTo(1f, tween(durationMillis = 650, easing = NeriMotion.EmphasizedDecelerate))
             burst.snapTo(0f)
         }
     }
@@ -103,19 +114,30 @@ internal fun AnimatedFavoriteIcon(
                 imageVector = if (favorite) favoriteIcon else normalIcon,
                 contentDescription = contentDescription,
                 tint = animatedTint,
-                modifier = modifier
+                modifier = modifier.graphicsLayer {
+                    scaleX = heartScale.value
+                    scaleY = heartScale.value
+                }
             )
         }
         if (burst.value > 0f) {
-            Canvas(modifier = Modifier.burstOverlay(48.dp)) {
+            Canvas(modifier = Modifier.burstOverlay(96.dp)) {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val unit = size.minDimension / 2f
+                // One unit = one icon width (~24dp); beads travel ~1.7 units.
+                val unit = size.minDimension / 4f
+                // Expanding halo ring behind the beads.
+                drawCircle(
+                    color = favoriteTint.copy(alpha = (1f - burst.value) * 0.55f),
+                    radius = unit * (0.4f + 1.5f * burst.value),
+                    center = center,
+                    style = Stroke(width = 3.dp.toPx())
+                )
                 repeat(FAVORITE_BURST_COUNT) { index ->
                     val particle = favoriteBurstParticle(index, FAVORITE_BURST_COUNT, burst.value)
                     if (particle.alpha > 0f) {
                         drawCircle(
                             color = favoriteTint.copy(alpha = particle.alpha),
-                            radius = 2.2.dp.toPx() * particle.radiusScale,
+                            radius = 3.8.dp.toPx() * particle.radiusScale,
                             center = Offset(
                                 center.x + particle.offsetX * unit,
                                 center.y + particle.offsetY * unit
