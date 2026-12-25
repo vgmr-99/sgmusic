@@ -81,7 +81,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.motion.CassetteLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -1029,7 +1029,7 @@ fun ExploreScreen(
                                         .fillMaxSize()
                                         .padding(bottom = miniPlayerHeight),
                                     Alignment.Center
-                                ) { CircularProgressIndicator() }
+                                ) { CassetteLoadingIndicator() }
                             }
                             ui.searchError != null -> {
                                 Box(
