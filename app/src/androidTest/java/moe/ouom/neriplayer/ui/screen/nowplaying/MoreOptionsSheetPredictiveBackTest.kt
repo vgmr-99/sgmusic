@@ -246,6 +246,7 @@ class MoreOptionsSheetPredictiveBackTest {
     }
 
     private fun verifyHandleReversal(samples: MutableList<SheetDragSample>, stage: String) {
+        awaitWindowFocus(stage)
         val baseline = awaitSettledSheet(samples, "$stage-baseline", expectedOffset = null)
         val root = composeRule.onNode(isDialog())
         val description = composeRule.activity.getString(
@@ -297,9 +298,32 @@ class MoreOptionsSheetPredictiveBackTest {
             if (pointerDown) root.performTouchInput { cancel() }
         }
         val released = awaitSettledSheet(samples, "$stage-released", baseline.last().offset)
-        assertTrue("真实触摸全程不能误关闭或丢失窗口焦点",
-            (baseline + released).all { it.visible && it.dismissals == 0 && it.attached && it.focused })
+        val offending = (baseline + released).firstOrNull {
+            !(it.visible && it.dismissals == 0 && it.attached && it.focused)
+        }
+        assertTrue("真实触摸全程不能误关闭或丢失窗口焦点: $offending", offending == null)
         assertRestored(idle, frame("$stage-after-drag"))
+    }
+
+    /**
+     * 基线采样前先等窗口真正拿到焦点：awaitSettledSheet 会把等焦点期间的
+     * 未聚焦帧也记进 baseline，随后「全程不能丢失焦点」的断言会把
+     * 拖动开始前的瞬态误判成拖动中丢焦点（模拟器上偶发）。
+     * 断言本身不放宽，只是把焦点确立为拖动前置条件。
+     */
+    private fun awaitWindowFocus(stage: String) {
+        val deadline = SystemClock.elapsedRealtime() + 5_000L
+        while (true) {
+            val focused = composeRule.runOnIdle {
+                observedSheetView.isAttachedToWindow && observedSheetView.hasWindowFocus()
+            }
+            if (focused) return
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                throw AssertionError("真实 Sheet 5s 内未获得窗口焦点: stage=$stage")
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
     }
 
     private fun observeSheetDrag(

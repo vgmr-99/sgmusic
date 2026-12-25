@@ -135,6 +135,16 @@ private fun LazyListScope.settingsHomeSearchResultsItem(navigation: SettingsNavi
     }
 }
 
+/** 首页条目点击：拦截器返回 true 表示已自行处理，不再切子页。 */
+internal fun handleSettingsHomePageClick(
+    page: SettingsPage,
+    onPageClickOverride: ((SettingsPage) -> Boolean)?,
+    selectPage: (SettingsPage) -> Unit
+) {
+    val handled = onPageClickOverride?.invoke(page) == true
+    if (!handled) selectPage(page)
+}
+
 private fun LazyListScope.settingsHomePageGroupItems(
     navigation: SettingsNavigationState,
     onPageClickOverride: ((SettingsPage) -> Boolean)? = null
@@ -144,9 +154,9 @@ private fun LazyListScope.settingsHomePageGroupItems(
             MiuixSettingsPageGroupCard(
                 pages = pages,
                 onPageClick = { page ->
-                    // 拦截器返回 true 表示已自行处理，不再切子页
-                    val handled = onPageClickOverride?.invoke(page) == true
-                    if (!handled) navigation.activePage = page
+                    handleSettingsHomePageClick(page, onPageClickOverride) {
+                        navigation.activePage = it
+                    }
                 },
                 selectedPage = settingsHomeSelectedPage(navigation.activePage),
                 modifier = Modifier.animateItem()

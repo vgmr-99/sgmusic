@@ -361,6 +361,17 @@ private fun NowPlayingProgressInfoCell(
     highlightedContentColor: Color,
     onQualityClick: () -> Unit
 ) {
+    NowPlayingProgressInfoSeparator(index)
+    Text(
+        text = segment.label,
+        style = MaterialTheme.typography.labelSmall,
+        color = progressInfoColor(segment.highlighted, highlightedContentColor),
+        modifier = Modifier.progressInfoSegmentModifier(segment.clickable, onQualityClick)
+    )
+}
+
+@Composable
+private fun NowPlayingProgressInfoSeparator(index: Int) {
     if (index > 0) {
         Text(
             text = "  ·  ",
@@ -368,20 +379,19 @@ private fun NowPlayingProgressInfoCell(
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.46f)
         )
     }
-    Text(
-        text = segment.label,
-        style = MaterialTheme.typography.labelSmall,
-        color = progressInfoColor(segment.highlighted, highlightedContentColor),
-        modifier = if (segment.clickable) {
-            Modifier
-                .clip(neriRoundedShape(6.dp))
-                .clickable(onClick = onQualityClick)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
-                .testTag("nowPlayingQualityBadge")
-        } else {
-            Modifier
-        }
-    )
+}
+
+/** 可点击的信息段（音质档位）带点击区与测试标记；普通段保持原 Modifier。 */
+internal fun Modifier.progressInfoSegmentModifier(
+    clickable: Boolean,
+    onQualityClick: () -> Unit
+): Modifier = if (clickable) {
+    clip(neriRoundedShape(6.dp))
+        .clickable(onClick = onQualityClick)
+        .padding(horizontal = 4.dp, vertical = 2.dp)
+        .testTag("nowPlayingQualityBadge")
+} else {
+    this
 }
 
 @Composable
@@ -426,54 +436,88 @@ fun NowPlayingQualityOptionsDialog(
                         .padding(bottom = 8.dp)
                 )
                 options.forEach { option ->
-                    val selected = option.key == selectedKey
-                    val detailText = option.detail?.takeIf { it.isNotBlank() }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            // 选中状态必须暴露为语义 selected：仅靠对勾图标
-                            // contentDescription 时合并语义吞掉该描述，
-                            // 无障碍与测试都读不到选中行。显式 semantics 与
-                            // selectable 写同一布局节点的同一属性（不产生
-                            // 第二个语义节点），role 让读屏按单选行播报。
-                            .semantics { this.selected = selected }
-                            .selectable(
-                                selected = selected,
-                                role = Role.RadioButton
-                            ) { onSelect(option) }
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = option.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface
-                            )
-                            if (detailText != null) {
-                                Text(
-                                    text = detailText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        if (selected) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = stringResource(CoreCommonR.string.common_selected),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 6.dp)
-                            )
-                        }
-                    }
+                    NowPlayingQualityOptionRow(option, selectedKey, onSelect)
                 }
             }
         }
+    }
+}
+
+/** 音质档位补充说明：空白说明不展示。 */
+internal fun resolveNowPlayingQualityOptionDetail(option: PlaybackQualityOption): String? =
+    option.detail?.takeIf { it.isNotBlank() }
+
+internal fun nowPlayingQualityOptionFontWeight(selected: Boolean): FontWeight =
+    if (selected) FontWeight.Bold else FontWeight.Normal
+
+internal fun nowPlayingQualityOptionLabelColor(
+    selected: Boolean,
+    selectedColor: Color,
+    normalColor: Color
+): Color = if (selected) selectedColor else normalColor
+
+@Composable
+private fun NowPlayingQualityOptionRow(
+    option: PlaybackQualityOption,
+    selectedKey: String?,
+    onSelect: (PlaybackQualityOption) -> Unit
+) {
+    val selected = option.key == selectedKey
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            // 选中状态必须暴露为语义 selected：仅靠对勾图标
+            // contentDescription 时合并语义吞掉该描述，
+            // 无障碍与测试都读不到选中行。显式 semantics 与
+            // selectable 写同一布局节点的同一属性（不产生
+            // 第二个语义节点），role 让读屏按单选行播报。
+            .semantics { this.selected = selected }
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton
+            ) { onSelect(option) }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = option.label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = nowPlayingQualityOptionFontWeight(selected),
+                color = nowPlayingQualityOptionLabelColor(
+                    selected,
+                    MaterialTheme.colorScheme.primary,
+                    MaterialTheme.colorScheme.onSurface
+                )
+            )
+            NowPlayingQualityOptionDetailText(resolveNowPlayingQualityOptionDetail(option))
+        }
+        NowPlayingQualityOptionSelectedIcon(selected)
+    }
+}
+
+@Composable
+private fun NowPlayingQualityOptionDetailText(detailText: String?) {
+    if (detailText != null) {
+        Text(
+            text = detailText,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun NowPlayingQualityOptionSelectedIcon(selected: Boolean) {
+    if (selected) {
+        Icon(
+            imageVector = Icons.Filled.Check,
+            contentDescription = stringResource(CoreCommonR.string.common_selected),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 6.dp)
+        )
     }
 }
 

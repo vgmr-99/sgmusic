@@ -13,10 +13,19 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.buildNowPlayingProgressInfoSegme
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNowPlayingPhoneLandscape
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingProgressFraction
+import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingQualityOptionFontWeight
+import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingQualityOptionLabelColor
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingSourceLabelRes
+import moe.ouom.neriplayer.ui.screen.nowplaying.progressInfoSegmentModifier
+import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingQualityOptionDetail
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingVisibleProgressInfoSegments
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldReserveNowPlayingProgressInfoSpace
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import moe.ouom.neriplayer.data.model.playback.PlaybackQualityOption
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -462,5 +471,41 @@ class NowPlayingPlaybackControlsTest {
         )
         assertTrue(landscape.segments.isEmpty())
         assertFalse(landscape.reserveRowHeight)
+    }
+
+    @Test
+    fun `progress info segment modifier is clickable only for the quality badge`() {
+        assertSame(Modifier, Modifier.progressInfoSegmentModifier(clickable = false) {})
+        assertNotEquals(Modifier, Modifier.progressInfoSegmentModifier(clickable = true) {})
+    }
+
+    @Test
+    fun `quality option detail hides blank text and keeps real detail`() {
+        assertNull(resolveNowPlayingQualityOptionDetail(PlaybackQualityOption("128k", "128k")))
+        assertNull(
+            resolveNowPlayingQualityOptionDetail(
+                PlaybackQualityOption("128k", "128k", detail = "  ")
+            )
+        )
+        assertEquals(
+            "9.98MB",
+            resolveNowPlayingQualityOptionDetail(
+                PlaybackQualityOption("320k", "320k", detail = "9.98MB")
+            )
+        )
+    }
+
+    @Test
+    fun `quality option label emphasis follows the selected state`() {
+        assertEquals(FontWeight.Bold, nowPlayingQualityOptionFontWeight(selected = true))
+        assertEquals(FontWeight.Normal, nowPlayingQualityOptionFontWeight(selected = false))
+        assertEquals(
+            Color.Red,
+            nowPlayingQualityOptionLabelColor(selected = true, Color.Red, Color.Blue)
+        )
+        assertEquals(
+            Color.Blue,
+            nowPlayingQualityOptionLabelColor(selected = false, Color.Red, Color.Blue)
+        )
     }
 }

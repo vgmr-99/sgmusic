@@ -1406,6 +1406,8 @@ fun NowPlayingScreen(
                                     onPreviewUnavailable = onCoverPreviewUnavailable,
                                     modifier = modifier,
                                     preferredSize = preferredSize,
+                                    landscape3dEnabled = true,
+                                    edgeFeatherEnabled = null
                                 )
                             }
                             val onPlatformSwitchRequest: () -> Unit = {

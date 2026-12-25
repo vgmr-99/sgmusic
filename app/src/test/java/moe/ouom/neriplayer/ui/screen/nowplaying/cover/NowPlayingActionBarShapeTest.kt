@@ -136,4 +136,10 @@ class NowPlayingActionBarShapeTest {
         assertFalse(NowPlayingActionBarShape.DOCK.usesGlassSurface())
         assertFalse(NowPlayingActionBarShape.LABEL.usesGlassSurface())
     }
+
+    @Test
+    fun `navigation bars padding applies only outside wide landscape`() {
+        assertSame(Modifier, Modifier.toolbarNavigationBarsPadding(wideLandscape = true))
+        assertNotEquals(Modifier, Modifier.toolbarNavigationBarsPadding(wideLandscape = false))
+    }
 }

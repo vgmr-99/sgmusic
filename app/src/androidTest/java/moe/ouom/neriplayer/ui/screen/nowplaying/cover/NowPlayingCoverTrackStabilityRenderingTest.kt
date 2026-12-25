@@ -203,6 +203,8 @@ class NowPlayingCoverTrackStabilityRenderingTest {
                                             true, false, PlaybackSourceType.LOCAL, {},
                                             Modifier.size(200.dp).onSizeChanged { measuredSizes += it },
                                             preferredSize = 200.dp,
+                                            coverFlight = null,
+                                            landscape3dEnabled = true,
                                             edgeFeatherEnabled = false
                                         )
                                     }

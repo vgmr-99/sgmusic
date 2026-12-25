@@ -8,10 +8,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.ui.screen.tab.settings.interceptStandaloneAboutPage
+import moe.ouom.neriplayer.ui.screen.tab.settings.interceptStandaloneAboutPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.PendingSettingsSearchNavigation
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsSearchScrollOwner
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.canNavigateBackFromSettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.ensureSplitSettingsPage
+import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.handleSettingsHomePageClick
+import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.handleSettingsHomePageClick
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.initialSettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.isForwardSettingsPageTransition
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.pendingSettingsNavigationForPage
@@ -187,5 +191,25 @@ class SettingsNavigationPolicyTest {
         assertFalse(isForwardSettingsPageTransition(SettingsPage.General, null))
         assertTrue(isForwardSettingsPageTransition(SettingsPage.General, SettingsPage.Theme))
         assertFalse(isForwardSettingsPageTransition(SettingsPage.Theme, SettingsPage.General))
+    }
+
+    @Test
+    fun `standalone about page intercepts only the about entry with a navigator`() {
+        var opened = 0
+        assertTrue(interceptStandaloneAboutPage(SettingsPage.About) { opened++ })
+        assertEquals(1, opened)
+        assertFalse(interceptStandaloneAboutPage(SettingsPage.About, null))
+        assertFalse(interceptStandaloneAboutPage(SettingsPage.General) { opened++ })
+        assertFalse(interceptStandaloneAboutPage(SettingsPage.General, null))
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun `home page click selects the page unless the override handles it`() {
+        val selected = mutableListOf<SettingsPage>()
+        handleSettingsHomePageClick(SettingsPage.General, null) { selected += it }
+        handleSettingsHomePageClick(SettingsPage.Storage, { false }) { selected += it }
+        handleSettingsHomePageClick(SettingsPage.About, { true }) { selected += it }
+        assertEquals(listOf(SettingsPage.General, SettingsPage.Storage), selected)
     }
 }

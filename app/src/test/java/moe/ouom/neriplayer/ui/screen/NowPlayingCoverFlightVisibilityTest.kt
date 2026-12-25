@@ -6,7 +6,10 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingCoverArtworkAlpha
+import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingCoverTapToggle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
@@ -69,5 +72,14 @@ class NowPlayingCoverFlightVisibilityTest {
         flight.endLinked()
         flight.beginLinked()
         assertEquals(0f, nowPlayingCoverArtworkAlpha(flight), 0f)
+    }
+
+    @Test
+    fun coverTapTogglesLyricsOnlyOnShortPressWithAnInjectedAction() {
+        val toggle: () -> Unit = {}
+        assertSame(toggle, resolveNowPlayingCoverTapToggle(longPress = false, toggle = toggle))
+        assertNull(resolveNowPlayingCoverTapToggle(longPress = true, toggle = toggle))
+        assertNull(resolveNowPlayingCoverTapToggle(longPress = false, toggle = null))
+        assertNull(resolveNowPlayingCoverTapToggle(longPress = true, toggle = null))
     }
 }
