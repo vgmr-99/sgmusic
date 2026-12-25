@@ -26,7 +26,10 @@ class KugouProtocolTest {
         val expectedMid = KugouProtocol.computeMid(device.guid)
         assertEquals(expectedMid, device.mid)
         assertTrue(device.mid.all { it.isDigit() })
-        assertTrue(device.mid.length in 38..40)
+        // MD5 是 128 位整数，十进制至多 39 位；高位较小时可短于 38 位
+        // （约 2.9%），BigInteger.toString() 不补零且首位非零。
+        assertTrue(device.mid.length in 1..39)
+        assertFalse(device.mid.startsWith("0"))
         assertEquals(24, device.dfid.length)
         assertTrue(device.dfid.matches(Regex("[0-9A-F]{24}")))
     }
