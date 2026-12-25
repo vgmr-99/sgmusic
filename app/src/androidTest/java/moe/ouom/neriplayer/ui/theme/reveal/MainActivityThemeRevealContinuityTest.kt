@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.PixelCopy
+import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
 import androidx.appcompat.app.AppCompatDelegate
@@ -118,8 +119,14 @@ class MainActivityThemeRevealContinuityTest {
         var viewportDirectory: File? = null
         var failure: Throwable? = null
         val autoAdvance = composeRule.mainClock.autoAdvance
-        stage("start style=$style viewport=$pageViewportOnly")
+        val drawingWasEnabled = HardwareRendererCompat.isDrawingEnabled()
+        stage("start style=$style viewport=$pageViewportOnly drawingWasEnabled=$drawingWasEnabled")
         try {
+            // 测试模拟器默认可关闭硬件绘制（HardwareRenderer.setDrawingEnabled）；
+            // 只在 captureWindow 里临时打开时，生产路径的 PixelCopy 在主题切换
+            // 期间面对的是不产帧的窗口，只能超时走回退。整应用真实背景往返
+            // 必须像真机一样全程产帧，结束在 cleanup 恢复原状态。
+            if (!drawingWasEnabled) HardwareRendererCompat.setDrawingEnabled(true)
             if (pageViewportOnly) {
                 assumeTrue("真实探索 grid 需要普通联网页面，不能用离线 fallback 代替", context.hasLikelyInternetAccess())
             } else {
@@ -213,6 +220,7 @@ class MainActivityThemeRevealContinuityTest {
             }
             cleanup { composeRule.mainClock.autoAdvance = true }
             cleanup { scenario?.let { boundedThread("scenario-close", CleanupTimeoutMs) { it.close() } } }
+            cleanup { if (!drawingWasEnabled) HardwareRendererCompat.setDrawingEnabled(false) }
             cleanup { noImageFrame?.recycle() }
             cleanup { boundedBlocking("restore settings") { context.dataStore.updateData { savedSettings } } }
             cleanup { boundedBlocking("restore warning") { context.debugBuildWarningDataStore.updateData { savedWarning } } }
@@ -492,6 +500,7 @@ class MainActivityThemeRevealContinuityTest {
         var registeredAt = 0L
         var width = 0
         var height = 0
+        var decorView: View? = null
         lateinit var window: Window
         val drawingEnabled = HardwareRendererCompat.isDrawingEnabled()
         try {
@@ -499,6 +508,7 @@ class MainActivityThemeRevealContinuityTest {
             scenario.onActivity { activity ->
                 window = activity.window
                 val decor = window.decorView
+                decorView = decor
                 check(decor.isAttachedToWindow && decor.isHardwareAccelerated)
                 width = decor.width
                 height = decor.height
@@ -512,9 +522,18 @@ class MainActivityThemeRevealContinuityTest {
                 // 原生窗口重绘不会推进冻结的 Compose 动画时钟
                 decor.invalidate()
             }
-            val remaining = TimeUnit.SECONDS.toNanos(5) - (System.nanoTime() - registeredAt)
-            assertTrue("主题窗口未提交实际渲染帧", committed.await(remaining.coerceAtLeast(0L), TimeUnit.NANOSECONDS))
-            return copyWindow(window, width, height)
+            val committedFrame = awaitFrameCommit(committed, decorView, registeredAt)
+            assertTrue(
+                "主题窗口未提交实际渲染帧 drawingEnabled=${HardwareRendererCompat.isDrawingEnabled()}" +
+                    " attached=${decorView?.isAttachedToWindow}" +
+                    " hardwareAccelerated=${decorView?.isHardwareAccelerated}" +
+                    " visibility=${decorView?.visibility}",
+                committedFrame
+            )
+            val frame = copyWindow(window, width, height)
+            Log.i(TAG, "stage=capture-window committed elapsedMs=" +
+                "${TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - registeredAt)} config=${frame.config}")
+            return frame
         } finally {
             try {
                 // 注销是尽力清理：主线程无响应时不能用无界 runOnMainSync 把已定位的失败变成挂死
@@ -530,6 +549,19 @@ class MainActivityThemeRevealContinuityTest {
             } finally {
                 if (!drawingEnabled) HardwareRendererCompat.setDrawingEnabled(false)
             }
+        }
+    }
+
+    private fun awaitFrameCommit(committed: CountDownLatch, decorView: View?, registeredAt: Long): Boolean {
+        // 总预算不变（5s）；单次 invalidate 可能被遍历合并、或在绘制刚
+        // 重新启用时丢失，分片等待并重复 invalidate 直到预算耗尽
+        val deadline = registeredAt + TimeUnit.MILLISECONDS.toNanos(FrameCommitTimeoutMs)
+        while (true) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0L) return committed.count == 0L
+            val slice = minOf(remaining, TimeUnit.MILLISECONDS.toNanos(FrameCommitRetryMs))
+            if (committed.await(slice, TimeUnit.NANOSECONDS)) return true
+            Handler(Looper.getMainLooper()).post { decorView?.invalidate() }
         }
     }
 
@@ -554,9 +586,8 @@ class MainActivityThemeRevealContinuityTest {
             throw failure
         }
         try {
-            assertTrue("主题窗口 PixelCopy 超时", finished.await(1, TimeUnit.SECONDS))
+            assertTrue("主题窗口 PixelCopy 超时", finished.await(PixelCopyTimeoutMs, TimeUnit.MILLISECONDS))
             assertEquals("主题窗口 PixelCopy 失败", PixelCopy.SUCCESS, copyResult)
-            return bitmap
         } catch (failure: Throwable) {
             synchronized(ownership) {
                 abandoned = true
@@ -564,6 +595,12 @@ class MainActivityThemeRevealContinuityTest {
             }
             throw failure
         }
+        // 目标按 ARGB_8888 分配；防御性归一化，后续 getPixel/copy/compress
+        // 永远不碰 Config.HARDWARE 位图
+        if (bitmap.config != Bitmap.Config.HARDWARE) return bitmap
+        val softwareBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        bitmap.recycle()
+        return checkNotNull(softwareBitmap)
     }
 
     private fun assertNonEmpty(bitmap: Bitmap, stage: String) {
@@ -655,6 +692,9 @@ class MainActivityThemeRevealContinuityTest {
         const val FlowTimeoutMs = 5_000L
         const val MainSyncTimeoutMs = 10_000L
         const val ScreenshotTimeoutMs = 15_000L
+        const val FrameCommitTimeoutMs = 5_000L
+        const val FrameCommitRetryMs = 500L
+        const val PixelCopyTimeoutMs = 5_000L
         const val CleanupTimeoutMs = 30_000L
         const val NetworkCleanupTimeoutMs = 60_000L
         const val SettleFrames = 80
