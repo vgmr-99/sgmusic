@@ -567,41 +567,56 @@ class MainActivityThemeRevealContinuityTest {
     }
 
     private fun copyWindow(window: Window, width: Int, height: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val finished = CountDownLatch(1)
-        val ownership = Any()
-        var abandoned = false
-        var completed = false
-        var copyResult = PixelCopy.ERROR_UNKNOWN
-        try {
-            PixelCopy.request(window, bitmap, { result ->
-                synchronized(ownership) {
-                    copyResult = result
-                    completed = true
-                    if (abandoned) bitmap.recycle()
-                }
-                finished.countDown()
-            }, Handler(Looper.getMainLooper()))
-        } catch (failure: Throwable) {
-            bitmap.recycle()
-            throw failure
-        }
-        try {
-            assertTrue("主题窗口 PixelCopy 超时", finished.await(PixelCopyTimeoutMs, TimeUnit.MILLISECONDS))
-            assertEquals("主题窗口 PixelCopy 失败", PixelCopy.SUCCESS, copyResult)
-        } catch (failure: Throwable) {
-            synchronized(ownership) {
-                abandoned = true
-                if (completed) bitmap.recycle()
+        // 模拟器上单次 PixelCopy 可返回 ERROR_SOURCE_NO_DATA（窗口当下无
+        // 可复制帧），与生产捕获同因；有界重试并在每次之间强制重绘，
+        // 成功断言不变，全部失败仍按原断言报错并带最后结果码。
+        var lastResult = PixelCopy.ERROR_UNKNOWN
+        repeat(PixelCopyAttempts) { attempt ->
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val finished = CountDownLatch(1)
+            val ownership = Any()
+            var abandoned = false
+            var completed = false
+            var copyResult = PixelCopy.ERROR_UNKNOWN
+            try {
+                PixelCopy.request(window, bitmap, { result ->
+                    synchronized(ownership) {
+                        copyResult = result
+                        completed = true
+                        if (abandoned) bitmap.recycle()
+                    }
+                    finished.countDown()
+                }, Handler(Looper.getMainLooper()))
+            } catch (failure: Throwable) {
+                bitmap.recycle()
+                throw failure
             }
-            throw failure
+            val finishedInTime = finished.await(PixelCopyTimeoutMs, TimeUnit.MILLISECONDS)
+            if (!finishedInTime) {
+                synchronized(ownership) {
+                    abandoned = true
+                    if (completed) bitmap.recycle()
+                }
+                assertTrue("主题窗口 PixelCopy 超时 attempt=$attempt", false)
+            }
+            if (copyResult == PixelCopy.SUCCESS) {
+                // 目标按 ARGB_8888 分配；防御性归一化，后续 getPixel/copy/compress
+                // 永远不碰 Config.HARDWARE 位图
+                if (bitmap.config != Bitmap.Config.HARDWARE) return bitmap
+                val softwareBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                bitmap.recycle()
+                return checkNotNull(softwareBitmap)
+            }
+            lastResult = copyResult
+            bitmap.recycle()
+            Log.i(TAG, "stage=copy-window retry attempt=$attempt result=$copyResult")
+            if (attempt < PixelCopyAttempts - 1) {
+                Handler(Looper.getMainLooper()).post { window.decorView.invalidate() }
+                Thread.sleep(PixelCopyRetryDelayMs)
+            }
         }
-        // 目标按 ARGB_8888 分配；防御性归一化，后续 getPixel/copy/compress
-        // 永远不碰 Config.HARDWARE 位图
-        if (bitmap.config != Bitmap.Config.HARDWARE) return bitmap
-        val softwareBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
-        bitmap.recycle()
-        return checkNotNull(softwareBitmap)
+        assertEquals("主题窗口 PixelCopy 失败", PixelCopy.SUCCESS, lastResult)
+        error("unreachable")
     }
 
     private fun assertNonEmpty(bitmap: Bitmap, stage: String) {
@@ -706,6 +721,8 @@ class MainActivityThemeRevealContinuityTest {
         const val FrameCommitTimeoutMs = 5_000L
         const val FrameCommitRetryMs = 500L
         const val PixelCopyTimeoutMs = 5_000L
+        const val PixelCopyAttempts = 5
+        const val PixelCopyRetryDelayMs = 250L
         const val CleanupTimeoutMs = 30_000L
         const val NetworkCleanupTimeoutMs = 60_000L
         const val SettleFrames = 80
