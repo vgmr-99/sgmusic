@@ -112,6 +112,21 @@ jobs:
           verifyModularization --init-script .github/scripts/jvm_test_diagnostics.init.gradle
           --warning-mode all --stacktrace
 
+      # PR 构建额外产出 debug APK，供真机验收（.debug 包名后缀，与正式版共存）；
+      # 只在 pull_request 事件跑，不进 master/发布门禁。
+      - name: Build debug APK for device check
+        if: github.event_name == 'pull_request'
+        run: ./gradlew :app:assembleDebug --warning-mode all --stacktrace
+
+      - name: Upload debug APK
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          compression-level: 0
+
       - name: Upload Gradle test reports
         if: always()
         uses: actions/upload-artifact@v6
