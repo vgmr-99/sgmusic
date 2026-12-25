@@ -379,7 +379,7 @@ internal fun AudioEffectsPresetCard(
     AudioEffectsCardHeader(
         title = stringResource(AppR.string.audio_effects_presets_title),
         description = currentDescription,
-        descriptionKey = currentDescription,
+        animateDescription = true,
         trailing = {
             Text(
                 text = stringResource(AppR.string.audio_effects_current_preset, currentName),

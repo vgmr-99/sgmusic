@@ -45,6 +45,11 @@ class LocalAudioImportFileNameIdentityTest {
             ParsedManagedDownloadFileName(title = "Song", artist = "Artist", album = "Timbre-Download"),
             parseCommon("Song - Artist - Timbre-Download")
         )
+        // 改名前的旧下载目录三段式仍需识别
+        assertEquals(
+            ParsedManagedDownloadFileName(title = "Song", artist = "Artist", album = "neriplayer-download"),
+            parseCommon("Song - Artist - neriplayer-download")
+        )
     }
 
     @Test

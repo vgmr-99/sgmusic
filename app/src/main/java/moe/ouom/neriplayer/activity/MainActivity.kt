@@ -389,6 +389,7 @@ class MainActivity : ComponentActivity() {
      */
     private val pendingSettingsPageRequest =
         MutableStateFlow<moe.ouom.neriplayer.data.model.navigation.SettingsPageTarget?>(null)
+    private val settingsPageRequestFlow = pendingSettingsPageRequest.asStateFlow()
     private val listenTogetherStatusMessage = MutableStateFlow<String?>(null)
     private val listenTogetherStatusFlow = listenTogetherStatusMessage.asStateFlow()
     private val startupSyncWarningCoordinator by lazy {
@@ -1215,7 +1216,7 @@ class MainActivity : ComponentActivity() {
                                             launcherShortcutRequestFlow = launcherShortcutRequestFlow,
                                             onLauncherShortcutRequestConsumed =
                                                 ::clearLauncherShortcutRequest,
-                                            settingsPageRequestFlow = pendingSettingsPageRequest.asStateFlow(),
+                                            settingsPageRequestFlow = settingsPageRequestFlow,
                                             onSettingsPageRequestConsumed = {
                                                 pendingSettingsPageRequest.value = null
                                             },

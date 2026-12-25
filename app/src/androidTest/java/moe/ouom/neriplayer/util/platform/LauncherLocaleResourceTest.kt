@@ -26,7 +26,7 @@ class LauncherLocaleResourceTest {
         }
         val resources = baseContext.createConfigurationContext(configuration).resources
 
-        val expectedAppName = if (BuildConfig.DEBUG) "音理音理! DEBUG" else "音理音理!"
+        val expectedAppName = if (BuildConfig.DEBUG) "拾光音乐 · 测试版" else "拾光音乐"
         assertEquals(expectedAppName, resources.getString(CoreCommonR.string.app_name))
         assertEquals(
             "继续播放",
@@ -50,7 +50,7 @@ class LauncherLocaleResourceTest {
         }
         val resources = baseContext.createConfigurationContext(configuration).resources
 
-        val expectedAppName = if (BuildConfig.DEBUG) "Timbre DEBUG" else "Timbre"
+        val expectedAppName = if (BuildConfig.DEBUG) "Timbre · Debug" else "Timbre"
         assertEquals(expectedAppName, resources.getString(CoreCommonR.string.app_name))
     }
 
@@ -62,7 +62,7 @@ class LauncherLocaleResourceTest {
         }
         val resources = baseContext.createConfigurationContext(configuration).resources
 
-        assertEquals(BuildConfig.DEBUG, resources.getString(CoreCommonR.string.app_name).endsWith(" DEBUG"))
+        assertEquals(BuildConfig.DEBUG, resources.getString(CoreCommonR.string.app_name).endsWith(" · 测试版"))
     }
 
     @Test

@@ -33,6 +33,16 @@ internal const val THEME_REVEAL_DURATION_MILLIS = 640
 internal const val THEME_REVEAL_REVERSE_DURATION_MILLIS = 560
 // the first themed frame recomposes the whole app; too short a watchdog cut the circle mid-way
 internal const val THEME_REVEAL_WATCHDOG_DELAY_MILLIS = 4000L
+// PixelCopy 回调在部分 GPU/窗口状态下可能永不到达；捕获阶段没有看门狗，
+// 无界等待会让 captureInFlight 永久阻塞后续主题切换，必须超时放弃快照
+// （已附着硬件加速窗口不能软件回退绘制，见 drawScaledThemeRevealBitmap）
+internal const val THEME_REVEAL_CAPTURE_TIMEOUT_MILLIS = 1500L
+// 单次 PixelCopy 在部分 GPU/窗口状态下会卡死或返回无数据（模拟器软件
+// 渲染尤甚），但窗口本身可复制：紧接着的下一次请求通常成功。直接放弃
+// 快照会让遮罩在交接首帧以 fallbackColor 纯色近全屏覆盖，用户看到的
+// 不是旧主题而是一整块纯色。因此有界重试，每次之间强制重绘一帧；
+// 全部失败才走纯色交接。外部取消仍立即传播，不被重试吞掉。
+internal const val THEME_REVEAL_CAPTURE_ATTEMPTS = 3
 private val THEME_REVEAL_SNAPSHOT_CONFIG = Bitmap.Config.ARGB_8888
 
 internal data class ThemeRevealSnapshotDimensions(
@@ -79,8 +89,21 @@ internal fun resolveThemeToggleTarget(isDark: Boolean): ThemeMode =
     if (isDark) ThemeMode.LIGHT else ThemeMode.DARK
 
 private fun View.drawScaledThemeRevealBitmap(): Bitmap? {
+    // 已附着的硬件加速窗口绝不能用软件 Canvas 回退绘制：层级里有
+    // Config.HARDWARE 位图（如 Coil 默认硬件解码的自定义背景图）和
+    // RenderEffect 模糊，软件绘制会抛
+    // "Software rendering doesn't support hardware bitmaps"，且画出的
+    // 结果与真实合成帧不一致。PixelCopy 超时/失败时返回 null，
+    // 遮罩改用 fallbackColor 纯色交接（ThemeRevealOverlay 已支持）；
+    // 软件回退只保留给未附着/非硬件加速的 View。
+    if (shouldSkipSoftwareThemeRevealDraw()) return null
     return runCatching { drawScaledThemeRevealBitmapOrNull() }.getOrNull()
 }
+
+// isHardwareAccelerated 对未附着 View 恒为 false，先判它可短路，
+// 未附着/非硬件加速时不读 isAttachedToWindow
+private fun View.shouldSkipSoftwareThemeRevealDraw(): Boolean =
+    isHardwareAccelerated && isAttachedToWindow
 
 private fun View.drawScaledThemeRevealBitmapOrNull(): Bitmap? {
     if (minOf(width, height) <= 0) return null
@@ -89,18 +112,24 @@ private fun View.drawScaledThemeRevealBitmapOrNull(): Bitmap? {
         height = height,
         maxBitmapBytes = resolveThemeRevealSnapshotByteBudget(Runtime.getRuntime().maxMemory())
     )
-    return createBitmap(
+    val bitmap = createBitmap(
         snapshotDimensions.width,
         snapshotDimensions.height,
         THEME_REVEAL_SNAPSHOT_CONFIG
-    ).also { bitmap ->
+    )
+    try {
         val canvas = Canvas(bitmap)
         canvas.scale(
             snapshotDimensions.width.toFloat() / width.toFloat(),
             snapshotDimensions.height.toFloat() / height.toFloat()
         )
         draw(canvas)
+    } catch (failure: Throwable) {
+        // 绘制中途失败的半成品不能泄漏，也不能当快照发布
+        bitmap.recycle()
+        throw failure
     }
+    return bitmap
 }
 
 internal suspend fun captureThemeRevealSnapshot(
@@ -129,7 +158,22 @@ private tailrec fun Context.findThemeRevealActivity(): Activity? = when (this) {
 private suspend fun captureOptionalWindowThemeRevealSnapshot(activity: Activity?): Bitmap? =
     activity?.let { captureWindowThemeRevealSnapshot(it) }
 
-private suspend fun captureWindowThemeRevealSnapshot(activity: Activity): Bitmap? =
+private suspend fun captureWindowThemeRevealSnapshot(activity: Activity): Bitmap? {
+    repeat(THEME_REVEAL_CAPTURE_ATTEMPTS) { attempt ->
+        val snapshot = withTimeoutOrNull(THEME_REVEAL_CAPTURE_TIMEOUT_MILLIS.milliseconds) {
+            captureWindowThemeRevealSnapshotOrNull(activity)
+        }
+        if (snapshot != null) return snapshot
+        if (attempt < THEME_REVEAL_CAPTURE_ATTEMPTS - 1) {
+            // 卡死/无数据常因窗口没有新帧可复制；重试前强制重绘一帧
+            // （awaitStableDraw 自带 120ms 上限，未附着时立即返回）
+            awaitStableDraw(activity.window.decorView)
+        }
+    }
+    return null
+}
+
+private suspend fun captureWindowThemeRevealSnapshotOrNull(activity: Activity): Bitmap? =
     suspendCancellableCoroutine { continuation ->
         val decorView = activity.window.decorView
         if (minOf(decorView.width, decorView.height) <= 0) {
@@ -146,22 +190,35 @@ private suspend fun captureWindowThemeRevealSnapshot(activity: Activity): Bitmap
             snapshotDimensions.height,
             THEME_REVEAL_SNAPSHOT_CONFIG
         )
-        PixelCopy.request(
-            activity.window,
-            bitmap,
-            { result ->
-                continuation.resume(pixelCopyBitmapOrNull(result, bitmap)) { _, abandonedBitmap, _ ->
-                    abandonedBitmap?.recycle()
-                }
-            },
-            Handler(Looper.getMainLooper())
-        )
+        try {
+            PixelCopy.request(
+                activity.window,
+                bitmap,
+                { result ->
+                    continuation.resume(pixelCopyBitmapOrNull(result, bitmap)) { _, abandonedBitmap, _ ->
+                        abandonedBitmap?.recycle()
+                    }
+                },
+                Handler(Looper.getMainLooper())
+            )
+        } catch (failure: Throwable) {
+            // 窗口已失效等同步异常不能逃逸成主题切换崩溃；放弃快照走纯色交接
+            bitmap.recycle()
+            continuation.resume(null)
+        }
     }
 
 private fun pixelCopyBitmapOrNull(result: Int, bitmap: Bitmap): Bitmap? {
-    if (result == PixelCopy.SUCCESS) return bitmap
+    if (result != PixelCopy.SUCCESS) {
+        bitmap.recycle()
+        return null
+    }
+    // 目标位图按 ARGB_8888 分配，正常不会变成 HARDWARE；防御性归一化，
+    // 保证发布给遮罩 BitmapShader 的快照永远是软件可读配置
+    if (bitmap.config != Bitmap.Config.HARDWARE) return bitmap
+    val softwareBitmap = bitmap.copy(THEME_REVEAL_SNAPSHOT_CONFIG, false)
     bitmap.recycle()
-    return null
+    return softwareBitmap
 }
 
 private suspend fun captureThemeRevealFallbackSnapshot(view: View): ImageBitmap? {

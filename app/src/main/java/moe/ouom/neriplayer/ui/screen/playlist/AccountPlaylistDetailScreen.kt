@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,6 +113,7 @@ internal fun AccountPlaylistDetailScreen(
     onSongClick: (List<SongItem>, Int) -> Unit
 ) {
     val context = LocalContext.current
+    val composeResources = LocalResources.current
     val scope = rememberCoroutineScope()
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsStateWithLifecycle()
@@ -160,7 +162,7 @@ internal fun AccountPlaylistDetailScreen(
         if (items.isEmpty()) return
         GlobalDownloadManager.startBatchDownload(context, items)
         showMessage(
-            context.getString(CoreCommonR.string.account_playlist_download_started, items.size)
+            composeResources.getString(CoreCommonR.string.account_playlist_download_started, items.size)
         )
     }
 
@@ -169,7 +171,7 @@ internal fun AccountPlaylistDetailScreen(
         // addToQueueNext 逐首插到当前歌曲之后：倒序插入可保持歌单原有顺序
         items.asReversed().forEach { PlayerManager.addToQueueNext(it) }
         showMessage(
-            context.getString(CoreCommonR.string.account_playlist_queued, items.size)
+            composeResources.getString(CoreCommonR.string.account_playlist_queued, items.size)
         )
     }
 

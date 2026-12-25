@@ -243,7 +243,8 @@ class NowPlayingCoverParentHandoffRenderingTest {
                                     showSourceBadge = false, animateSourceBadge = false,
                                     playbackSourceType = null, onPreviewUnavailable = {},
                                     modifier = Modifier.offset(20.dp, 132.dp).size(371.dp),
-                                    preferredSize = 371.dp, coverFlight = flight
+                                    preferredSize = 371.dp, coverFlight = flight,
+                                    landscape3dEnabled = true, edgeFeatherEnabled = null
                                 )
                             }
                         }

@@ -1228,8 +1228,26 @@ internal class AudioDownloadPlaybackCoordinator(
                 localFileName = localAudio.logicalName
             )
         } else {
-            if (!LocalSongSupport.isLocalSong(song)) return null
-            song
+            // 快照单槽被其它目录的扫描覆盖/尚未就绪时，下载目录索引仍
+            // 知道已下载文件路径；用它解析内嵌封面，避免离线永久无封面。
+            // 显式选择的本地文件不被同来源下载替换。
+            val catalogFile = if (
+                LocalSongSupport.validExplicitLocalSourceReference(song) == null
+            ) {
+                GlobalDownloadManager.findDownloadedSongCached(song)
+                    ?.filePath?.let(::File)?.takeIf { it.isFile }
+            } else {
+                null
+            }
+            when {
+                catalogFile != null -> song.copy(
+                    mediaUri = catalogFile.toURI().toString(),
+                    localFilePath = catalogFile.absolutePath,
+                    localFileName = catalogFile.name
+                )
+                LocalSongSupport.isLocalSong(song) -> song
+                else -> return null
+            }
         }
 
         return runCatching {

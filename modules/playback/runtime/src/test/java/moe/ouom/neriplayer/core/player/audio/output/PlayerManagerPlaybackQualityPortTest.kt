@@ -9,6 +9,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
+import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
+import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshRequestSemantics
@@ -16,11 +19,13 @@ import moe.ouom.neriplayer.core.player.usb.route.PlayerManagerUsbSinkRoutePort
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -32,6 +37,66 @@ class PlayerManagerPlaybackQualityPortTest {
         // These sources have no writer in the platform map; reaching it would fail.
         PlayerManagerPlaybackQualityPort.persistPreferredQuality(PlaybackAudioSource.LOCAL, "hires")
         PlayerManagerPlaybackQualityPort.persistPreferredQuality(PlaybackAudioSource.SUBSONIC, "hires")
+    }
+
+    @Test
+    fun `remote quality persists through its platform writer and syncs the LX slot`() = runTest {
+        val settings = mock(SettingsRepository::class.java)
+        val repositories = mock(PlayerRepositoryDependencies::class.java)
+        `when`(repositories.settingsRepo).thenReturn(settings)
+        val previousLxQuality = PlayerManager.lxSourceQuality
+        try {
+            PlayerTestEnvironment.install(repositories = repositories)
+            PlayerManager.lxSourceQuality = "sentinel"
+            PlayerManagerPlaybackQualityPort.persistPreferredQuality(PlaybackAudioSource.NETEASE, "hires")
+            assertEquals("sentinel", PlayerManager.lxSourceQuality)
+            PlayerManagerPlaybackQualityPort.persistPreferredQuality(PlaybackAudioSource.LX, "flac")
+            assertEquals("flac", PlayerManager.lxSourceQuality)
+            PlayerManagerPlaybackQualityPort.persistPreferredQuality(PlaybackAudioSource.ACCOUNT_DIRECT, "320k")
+            assertEquals("320k", PlayerManager.lxSourceQuality)
+            val writes = mockingDetails(settings).invocations
+                .map { it.method.name to it.arguments.firstOrNull() }
+            assertEquals(
+                listOf(
+                    "setAudioQuality" to "hires",
+                    "setLxSourceQuality" to "flac",
+                    "setLxSourceQuality" to "320k"
+                ),
+                writes
+            )
+        } finally {
+            PlayerManager.lxSourceQuality = previousLxQuality
+            PlayerTestEnvironment.reset()
+        }
+    }
+
+    @Test
+    fun `quality refresh only matches the active source or its shared LX slot`() = runTest {
+        val manager = PlayerManager
+        val previousSong = manager._currentSongFlow.value
+        val previousAudioInfo = manager._currentPlaybackAudioInfo.value
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            manager.urlRefreshController.cancelCurrent()
+            // 无当前歌曲时同槽位也提前返回，不触碰 player，只验来源匹配分支
+            manager._currentSongFlow.value = null
+            val cases = listOf(
+                PlaybackAudioSource.NETEASE to null,
+                PlaybackAudioSource.LX to PlaybackAudioSource.ACCOUNT_DIRECT,
+                PlaybackAudioSource.LX to PlaybackAudioSource.NETEASE,
+                PlaybackAudioSource.ACCOUNT_DIRECT to PlaybackAudioSource.LX,
+                PlaybackAudioSource.ACCOUNT_DIRECT to PlaybackAudioSource.NETEASE
+            )
+            for ((source, active) in cases) {
+                manager._currentPlaybackAudioInfo.value = active?.let(::PlaybackAudioInfo)
+                PlayerManagerPlaybackQualityPort.refreshCurrentSong(source, "quality_changed")
+                assertNull(manager.urlRefreshController.currentSemantics())
+            }
+        } finally {
+            manager._currentSongFlow.value = previousSong
+            manager._currentPlaybackAudioInfo.value = previousAudioInfo
+            Dispatchers.resetMain()
+        }
     }
 
     @Test

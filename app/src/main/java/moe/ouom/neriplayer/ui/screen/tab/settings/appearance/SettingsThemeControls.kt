@@ -298,22 +298,40 @@ internal fun ThemeColorSpecSelector(
                 Text(stringResource(CoreCommonR.string.settings_theme_color_spec_desc))
                 MiuixSettingsSegmentedTabs(
                     labels = options.map { it.second },
-                    selectedIndex = options.indexOfFirst { it.first == normalizedSpec }.coerceAtLeast(0),
+                    selectedIndex = selectedThemeColorSpecIndex(options, normalizedSpec),
                     onSelectedIndexChange = { index ->
                         // 动态取色开启时该项不生效，禁用点击避免用户误以为改了有用。
-                        if (enabled) onSpecChange(options[index].first)
+                        themeColorSpecSelection(enabled, options, index)?.let(onSpecChange)
                     },
-                    modifier = Modifier.alpha(if (enabled) 1f else 0.45f)
+                    modifier = Modifier.alpha(themeColorSpecAlpha(enabled))
                 )
-                if (!enabled) {
-                    Text(
-                        text = stringResource(CoreCommonR.string.settings_theme_color_spec_disabled_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                ThemeColorSpecDisabledHint(enabled)
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
+}
+
+internal fun selectedThemeColorSpecIndex(
+    options: List<Pair<String, String>>,
+    normalizedSpec: String
+): Int = options.indexOfFirst { it.first == normalizedSpec }.coerceAtLeast(0)
+
+internal fun themeColorSpecSelection(
+    enabled: Boolean,
+    options: List<Pair<String, String>>,
+    index: Int
+): String? = if (enabled) options[index].first else null
+
+internal fun themeColorSpecAlpha(enabled: Boolean): Float = if (enabled) 1f else 0.45f
+
+@Composable
+private fun ThemeColorSpecDisabledHint(enabled: Boolean) {
+    if (!enabled) {
+        Text(
+            text = stringResource(CoreCommonR.string.settings_theme_color_spec_disabled_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }

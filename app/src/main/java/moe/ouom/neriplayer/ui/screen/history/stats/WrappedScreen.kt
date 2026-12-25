@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +73,7 @@ internal fun WrappedScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var selectedPeriod by remember { mutableStateOf(PlaybackStatsPeriod.YEAR) }
     var sharing by remember { mutableStateOf(false) }
@@ -110,7 +112,7 @@ internal fun WrappedScreen(
                                                 type = "text/plain"
                                                 putExtra(
                                                     Intent.EXTRA_TEXT,
-                                                    context.getString(AppR.string.wrapped_share_text)
+                                                    resources.getString(AppR.string.wrapped_share_text)
                                                 )
                                             },
                                             null

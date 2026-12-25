@@ -155,6 +155,16 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.storage.settingsStoragePageIte
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.settingsStorageProcessingItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.canNavigateBackFromSettingsPage
 
+/** 关于页有独立路由：拦截成功返回 true，调用方不再切内嵌子页。 */
+internal fun interceptStandaloneAboutPage(
+    page: SettingsPage,
+    openStandaloneAboutPage: (() -> Unit)?
+): Boolean {
+    if (page != SettingsPage.About || openStandaloneAboutPage == null) return false
+    openStandaloneAboutPage()
+    return true
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @NonRestartableComposable
@@ -330,20 +340,14 @@ internal fun SettingsScreen(
     // 关于页有独立路由（大 LOGO 折叠头），从设置首页点"关于"直接跳过去
     val openStandaloneAboutPage = LocalAboutPageNavigator.current
     val settingsPageNavigator: (SettingsPage) -> Unit = { page ->
-        if (page == SettingsPage.About && openStandaloneAboutPage != null) {
-            openStandaloneAboutPage()
-        } else {
+        if (!interceptStandaloneAboutPage(page, openStandaloneAboutPage)) {
             navigation.activePage = page
         }
     }
     val settingsHomeContent: LazyListScope.() -> Unit = {
         settingsHomePageItems(navigation) { page ->
             // 返回 true 表示已跳独立路由，不再切内嵌子页
-            page == SettingsPage.About && openStandaloneAboutPage != null &&
-                run {
-                    openStandaloneAboutPage()
-                    true
-                }
+            interceptStandaloneAboutPage(page, openStandaloneAboutPage)
         }
     }
     val settingsPageContent: @Composable (SettingsPage?) -> Unit = { requestedPage ->
@@ -549,8 +553,10 @@ internal fun SettingsScreen(
                                     selectedSpec = appearanceState.visualBlur.themeColorSpecValue,
                                     onSpecChange = appearanceActions.onThemeColorSpecChange,
                                     // 动态取色开启且 SDK>=31 时走系统动态色，不读该规范，禁用以免误导
-                                    enabled = !appearanceState.theme.dynamicColorEnabled ||
-                                        Build.VERSION.SDK_INT < 31,
+                                    enabled = themeColorSpecEnabled(
+                                        appearanceState.theme.dynamicColorEnabled,
+                                        Build.VERSION.SDK_INT
+                                    ),
                                     modifier = Modifier.settingsHighlightTarget(
                                         targetId = "manual:theme_color_spec",
                                         highlightTargetId = settingsHighlightTargetId,
@@ -1227,6 +1233,7 @@ internal fun SettingsScreen(
         isolateAdvancedGlassTransitions = isolateAdvancedGlassTransitions,
         backEnabled = canNavigateBackFromSettingsPage(activeSettingsPage, isSettingsSplitLayout),
         onBack = ::navigateBackFromActiveSettingsPage,
+        transitionStyleOverride = null,
         content = settingsPageContent
     )
 
@@ -1295,3 +1302,7 @@ private fun LazyListScope.settingsDetailHeaderItem(
         )
     }
 }
+
+/** 动态取色在 SDK>=31 时走系统动态色、不读颜色规范，此时禁用规范选择。 */
+internal fun themeColorSpecEnabled(dynamicColorEnabled: Boolean, sdkInt: Int): Boolean =
+    !dynamicColorEnabled || sdkInt < 31

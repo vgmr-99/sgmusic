@@ -13,10 +13,21 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.buildNowPlayingProgressInfoSegme
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNowPlayingPhoneLandscape
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingProgressFraction
+import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingQualityOptionFontWeight
+import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingQualityOptionLabelColor
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingSourceLabelRes
+import moe.ouom.neriplayer.ui.screen.nowplaying.progressInfoSegmentModifier
+import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingQualityOptionDetail
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingVisibleProgressInfoSegments
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldReserveNowPlayingProgressInfoSpace
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import moe.ouom.neriplayer.data.model.playback.PlaybackQualityOption
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -386,6 +397,49 @@ class NowPlayingPlaybackControlsTest {
     }
 
     @Test
+    fun `source label resolves every channel alias and audio source`() {
+        val channelLabels = mapOf(
+            "netease" to CoreCommonR.string.nowplaying_netease_cloud,
+            "wy" to CoreCommonR.string.nowplaying_netease_cloud,
+            "qq" to CoreCommonR.string.settings_lx_platform_tx,
+            "tx" to CoreCommonR.string.settings_lx_platform_tx,
+            "kugou" to CoreCommonR.string.settings_lx_platform_kg,
+            "kg" to CoreCommonR.string.settings_lx_platform_kg,
+            "qishui" to CoreCommonR.string.settings_lx_platform_qs,
+            "qs" to CoreCommonR.string.settings_lx_platform_qs,
+            "kw" to CoreCommonR.string.settings_lx_platform_kw,
+            "mg" to CoreCommonR.string.settings_lx_platform_mg
+        )
+        channelLabels.forEach { (channelId, labelRes) ->
+            // channelId 优先于 audioSource，大小写与首尾空白不影响判定
+            assertEquals(
+                labelRes,
+                nowPlayingSourceLabelRes(" ${channelId.uppercase()} ", PlaybackAudioSource.LOCAL)
+            )
+        }
+
+        val audioLabels = mapOf(
+            PlaybackAudioSource.NETEASE to CoreCommonR.string.nowplaying_netease_cloud,
+            PlaybackAudioSource.BILIBILI to CoreCommonR.string.nowplaying_bilibili,
+            PlaybackAudioSource.YOUTUBE_MUSIC to CoreCommonR.string.nowplaying_youtube_music,
+            PlaybackAudioSource.LOCAL to CoreCommonR.string.local_files,
+            PlaybackAudioSource.SUBSONIC to CoreCommonR.string.server_source,
+            PlaybackAudioSource.LX to CoreCommonR.string.settings_lx_source,
+            PlaybackAudioSource.ACCOUNT_DIRECT to CoreCommonR.string.nowplaying_account_direct
+        )
+        // 全部 PlaybackAudioSource 都要有来源标识，新增枚举时这里会先暴露
+        assertEquals(PlaybackAudioSource.entries.toSet(), audioLabels.keys)
+        audioLabels.forEach { (audioSource, labelRes) ->
+            assertEquals(labelRes, nowPlayingSourceLabelRes(null, audioSource))
+            // 未知 / 空白 channelId 退回 audioSource 兜底
+            assertEquals(labelRes, nowPlayingSourceLabelRes("unknown", audioSource))
+            assertEquals(labelRes, nowPlayingSourceLabelRes("  ", audioSource))
+        }
+        assertNull(nowPlayingSourceLabelRes("unknown", null))
+        assertNull(nowPlayingSourceLabelRes("", null))
+    }
+
+    @Test
     fun `quality badge is clickable and source becomes the first info segment`() {
         val info = PlaybackAudioInfo(
             source = PlaybackAudioSource.LX,
@@ -419,5 +473,41 @@ class NowPlayingPlaybackControlsTest {
         )
         assertTrue(landscape.segments.isEmpty())
         assertFalse(landscape.reserveRowHeight)
+    }
+
+    @Test
+    fun `progress info segment modifier is clickable only for the quality badge`() {
+        assertSame(Modifier, Modifier.progressInfoSegmentModifier(clickable = false, RoundedCornerShape(6.dp)) {})
+        assertNotEquals(Modifier, Modifier.progressInfoSegmentModifier(clickable = true, RoundedCornerShape(6.dp)) {})
+    }
+
+    @Test
+    fun `quality option detail hides blank text and keeps real detail`() {
+        assertNull(resolveNowPlayingQualityOptionDetail(PlaybackQualityOption("128k", "128k")))
+        assertNull(
+            resolveNowPlayingQualityOptionDetail(
+                PlaybackQualityOption("128k", "128k", detail = "  ")
+            )
+        )
+        assertEquals(
+            "9.98MB",
+            resolveNowPlayingQualityOptionDetail(
+                PlaybackQualityOption("320k", "320k", detail = "9.98MB")
+            )
+        )
+    }
+
+    @Test
+    fun `quality option label emphasis follows the selected state`() {
+        assertEquals(FontWeight.Bold, nowPlayingQualityOptionFontWeight(selected = true))
+        assertEquals(FontWeight.Normal, nowPlayingQualityOptionFontWeight(selected = false))
+        assertEquals(
+            Color.Red,
+            nowPlayingQualityOptionLabelColor(selected = true, Color.Red, Color.Blue)
+        )
+        assertEquals(
+            Color.Blue,
+            nowPlayingQualityOptionLabelColor(selected = false, Color.Red, Color.Blue)
+        )
     }
 }

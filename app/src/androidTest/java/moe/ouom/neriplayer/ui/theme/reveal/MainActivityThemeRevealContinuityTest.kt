@@ -7,7 +7,9 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.PixelCopy
+import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
 import androidx.appcompat.app.AppCompatDelegate
@@ -33,11 +35,19 @@ import androidx.test.platform.graphics.HardwareRendererCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.io.File
+import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.activity.MainActivity
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -92,8 +102,8 @@ class MainActivityThemeRevealContinuityTest {
         assumeNoSyncTargets()
         assumeComposeHostAvailable()
         val settings = SettingsRepository(context)
-        val savedSettings = runBlocking { context.dataStore.data.first() }
-        val savedWarning = runBlocking { context.debugBuildWarningDataStore.data.first() }
+        val savedSettings = boundedBlocking("read saved settings") { context.dataStore.data.first() }
+        val savedWarning = boundedBlocking("read saved warning") { context.debugBuildWarningDataStore.data.first() }
         val savedCaches = CacheNames.map { SavedCache.read(context, it) }
         val savedMotion = NeriMotionStyle.clean
         val savedNightMode = AppCompatDelegate.getDefaultNightMode().let { mode ->
@@ -109,7 +119,14 @@ class MainActivityThemeRevealContinuityTest {
         var viewportDirectory: File? = null
         var failure: Throwable? = null
         val autoAdvance = composeRule.mainClock.autoAdvance
+        val drawingWasEnabled = HardwareRendererCompat.isDrawingEnabled()
+        stage("start style=$style viewport=$pageViewportOnly drawingWasEnabled=$drawingWasEnabled")
         try {
+            // 测试模拟器默认可关闭硬件绘制（HardwareRenderer.setDrawingEnabled）；
+            // 只在 captureWindow 里临时打开时，生产路径的 PixelCopy 在主题切换
+            // 期间面对的是不产帧的窗口，只能超时走回退。整应用真实背景往返
+            // 必须像真机一样全程产帧，结束在 cleanup 恢复原状态。
+            if (!drawingWasEnabled) HardwareRendererCompat.setDrawingEnabled(true)
             if (pageViewportOnly) {
                 assumeTrue("真实探索 grid 需要普通联网页面，不能用离线 fallback 代替", context.hasLikelyInternetAccess())
             } else {
@@ -117,7 +134,8 @@ class MainActivityThemeRevealContinuityTest {
             }
             check(directory.mkdirs())
             val background = createBackground(directory)
-            runBlocking {
+            stage("write-settings style=$style viewport=$pageViewportOnly")
+            boundedBlocking("write test settings") {
                 DebugBuildWarningRepository(context).acknowledge()
                 PreviewThemePromptRepository(context).answer(enable = false)
                 settings.setDisclaimerAccepted(true)
@@ -135,6 +153,7 @@ class MainActivityThemeRevealContinuityTest {
                 settings.setBackgroundImageAlpha(0.75f)
                 if (pageViewportOnly) settings.setInternationalizationEnabled(false)
             }
+            stage("launch style=$style")
             val activeScenario = ActivityScenario.launch(MainActivity::class.java)
             scenario = activeScenario
             lateinit var originalActivity: MainActivity
@@ -143,10 +162,12 @@ class MainActivityThemeRevealContinuityTest {
             val libraryLabel = localized.getString(AppR.string.nav_library)
             val darkAction = localized.getString(CoreCommonR.string.settings_theme_toggle_dark)
             val lightAction = localized.getString(CoreCommonR.string.settings_theme_toggle_light)
+            stage("launched await-dark style=$style")
             awaitDisplayed(darkAction)
             navigationTab(settingsLabel).assertIsSelected()
             composeRule.mainClock.autoAdvance = false
             advanceFrames(SettleFrames)
+            stage("settled style=$style viewport=$pageViewportOnly")
 
             if (pageViewportOnly) {
                 UiFailureDiagnostics.onFailure("main-page-viewports-${style.name}") {
@@ -159,7 +180,8 @@ class MainActivityThemeRevealContinuityTest {
 
             UiFailureDiagnostics.onFailure("main-theme-reveal-${style.name}") {
                 for (withImage in listOf(false, true)) {
-                    runBlocking { settings.setBackgroundImageUri(background.toURI().toString().takeIf { withImage }) }
+                    stage("roundtrip style=$style image=$withImage")
+                    boundedBlocking("set background image") { settings.setBackgroundImageUri(background.toURI().toString().takeIf { withImage }) }
                     advanceFrames(SettleFrames)
                     if (withImage) {
                         awaitDisplayed(localized.getString(CoreCommonR.string.cd_app_background))
@@ -191,24 +213,26 @@ class MainActivityThemeRevealContinuityTest {
             failure = error
             throw error
         } finally {
+            stage("cleanup style=$style failure=${failure != null}")
             val cleanupFailures = mutableListOf<Throwable>()
             fun cleanup(action: () -> Unit) {
                 runCatching(action).exceptionOrNull()?.let(cleanupFailures::add)
             }
             cleanup { composeRule.mainClock.autoAdvance = true }
-            cleanup { scenario?.close() }
+            cleanup { scenario?.let { boundedThread("scenario-close", CleanupTimeoutMs) { it.close() } } }
+            cleanup { if (!drawingWasEnabled) HardwareRendererCompat.setDrawingEnabled(false) }
             cleanup { noImageFrame?.recycle() }
-            cleanup { runBlocking { context.dataStore.updateData { savedSettings } } }
-            cleanup { runBlocking { context.debugBuildWarningDataStore.updateData { savedWarning } } }
+            cleanup { boundedBlocking("restore settings") { context.dataStore.updateData { savedSettings } } }
+            cleanup { boundedBlocking("restore warning") { context.debugBuildWarningDataStore.updateData { savedWarning } } }
             cleanup {
-                instrumentation.runOnMainSync {
+                runOnMainBounded("restore night mode") {
                     AppCompatDelegate.setDefaultNightMode(savedNightMode)
                     assertEquals("应恢复进程默认夜间模式", savedNightMode, AppCompatDelegate.getDefaultNightMode())
                 }
             }
             cleanup { savedCaches.forEach { it.restore(context) } }
             cleanup { NeriMotionStyle.clean = savedMotion }
-            cleanup { network?.close() }
+            cleanup { network?.let { boundedThread("network-close", NetworkCleanupTimeoutMs) { it.close() } } }
             cleanup { check(!directory.exists() || directory.deleteRecursively()) }
             cleanup {
                 viewportDirectory?.let { diagnostics ->
@@ -256,6 +280,7 @@ class MainActivityThemeRevealContinuityTest {
         val failures = mutableListOf<String>()
         var homeControlPassed = false
         for ((page, labelId) in pages) {
+            stage("viewport style=$style page=$page")
             val label = localized.getString(labelId)
             navigationTab(label).performClick()
             advanceFrames(SettleFrames)
@@ -276,7 +301,9 @@ class MainActivityThemeRevealContinuityTest {
                 .put("scrollerBoundsInRoot", node.boundsInRoot.toString())
                 .put("scrollerBoundsInWindow", viewport.toString())
             try {
-                screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                screen = boundedThread("take-screenshot", ScreenshotTimeoutMs) {
+                    checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                }
                 File(directory, "$page-window.png").outputStream().use {
                     check(frame.compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
@@ -331,12 +358,15 @@ class MainActivityThemeRevealContinuityTest {
         nextAction: String,
         dark: Boolean
     ) {
+        stage("toggle dark=$dark click")
         composeRule.onNodeWithContentDescription(action).assertIsDisplayed().performClick()
         composeRule.waitUntil(UiTimeoutMs) {
             advanceFrames(1)
-            runBlocking { settings.forceDarkFlow.first() } == dark
+            boundedBlocking("read forceDark", FlowTimeoutMs) { settings.forceDarkFlow.first() } == dark
         }
+        stage("toggle dark=$dark persisted composeClockMs=${composeRule.mainClock.currentTime}")
         awaitDisplayed(nextAction)
+        stage("toggle dark=$dark next-action composeClockMs=${composeRule.mainClock.currentTime}")
         // 从持久化交接后逐帧推进，记录中间画面而不把主机等待解释为响应时延
         advanceFrames(2)
         captureWindow(scenario).let { frame ->
@@ -347,8 +377,8 @@ class MainActivityThemeRevealContinuityTest {
         try {
             assertNonEmpty(intermediate, "dark=$dark intermediate")
             advanceFrames(SettleFrames)
-            assertEquals(dark, runBlocking { settings.forceDarkFlow.first() })
-            assertEquals(false, runBlocking { settings.followSystemDarkFlow.first() })
+            assertEquals(dark, boundedBlocking("read forceDark settled", FlowTimeoutMs) { settings.forceDarkFlow.first() })
+            assertEquals(false, boundedBlocking("read followSystemDark", FlowTimeoutMs) { settings.followSystemDarkFlow.first() })
             scenario.onActivity { assertSame(originalActivity, it) }
             val settled = captureWindow(scenario)
             try {
@@ -409,7 +439,58 @@ class MainActivityThemeRevealContinuityTest {
 
     private fun advanceFrames(count: Int) {
         repeat(count) { composeRule.mainClock.advanceTimeByFrame() }
-        composeRule.waitForIdle()
+        // 不在此 waitForIdle：autoAdvance=false 的整应用宿主存在常驻帧回调/重组，
+        // idle 可能永不到达且该等待无超时，还会让外层 waitUntil 的超时无法触发
+        // （CI 中该宿主曾挂满 60 分钟 job 超时）。advanceTimeByFrame 已同步推进
+        // 帧回调与重组；后续语义断言与 captureWindow 自带同步和有界等待。
+    }
+
+    private fun stage(name: String) {
+        Log.i(TAG, "stage=$name")
+    }
+
+    private fun <T> boundedBlocking(
+        label: String,
+        timeoutMs: Long = IoTimeoutMs,
+        block: suspend () -> T
+    ): T = try {
+        runBlocking { withTimeout(timeoutMs.milliseconds) { block() } }
+    } catch (error: TimeoutCancellationException) {
+        throw AssertionError("有界等待超时: $label (${timeoutMs}ms)", error)
+    }
+
+    private fun <T> boundedThread(label: String, timeoutMs: Long, block: () -> T): T {
+        val task = FutureTask(Callable { block() })
+        val thread = Thread(task, "theme-reveal-$label").apply { isDaemon = true; start() }
+        return try {
+            task.get(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (error: TimeoutException) {
+            val stack = thread.stackTrace.joinToString("\n") { "    at $it" }
+            Log.e(TAG, "bounded wait timeout: $label (${timeoutMs}ms)\n$stack")
+            throw AssertionError("有界等待超时: $label (${timeoutMs}ms)\n$stack", error)
+        } catch (error: ExecutionException) {
+            throw error.cause ?: error
+        }
+    }
+
+    private fun runOnMainBounded(label: String, timeoutMs: Long = MainSyncTimeoutMs, block: () -> Unit) {
+        val done = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>()
+        Handler(Looper.getMainLooper()).post {
+            try {
+                block()
+            } catch (error: Throwable) {
+                failure.set(error)
+            } finally {
+                done.countDown()
+            }
+        }
+        assertTrue(
+            "有界等待超时: $label (${timeoutMs}ms), main thread stack:\n" +
+                Looper.getMainLooper().thread.stackTrace.joinToString("\n") { "    at $it" },
+            done.await(timeoutMs, TimeUnit.MILLISECONDS)
+        )
+        failure.get()?.let { throw it }
     }
 
     private fun captureWindow(scenario: ActivityScenario<MainActivity>): Bitmap {
@@ -420,6 +501,7 @@ class MainActivityThemeRevealContinuityTest {
         var registeredAt = 0L
         var width = 0
         var height = 0
+        var decorView: View? = null
         lateinit var window: Window
         val drawingEnabled = HardwareRendererCompat.isDrawingEnabled()
         try {
@@ -427,6 +509,7 @@ class MainActivityThemeRevealContinuityTest {
             scenario.onActivity { activity ->
                 window = activity.window
                 val decor = window.decorView
+                decorView = decor
                 check(decor.isAttachedToWindow && decor.isHardwareAccelerated)
                 width = decor.width
                 height = decor.height
@@ -440,55 +523,100 @@ class MainActivityThemeRevealContinuityTest {
                 // 原生窗口重绘不会推进冻结的 Compose 动画时钟
                 decor.invalidate()
             }
-            val remaining = TimeUnit.SECONDS.toNanos(5) - (System.nanoTime() - registeredAt)
-            assertTrue("主题窗口未提交实际渲染帧", committed.await(remaining.coerceAtLeast(0L), TimeUnit.NANOSECONDS))
-            return copyWindow(window, width, height)
+            val committedFrame = awaitFrameCommit(committed, decorView, registeredAt)
+            assertTrue(
+                "主题窗口未提交实际渲染帧 drawingEnabled=${HardwareRendererCompat.isDrawingEnabled()}" +
+                    " attached=${decorView?.isAttachedToWindow}" +
+                    " hardwareAccelerated=${decorView?.isHardwareAccelerated}" +
+                    " visibility=${decorView?.visibility}",
+                committedFrame
+            )
+            val frame = copyWindow(window, width, height)
+            Log.i(TAG, "stage=capture-window committed elapsedMs=" +
+                "${TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - registeredAt)} config=${frame.config}")
+            return frame
         } finally {
             try {
-                instrumentation.runOnMainSync {
-                    val registeredObserver = observer
-                    val frameCallback = callback
-                    if (registeredObserver != null && registeredObserver.isAlive && frameCallback != null) {
-                        registeredObserver.unregisterFrameCommitCallback(frameCallback)
+                // 注销是尽力清理：主线程无响应时不能用无界 runOnMainSync 把已定位的失败变成挂死
+                runCatching {
+                    runOnMainBounded("unregister frame callback", MainSyncTimeoutMs) {
+                        val registeredObserver = observer
+                        val frameCallback = callback
+                        if (registeredObserver != null && registeredObserver.isAlive && frameCallback != null) {
+                            registeredObserver.unregisterFrameCommitCallback(frameCallback)
+                        }
                     }
-                }
+                }.onFailure { Log.e(TAG, "unregister frame callback failed", it) }
             } finally {
                 if (!drawingEnabled) HardwareRendererCompat.setDrawingEnabled(false)
             }
         }
     }
 
+    private fun awaitFrameCommit(committed: CountDownLatch, decorView: View?, registeredAt: Long): Boolean {
+        // 总预算不变（5s）；单次 invalidate 可能被遍历合并、或在绘制刚
+        // 重新启用时丢失，分片等待并重复 invalidate 直到预算耗尽
+        val deadline = registeredAt + TimeUnit.MILLISECONDS.toNanos(FrameCommitTimeoutMs)
+        while (true) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0L) return committed.count == 0L
+            val slice = minOf(remaining, TimeUnit.MILLISECONDS.toNanos(FrameCommitRetryMs))
+            if (committed.await(slice, TimeUnit.NANOSECONDS)) return true
+            Handler(Looper.getMainLooper()).post { decorView?.invalidate() }
+        }
+    }
+
     private fun copyWindow(window: Window, width: Int, height: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val finished = CountDownLatch(1)
-        val ownership = Any()
-        var abandoned = false
-        var completed = false
-        var copyResult = PixelCopy.ERROR_UNKNOWN
-        try {
-            PixelCopy.request(window, bitmap, { result ->
-                synchronized(ownership) {
-                    copyResult = result
-                    completed = true
-                    if (abandoned) bitmap.recycle()
-                }
-                finished.countDown()
-            }, Handler(Looper.getMainLooper()))
-        } catch (failure: Throwable) {
-            bitmap.recycle()
-            throw failure
-        }
-        try {
-            assertTrue("主题窗口 PixelCopy 超时", finished.await(1, TimeUnit.SECONDS))
-            assertEquals("主题窗口 PixelCopy 失败", PixelCopy.SUCCESS, copyResult)
-            return bitmap
-        } catch (failure: Throwable) {
-            synchronized(ownership) {
-                abandoned = true
-                if (completed) bitmap.recycle()
+        // 模拟器上单次 PixelCopy 可返回 ERROR_SOURCE_NO_DATA（窗口当下无
+        // 可复制帧），与生产捕获同因；有界重试并在每次之间强制重绘，
+        // 成功断言不变，全部失败仍按原断言报错并带最后结果码。
+        var lastResult = PixelCopy.ERROR_UNKNOWN
+        repeat(PixelCopyAttempts) { attempt ->
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val finished = CountDownLatch(1)
+            val ownership = Any()
+            var abandoned = false
+            var completed = false
+            var copyResult = PixelCopy.ERROR_UNKNOWN
+            try {
+                PixelCopy.request(window, bitmap, { result ->
+                    synchronized(ownership) {
+                        copyResult = result
+                        completed = true
+                        if (abandoned) bitmap.recycle()
+                    }
+                    finished.countDown()
+                }, Handler(Looper.getMainLooper()))
+            } catch (failure: Throwable) {
+                bitmap.recycle()
+                throw failure
             }
-            throw failure
+            val finishedInTime = finished.await(PixelCopyTimeoutMs, TimeUnit.MILLISECONDS)
+            if (!finishedInTime) {
+                synchronized(ownership) {
+                    abandoned = true
+                    if (completed) bitmap.recycle()
+                }
+                assertTrue("主题窗口 PixelCopy 超时 attempt=$attempt", false)
+            }
+            if (copyResult == PixelCopy.SUCCESS) {
+                // 目标按 ARGB_8888 分配；防御性归一化，后续 getPixel/copy/compress
+                // 永远不碰 Config.HARDWARE 位图
+                if (bitmap.config != Bitmap.Config.HARDWARE) return bitmap
+                val softwareBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                bitmap.recycle()
+                return checkNotNull(softwareBitmap)
+            }
+            lastResult = copyResult
+            bitmap.recycle()
+            Log.i(TAG, "stage=copy-window retry attempt=$attempt result=$copyResult")
+            if (attempt < PixelCopyAttempts - 1) {
+                Handler(Looper.getMainLooper()).post { window.decorView.invalidate() }
+                Thread.sleep(PixelCopyRetryDelayMs)
+            }
         }
+        assertEquals("主题窗口 PixelCopy 失败", PixelCopy.SUCCESS, lastResult)
+        error("unreachable")
     }
 
     private fun assertNonEmpty(bitmap: Bitmap, stage: String) {
@@ -498,7 +626,17 @@ class MainActivityThemeRevealContinuityTest {
         val range = (0..16 step 8).maxOf { shift ->
             samples.maxOf { (it shr shift) and 255 } - samples.minOf { (it shr shift) and 255 }
         }
-        assertTrue("窗口截图为空白或单色: $stage", range > 24)
+        // 诊断区分两种单色成因：快照缺失时遮罩以旧主题背景色纯色近全屏
+        // 覆盖（均值接近旧背景、不同色极少），与真实页面本身近单色
+        // （均值接近当前主题、仍有多种表面色）。阈值与断言本身不变。
+        val meanRed = samples.sumOf { Color.red(it) } / samples.size
+        val meanGreen = samples.sumOf { Color.green(it) } / samples.size
+        val meanBlue = samples.sumOf { Color.blue(it) } / samples.size
+        assertTrue(
+            "窗口截图为空白或单色: $stage range=$range distinct=${samples.distinct().size}" +
+                " meanRgb=($meanRed,$meanGreen,$meanBlue) composeClockMs=${composeRule.mainClock.currentTime}",
+            range > 24
+        )
     }
 
     private fun changedPixelFraction(first: Bitmap, second: Bitmap): Double {
@@ -574,7 +712,19 @@ class MainActivityThemeRevealContinuityTest {
     }
 
     private companion object {
+        const val TAG = "MainThemeReveal"
         const val UiTimeoutMs = 20_000L
+        const val IoTimeoutMs = 20_000L
+        const val FlowTimeoutMs = 5_000L
+        const val MainSyncTimeoutMs = 10_000L
+        const val ScreenshotTimeoutMs = 15_000L
+        const val FrameCommitTimeoutMs = 5_000L
+        const val FrameCommitRetryMs = 500L
+        const val PixelCopyTimeoutMs = 5_000L
+        const val PixelCopyAttempts = 5
+        const val PixelCopyRetryDelayMs = 250L
+        const val CleanupTimeoutMs = 30_000L
+        const val NetworkCleanupTimeoutMs = 60_000L
         const val SettleFrames = 80
         val CacheNames = listOf("startup_progress_cache", "theme_snapshot_cache",
             "playback_snapshot_cache", "bootstrap_settings_snapshot")

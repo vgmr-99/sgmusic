@@ -88,6 +88,30 @@ data class RestoredPlayerStateSnapshot(
 
 private val songMetadataRequestCoordinator = SongMetadataRequestCoordinator()
 private val songMetadataMutationMutex = Mutex()
+
+// 本地元数据写文件的可替换入口：生产默认走真实写入；测试替换为记录型实现。
+// 不能用 mockStatic 拦截 writeLocalEditableMetadata——它只对注册线程可见，
+// 而生产路径经 Dispatchers.IO 跳转后可能落在另一线程，mock 失效后真实写入
+// 会 park 到 Main 并在 Robolectric paused looper 上永久挂起（CI 30 分钟超时）。
+internal var localEditableMetadataWriter:
+    suspend PlayerManager.(SongItem, String?, Boolean, Boolean) -> LocalMediaMetadataWriteOutcome =
+    { song, coverReference, writeCover, writeLyrics ->
+        writeLocalEditableMetadata(song, coverReference, writeCover, writeLyrics)
+    }
+
+private val defaultLocalEditableMetadataWriter = localEditableMetadataWriter
+
+internal fun resetLocalEditableMetadataWriter() {
+    localEditableMetadataWriter = defaultLocalEditableMetadataWriter
+}
+
+internal suspend fun PlayerManager.dispatchLocalEditableMetadataWrite(
+    song: SongItem,
+    coverReference: String?,
+    writeCover: Boolean,
+    writeLyrics: Boolean
+): LocalMediaMetadataWriteOutcome =
+    localEditableMetadataWriter(song, coverReference, writeCover, writeLyrics)
 private val favoriteMutationMutex = Mutex()
 
 private data class LocalMetadataWritePlaybackSnapshot(
@@ -1098,7 +1122,7 @@ internal suspend fun PlayerManager.updateSongCustomInfoImpl(
             }
 
             if (writeLocalMetadata && isLocalSong) {
-                val localWriteOutcome = writeLocalEditableMetadata(
+                val localWriteOutcome = dispatchLocalEditableMetadataWrite(
                     song = updatedSong,
                     coverReference = coverWriteReference,
                     writeCover = shouldWriteCoverToAudio,
@@ -1512,7 +1536,7 @@ internal suspend fun PlayerManager.updateSongLyricsAndTranslationImpl(
             false
         } else {
             runCatching {
-                writeLocalEditableMetadata(
+                dispatchLocalEditableMetadataWrite(
                     song = sidecarSong,
                     coverReference = sidecarSong.customCoverUrl,
                     writeCover = false,

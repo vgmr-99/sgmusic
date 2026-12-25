@@ -7,11 +7,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.pressBack
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -374,9 +380,14 @@ class NowPlayingDialogsTest {
         }
 
         waitForText("无损")
-        waitForText(context.getString(CoreCommonR.string.common_selected))
+        // 选中标记是图标的 contentDescription，不是文本节点
+        composeRule.onAllNodesWithContentDescription(
+            context.getString(CoreCommonR.string.common_selected),
+            useUnmergedTree = true
+        ).assertCountEquals(1)
         composeRule.onNodeWithText("Hi-Res").performClick()
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.action_close)).performClick()
+        // 对话框无关闭按钮：点选后用系统返回关闭（须落在对话框窗口的根上）
+        onView(isRoot()).inRoot(isDialog()).perform(pressBack())
 
         composeRule.runOnIdle {
             assertEquals("master", selectedKey)

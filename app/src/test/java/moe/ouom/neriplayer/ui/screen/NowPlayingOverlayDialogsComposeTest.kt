@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen
 
 import android.app.Application
 import android.content.Context
+import androidx.activity.ComponentDialog
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,8 +16,11 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -41,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "en-rUS-w412dp-h900dp")
@@ -115,16 +120,28 @@ class NowPlayingOverlayDialogsComposeTest {
         composeRule.runOnIdle { assertEquals(listOf(options[2]), selections) }
 
         composeRule.runOnIdle { selectedKey = null }
-        composeRule.onAllNodesWithText(text(CoreCommonR.string.common_selected)).assertCountEquals(0)
-        composeRule.onNodeWithText(text(CoreCommonR.string.action_close)).performClick()
+        composeRule.onAllNodes(isSelected()).assertCountEquals(0)
+        // 弹窗无关闭按钮。点外关闭由 Dialog 窗口层处理，
+        // performTouchInput 只把触摸注入弹窗内容视图，触发不了窗口的
+        // outside-touch（且 boundsInRoot 以弹窗窗口为根时落点仍在弹窗内），
+        // 此前该步被选中断言失败挡住、从未真正跑通过。改用系统返回关闭，
+        // 与仪器版 NowPlayingDialogsTest 的 pressBack、单元版
+        // DpiSettingDialogTest 的 ShadowDialog 写法一致。
+        composeRule.runOnIdle {
+            val dialog = checkNotNull(ShadowDialog.getLatestDialog() as? ComponentDialog)
+            dialog.onBackPressedDispatcher.onBackPressed()
+        }
         composeRule.runOnIdle { assertEquals(1, dismissals) }
         composeRule.onNodeWithText("Audio quality").assertDoesNotExist()
     }
 
     private fun assertSelectedQuality(label: String) {
-        val selected = text(CoreCommonR.string.common_selected)
-        composeRule.onAllNodesWithText(selected).assertCountEquals(1)
-        composeRule.onNode(hasText(label) and hasText(selected)).assertIsDisplayed()
+        // 选中状态由生产 selectable 暴露为语义 selected（对勾图标的
+        // contentDescription 在合并语义中读不到，CI 实测中英文标签、
+        // 合并/unmerged 树 count 均为 0）。全树仅一行 selected，
+        // 且正是该档位的可点击行。
+        composeRule.onAllNodes(isSelected()).assertCountEquals(1)
+        composeRule.onNode(hasClickAction() and hasText(label)).assertIsSelected()
     }
 
     private fun assertFillChoices(style: UiStyle, dark: Boolean) {

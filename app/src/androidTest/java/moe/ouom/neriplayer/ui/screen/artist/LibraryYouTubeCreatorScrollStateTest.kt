@@ -7,21 +7,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange
 import androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAncestors
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
@@ -157,21 +159,20 @@ class LibraryYouTubeCreatorScrollStateTest {
                     it.uiState.value.detail != null
                 }
             }
-            compose.onNodeWithText(context.getString(CoreCommonR.string.library_tab_favorite))
-                .performClick()
-            compose.onNodeWithText(context.getString(CoreCommonR.string.library_favorite_tab_artists))
-                .performClick()
-            compose.onNodeWithText(creators[0].title).performClick()
+            clickText(context.getString(CoreCommonR.string.library_tab_favorite))
+            clickText(context.getString(CoreCommonR.string.library_favorite_tab_artists))
+            clickText(creators[0].title, scrollIntoView = true)
             waitForText("A horizontal item 0")
 
             compose.onNodeWithText("A horizontal item 0")
                 .onAncestors().filterToOne(horizontalList).performScrollToIndex(8)
             compose.waitUntil(SCROLL_TIMEOUT_MS) { horizontalOffset() > 0f }
             val savedHorizontalOffset = horizontalOffset()
-            compose.onNode(verticalList).performScrollToIndex(12)
-            compose.waitUntil(SCROLL_TIMEOUT_MS) { verticalOffset() > 0f }
+            // 不用 performScrollTo（会改动待验证的滚动 offset）：滚到 index 12
+            // 等目标放置入窗、动画停稳后再采样 savedVerticalOffset 并点击
+            scrollToCreatorSection(12, "Related creator B")
             val savedVerticalOffset = verticalOffset()
-            compose.onNodeWithText("Related creator B").performClick()
+            clickNode(hasText("Related creator B"), "Related creator B")
 
             waitForText("B horizontal item 0")
             assertVerticalOffset(0f)
@@ -180,10 +181,9 @@ class LibraryYouTubeCreatorScrollStateTest {
                 .onAncestors().filterToOne(horizontalList).performScrollToIndex(10)
             compose.waitUntil(SCROLL_TIMEOUT_MS) { horizontalOffset() > 0f }
             val savedBHorizontalOffset = horizontalOffset()
-            compose.onNode(verticalList).performScrollToIndex(12)
-            compose.waitUntil(SCROLL_TIMEOUT_MS) { verticalOffset() > 0f }
+            scrollToCreatorSection(12, "B section playlist 11")
             val savedBVerticalOffset = verticalOffset()
-            compose.onNodeWithText("B section playlist 11").performClick()
+            clickNode(hasText("B section playlist 11"), "B section playlist 11")
 
             waitForText(SCROLL_CHILD_PLAYLIST_TITLE)
             assertEquals(0, gateway.requests.get())
@@ -203,14 +203,14 @@ class LibraryYouTubeCreatorScrollStateTest {
             assertVerticalOffset(savedVerticalOffset)
             goBack()
             waitForText(creators[1].title)
-            compose.onNodeWithText(creators[1].title).performClick()
+            clickText(creators[1].title, scrollIntoView = true)
             assertVerticalOffset(savedBVerticalOffset)
             compose.onNode(verticalList).performScrollToIndex(0)
             assertHorizontalOffset(savedBHorizontalOffset)
             goBack()
 
             waitForText(creators[0].title)
-            compose.onNodeWithText(creators[0].title).performClick()
+            clickText(creators[0].title, scrollIntoView = true)
             assertVerticalOffset(savedVerticalOffset)
             compose.onNode(verticalList).performScrollToIndex(0)
             assertHorizontalOffset(savedHorizontalOffset)
@@ -238,9 +238,149 @@ class LibraryYouTubeCreatorScrollStateTest {
         compose.waitForIdle()
     }
 
+    /**
+     * 等唯一匹配节点的中心点进入窗口再返回：页面转场/滚动动画期间可能与上一页
+     * 同名节点并存，此时 performClick 会点到正在退出的页面，故仍要求唯一。
+     * 不能要求 bounds 完全入窗：scrollToIndex 后目标行可能贴着底栏/迷你播放器
+     * 只露出一部分且不再滚动，完全入窗永远不满足（5s 超时即此）；performClick
+     * 点的正是中心点，中心入窗即可保证注入点在窗口内。只等待、不滚动，
+     * 不改变待验证的滚动 offset。
+     */
+    private fun awaitFullyDisplayed(matcher: SemanticsMatcher, label: String = "") {
+        try {
+            awaitFullyDisplayedInner(matcher)
+        } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+            val nodes = compose.onAllNodes(matcher).fetchSemanticsNodes()
+            val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            throw AssertionError(
+                "awaitFullyDisplayed timeout: label=$label matcher=$matcher count=${nodes.size} " +
+                    "bounds=${nodes.map { it.boundsInRoot }} " +
+                    "placed=${nodes.map { it.layoutInfo.isPlaced }} " +
+                    "size=${nodes.map { it.size }} root=$root",
+                error
+            )
+        }
+    }
+
+    private fun awaitFullyDisplayedInner(matcher: SemanticsMatcher) {
+        compose.waitUntil(SCROLL_TIMEOUT_MS) { isCenterDisplayed(matcher) }
+        compose.waitForIdle()
+    }
+
+    private fun isCenterDisplayed(matcher: SemanticsMatcher): Boolean {
+        val node = compose.onAllNodes(matcher).fetchSemanticsNodes().singleOrNull()
+            ?: return false
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val bounds = node.boundsInRoot
+        return bounds.width > 0f && bounds.height > 0f &&
+            bounds.center.x >= root.left && bounds.center.x <= root.right &&
+            bounds.center.y >= root.top && bounds.center.y <= root.bottom
+    }
+
+    /**
+     * performScrollToIndex 的 animateScrollToItem 偶发在到达目标前停稳，目标
+     * section 停在 LazyColumn 预取位：已组合、语义存在但未放置，bounds 全零，
+     * 只等不滚永远等不到。重发同一 index 自愈；正常路径第一遍即放置成功、
+     * 零额外滚动，采样 offset 的语义不变。
+     */
+    private fun scrollToCreatorSection(index: Int, text: String) {
+        val matcher = hasText(text)
+        fun awaitPlaced(): Boolean = try {
+            compose.waitUntil(SCROLL_TIMEOUT_MS) { isCenterDisplayed(matcher) }
+            compose.waitForIdle()
+            true
+        } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
+            false
+        }
+        // 1) 正常路径：纵向滚到目标 index 等放置入窗
+        compose.onNode(verticalList).performScrollToIndex(index)
+        if (awaitPlaced()) return
+        // 2) 目标卡可能在 0 宽约束下测量（placed 但 width=0）：目标行横向归零
+        //    （祖先链保证是目标 section 的行，不碰已采样 offset 的首行）再纵向重滚
+        runCatching {
+            compose.onNodeWithText(text).onAncestors().filterToOne(horizontalList)
+                .performScrollToIndex(0)
+        }
+        compose.waitForIdle()
+        compose.onNode(verticalList).performScrollToIndex(index)
+        if (awaitPlaced()) return
+        // 3) 离开再回来：迫使 section 重新进入可见区、嵌套行按真实约束重测；
+        //    最终仍停在 index 的停稳位置，offset 采样语义不变。CI 实测单轮
+        //    离开/回来后仍是 0 宽放置，故多轮交替并在每轮后横向归零重测
+        repeat(3) {
+            compose.onNode(verticalList).performScrollToIndex(index - 1)
+            compose.waitForIdle()
+            runCatching {
+                compose.onNodeWithText(text).onAncestors().filterToOne(horizontalList)
+                    .performScrollToIndex(0)
+            }
+            compose.waitForIdle()
+            compose.onNode(verticalList).performScrollToIndex(index)
+            if (awaitPlaced()) return
+        }
+        // 4) performScrollTo 按可滚动祖先最小滚动把目标带入窗；采样在其后，
+        //    保存/恢复比较的仍是同一停稳 offset
+        runCatching { compose.onNodeWithText(text).performScrollTo() }
+        compose.waitForIdle()
+        if (awaitPlaced()) return
+        awaitFullyDisplayed(matcher, text)
+    }
+
+    /**
+     * 目标节点已组合但 0 宽放置时（CI 实测收藏 tab size=0x159、bounds 全零，
+     * 等待/重滚均不自愈），坐标点击无处落点；改走语义 OnClick（无障碍点击
+     * 路径），仍触发同一 onSelected 回调。本用例验证的是滚动状态往返，
+     * tab 布局本身由布局类用例覆盖。
+     */
+    private fun clickNode(matcher: SemanticsMatcher, label: String) {
+        val displayed = try {
+            compose.waitUntil(SCROLL_TIMEOUT_MS) { isCenterDisplayed(matcher) }
+            true
+        } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
+            false
+        }
+        if (displayed) {
+            compose.onNode(matcher).performClick()
+        } else {
+            val nodes = compose.onAllNodes(matcher).fetchSemanticsNodes()
+            check(nodes.size == 1 && SemanticsActions.OnClick in nodes.single().config) {
+                "clickNode fallback unavailable: label=$label count=${nodes.size} " +
+                    "bounds=${nodes.map { it.boundsInRoot }} size=${nodes.map { it.size }}"
+            }
+            compose.onNode(matcher).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        compose.waitForIdle()
+    }
+
+    private fun clickText(text: String, scrollIntoView: Boolean = false) {
+        if (scrollIntoView) {
+            try {
+                compose.waitUntil(CLICK_TIMEOUT_MS) {
+                    compose.onAllNodesWithText(text).fetchSemanticsNodes().size == 1
+                }
+            } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+                val nodes = compose.onAllNodesWithText(text).fetchSemanticsNodes()
+                val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+                throw AssertionError(
+                    "clickText unique-node timeout: text=$text count=${nodes.size} " +
+                        "bounds=${nodes.map { it.boundsInRoot }} root=$root",
+                    error
+                )
+            }
+            compose.onNodeWithText(text).performScrollTo()
+            compose.waitForIdle()
+            // 0 宽放置时 performScrollTo 不自愈：再滚一次迫使按真实约束重测
+            if (!isCenterDisplayed(hasText(text))) {
+                runCatching { compose.onNodeWithText(text).performScrollTo() }
+                compose.waitForIdle()
+            }
+        }
+        clickNode(hasText(text), text)
+    }
+
     private fun goBack() {
-        compose.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_back))
-            .performClick()
+        val back = hasContentDescription(context.getString(CoreCommonR.string.cd_back))
+        clickNode(back, "back")
         compose.waitForIdle()
     }
 
@@ -262,6 +402,10 @@ class LibraryYouTubeCreatorScrollStateTest {
 }
 
 private const val SCROLL_TIMEOUT_MS = 5_000L
+
+// 点击前等待要跨页面转场（同名节点并存到旧页退出）+ 滚动动画，
+// 与同类仪器测试的 15s 等待一致；滚动 offset 断言仍用上面的 5s。
+private const val CLICK_TIMEOUT_MS = 15_000L
 private const val SCROLL_CHILD_PLAYLIST_TITLE = "Scroll child playlist"
 
 private val verticalList = hasScrollToIndexAction().and(

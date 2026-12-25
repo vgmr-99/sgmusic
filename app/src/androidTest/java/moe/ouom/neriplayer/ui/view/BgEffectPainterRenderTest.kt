@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.ui.view
 
+import android.animation.ValueAnimator
 import android.graphics.Color as AndroidColor
 import android.graphics.Bitmap
 import android.graphics.RenderEffect
+import android.net.Uri
 import android.os.Build
 import android.os.Looper
 import android.view.View
@@ -29,6 +31,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import coil.Coil
+import coil.ImageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,6 +45,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -53,6 +59,7 @@ class BgEffectPainterRenderTest {
     private lateinit var directPainter: BgEffectPainter
     private lateinit var referenceView: View
     private lateinit var directView: HyperBackgroundShaderView
+    private var coverPreflight: String = "not-run"
 
     @Before
     fun assumeDeviceUnlocked() {
@@ -225,7 +232,7 @@ class BgEffectPainterRenderTest {
             val lightPixelRatio = coloredPixelRatio(lightFrame, MinLightThemeColorChannel)
             assertTrue("浅色主题必须在隐藏前真实绘制，浅色像素比例=$lightPixelRatio",
                 lightPixelRatio >= MinColoredPixelRatio)
-            awaitProductionFrame { changedPixelRatio(lightFrame, it) >= MinChangedPixelRatio }
+            awaitChangedFrameIfAnimatorsEnabled(lightFrame)
             composeRule.runOnIdle { visible.value = false }
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.onNodeWithTag(ProductionTag).assertDoesNotExist()
@@ -239,7 +246,7 @@ class BgEffectPainterRenderTest {
             val reopenedDarkPixelRatio = darkPixelRatio(reopenedDarkFrame)
             assertTrue("深色主题重显后必须真实绘制，深色像素比例=$reopenedDarkPixelRatio",
                 reopenedDarkPixelRatio >= MinColoredPixelRatio)
-            awaitProductionFrame { changedPixelRatio(reopenedDarkFrame, it) >= MinChangedPixelRatio }
+            awaitChangedFrameIfAnimatorsEnabled(reopenedDarkFrame)
         }
     }
 
@@ -255,7 +262,29 @@ class BgEffectPainterRenderTest {
             bitmap.recycle()
         }
         val generation = mutableIntStateOf(0)
+        // 生产 HyperBackground 走 Coil 单例；仪器环境里应用单例带磁盘缓存与
+        // 共享 OkHttp，本地 file 封面提色曾静默失败停在默认调色板
+        // （CI 实测 red=0 colored=1 dark=1）。换隔离 loader（无磁盘缓存、
+        // 保留内存缓存供下方清除步骤）使提色路径确定，测后恢复单例。
+        val savedLoader = Coil.imageLoader(context)
+        val isolatedLoader = ImageLoader.Builder(context).diskCache(null).build()
         try {
+            Coil.setImageLoader(isolatedLoader)
+            // 预检：与生产相同的请求必须能解出红色封面；失败时把结果带进
+            // 断言信息，区分封面加载失败与调色板应用失败。
+            val preflight = runBlocking {
+                isolatedLoader.execute(
+                    ImageRequest.Builder(context)
+                        .data(Uri.fromFile(cover))
+                        .size(320)
+                        .allowHardware(false)
+                        .build()
+                )
+            }
+            coverPreflight = preflight.javaClass.simpleName
+            check(preflight is SuccessResult) {
+                "cover preflight load failed: $preflight"
+            }
             composeRule.mainClock.autoAdvance = false
             composeRule.setContent {
                 key(generation.intValue) {
@@ -264,7 +293,10 @@ class BgEffectPainterRenderTest {
                         HyperBackground(
                             modifier = Modifier.fillMaxSize().testTag(ProductionTag),
                             isDark = true,
-                            coverUrl = cover.absolutePath,
+                            // 生产 coverUrl 是 URL/Uri 字符串；裸文件路径 Coil
+                            // 解析不出 scheme 时提色静默失败、停在默认调色板
+                            // （CI 实测 red=0 colored=1 dark=1），传 file Uri
+                            coverUrl = Uri.fromFile(cover).toString(),
                             coverIdentityKey = cover.name
                         )
                     }
@@ -283,17 +315,43 @@ class BgEffectPainterRenderTest {
                 assertTrue("横竖尺寸重建后必须保留封面取色，红色像素比例=$ratio", ratio > 0.90)
             }
         } finally {
+            Coil.setImageLoader(savedLoader)
+            isolatedLoader.shutdown()
             if (cover.exists()) check(cover.delete())
+        }
+    }
+
+    /**
+     * 系统关动画时生产只渲染一帧静态背景（b194448），画面不会继续变化；
+     * 此时深/浅帧比例断言已能排除旧帧与宿主丢失，只在动画开启时等动态变化
+     */
+    private fun awaitChangedFrameIfAnimatorsEnabled(frame: ImageBitmap) {
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            awaitProductionFrame { changedPixelRatio(frame, it) >= MinChangedPixelRatio }
         }
     }
 
     private fun awaitProductionFrame(ready: (ImageBitmap) -> Boolean): ImageBitmap {
         var frame: ImageBitmap? = null
-        composeRule.waitUntil(DrawTimeoutMs) {
-            composeRule.mainClock.advanceTimeBy(64L)
-            val captured = composeRule.onNodeWithTag(ProductionTag).captureToImage()
-            frame = captured
-            ready(captured)
+        try {
+            // swiftshader 软件渲染下 captureToImage+取色较慢，5s 预算偶发不够；
+            // 有界放宽到 30s（与同类仪器等待一致），超时带最后一帧像素比例诊断
+            composeRule.waitUntil(ProductionFrameTimeoutMs) {
+                composeRule.mainClock.advanceTimeBy(64L)
+                val captured = composeRule.onNodeWithTag(ProductionTag).captureToImage()
+                frame = captured
+                ready(captured)
+            }
+        } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
+            val last = frame
+            throw AssertionError(
+                "awaitProductionFrame timeout: frame=${last?.width}x${last?.height} " +
+                    "red=${last?.let { redPalettePixelRatio(it) }} " +
+                    "colored=${last?.let { coloredPixelRatio(it) }} " +
+                    "dark=${last?.let { darkPixelRatio(it) }} preflight=$coverPreflight " +
+                    "animatorsEnabled=${ValueAnimator.areAnimatorsEnabled()}",
+                error
+            )
         }
         return checkNotNull(frame)
     }
@@ -432,6 +490,7 @@ class BgEffectPainterRenderTest {
         const val DirectTag = "direct-runtime-shader"
         const val ProductionTag = "production-hyper-background"
         const val DrawTimeoutMs = 5_000L
+        const val ProductionFrameTimeoutMs = 30_000L
         const val PixelInset = 2
         const val InitialAnimTime = 0.75f
         const val UpdatedAnimTime = 2.25f

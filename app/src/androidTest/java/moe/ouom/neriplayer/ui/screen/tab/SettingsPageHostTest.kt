@@ -53,7 +53,8 @@ class SettingsPageHostTest {
                         splitLayout = true,
                         isolateAdvancedGlassTransitions = false,
                         backEnabled = false,
-                        onBack = {}
+                        onBack = {},
+                        transitionStyleOverride = null
                     ) { page ->
                         Row(modifier = Modifier.fillMaxSize()) {
                             Box(

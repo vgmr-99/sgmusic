@@ -1,6 +1,20 @@
 package moe.ouom.neriplayer.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Settings
+import androidx.navigation.NavDestination
+import androidx.navigation.NavGraph
 import moe.ouom.neriplayer.navigation.Destinations
+import moe.ouom.neriplayer.ui.component.navigation.BottomDockMode
+import moe.ouom.neriplayer.ui.navigation.AppBottomBarPresentation
+import moe.ouom.neriplayer.ui.navigation.bottomDockTargetProgress
+import moe.ouom.neriplayer.ui.navigation.resolveBottomDockMode
+import moe.ouom.neriplayer.ui.navigation.resolveCurrentTabEntry
+import moe.ouom.neriplayer.ui.navigation.shouldReserveMiniPlayerSpace
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
 import moe.ouom.neriplayer.ui.navigation.playbackSourceNavigationAction
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressPlaybackNavigation
 import moe.ouom.neriplayer.ui.navigation.reservedMiniPlayerHeight
@@ -79,4 +93,84 @@ class AppPlaybackNavigationPresentationTest {
         nextAction()
         assertEquals(listOf(route, "artist/456"), visited)
     }
+
+    @Test
+    fun `mini player space is reserved only with a song outside ime`() {
+        assertTrue(shouldReserveMiniPlayerSpace(hasSong = true, yieldsToIme = false))
+        assertFalse(shouldReserveMiniPlayerSpace(hasSong = true, yieldsToIme = true))
+        assertFalse(shouldReserveMiniPlayerSpace(hasSong = false, yieldsToIme = false))
+        assertFalse(shouldReserveMiniPlayerSpace(hasSong = false, yieldsToIme = true))
+    }
+
+    @Test
+    fun `bottom dock progress targets and mode switch at the halfway point`() {
+        assertEquals(1f, bottomDockTargetProgress(compact = true), 0f)
+        assertEquals(0f, bottomDockTargetProgress(compact = false), 0f)
+        assertEquals(BottomDockMode.EXPANDED, resolveBottomDockMode(0f))
+        assertEquals(BottomDockMode.EXPANDED, resolveBottomDockMode(0.49f))
+        assertEquals(BottomDockMode.COMPACT, resolveBottomDockMode(0.5f))
+        assertEquals(BottomDockMode.COMPACT, resolveBottomDockMode(1f))
+    }
+
+    @Test
+    fun `current tab entry prefers the authoritative route over hierarchy`() {
+        val items = listOf(
+            Destinations.Home to Icons.Outlined.Home,
+            Destinations.Library to Icons.Outlined.LibraryMusic,
+            Destinations.Settings to Icons.Outlined.Settings
+        )
+        fun presentation(
+            currentDestination: NavDestination?,
+            selectedMainTabRoute: String?
+        ) = AppBottomBarPresentation(
+            items = items,
+            currentDestination = currentDestination,
+            selectedMainTabRoute = selectedMainTabRoute,
+            showNowPlaying = false,
+            offlineMode = false,
+            alwaysUseNewTabStyle = false,
+            backgroundImageUri = null
+        )
+
+        // 子页面 hierarchy 里没有主 Tab，靠权威 route 找到当前项
+        val stats = destination(route = "playback_stats", parent = graph(route = null, parent = null))
+        assertEquals(
+            items[1],
+            resolveCurrentTabEntry(presentation(stats, Destinations.Library.route))
+        )
+        // 权威 route 与 hierarchy 不一致时以权威 route 为准
+        val libraryDetail = destination(
+            route = "playlist_detail",
+            parent = graph(route = Destinations.Library.route, parent = null)
+        )
+        assertEquals(
+            items[2],
+            resolveCurrentTabEntry(presentation(libraryDetail, Destinations.Settings.route))
+        )
+        // 权威 route 无匹配时退回 hierarchy
+        assertEquals(
+            items[1],
+            resolveCurrentTabEntry(presentation(libraryDetail, "unknown_route"))
+        )
+        // 没有权威 route 时只靠 hierarchy
+        assertEquals(
+            items[1],
+            resolveCurrentTabEntry(presentation(libraryDetail, null))
+        )
+        // 两边都找不到时没有当前项（收紧态圆钮不显示图标）
+        assertNull(resolveCurrentTabEntry(presentation(stats, null)))
+        assertNull(resolveCurrentTabEntry(presentation(null, null)))
+    }
+
+    private fun destination(route: String?, parent: NavGraph? = null): NavDestination =
+        mock(NavDestination::class.java).also { destination ->
+            `when`(destination.route).thenReturn(route)
+            `when`(destination.parent).thenReturn(parent)
+        }
+
+    private fun graph(route: String?, parent: NavGraph?): NavGraph =
+        mock(NavGraph::class.java).also { graph ->
+            `when`(graph.route).thenReturn(route)
+            `when`(graph.parent).thenReturn(parent)
+        }
 }

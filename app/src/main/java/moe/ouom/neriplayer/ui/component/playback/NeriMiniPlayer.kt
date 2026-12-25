@@ -1211,25 +1211,32 @@ fun NeriMiniPlayer(
                             // 和参考实现一致（用一个实心圆把播放指示器托起来）
                             Box(
                                 modifier = Modifier
-                                    .size(NeriMiniPlayerDefaults.PlayButtonSize)
+                                    .size(NeriMiniPlayerDefaults.ControlButtonSize)
                                     .clip(CircleShape)
-                                    .background(playButtonBackground)
                                     .clickable(enabled = playPauseEnabled) { onPlayPause() }
                                     .testTag("miniPlayerPlayPause"),
                                 contentAlignment = Alignment.Center
                             ) {
-                                PlaybackControlIndicator(
-                                    isPlaying = isPlaying,
-                                    isPlaybackWaiting = isPlaybackWaiting,
-                                    isAudioRouteMuted = isAudioRouteMuted,
-                                    playContentDescription = stringResource(CoreCommonR.string.lyrics_play),
-                                    pauseContentDescription = stringResource(CoreCommonR.string.lyrics_pause),
-                                    restoreVolumeContentDescription = stringResource(CoreCommonR.string.player_restore_volume),
-                                    waitingContentDescription = stringResource(CoreCommonR.string.player_waiting),
-                                    color = playButtonIconColor,
-                                    progressIndicatorSize = 22.dp,
-                                    progressStrokeWidth = 2.dp
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(NeriMiniPlayerDefaults.PlayButtonSize)
+                                        .clip(CircleShape)
+                                        .background(playButtonBackground),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    PlaybackControlIndicator(
+                                        isPlaying = isPlaying,
+                                        isPlaybackWaiting = isPlaybackWaiting,
+                                        isAudioRouteMuted = isAudioRouteMuted,
+                                        playContentDescription = stringResource(CoreCommonR.string.lyrics_play),
+                                        pauseContentDescription = stringResource(CoreCommonR.string.lyrics_pause),
+                                        restoreVolumeContentDescription = stringResource(CoreCommonR.string.player_restore_volume),
+                                        waitingContentDescription = stringResource(CoreCommonR.string.player_waiting),
+                                        color = playButtonIconColor,
+                                        progressIndicatorSize = 22.dp,
+                                        progressStrokeWidth = 2.dp
+                                    )
+                                }
                             }
                             if (showSkipControlsEffective) {
                                 HapticIconButton(

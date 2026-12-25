@@ -141,7 +141,8 @@ class NowPlayingTabletFooterLayoutTest {
                                 lyrics = { Box(Modifier.fillMaxSize()) },
                                 modifier = Modifier.fillMaxSize(),
                                 phoneLandscape = false,
-                                phoneTopActions = {}
+                                phoneTopActions = {},
+                                lyricsPerspectiveEnabled = true
                             )
                         }
                     }

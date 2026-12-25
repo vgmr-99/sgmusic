@@ -121,8 +121,8 @@ internal fun AudioEffectsCardHeader(
     title: String,
     description: String,
     trailing: (@Composable RowScope.() -> Unit)? = null,
-    /** 描述变化时用它触发淡入淡出；null 表示静态描述，不做动画 */
-    descriptionKey: Any? = null
+    /** true 时描述变化触发淡入淡出；false 表示静态描述，不做动画 */
+    animateDescription: Boolean = false
 ) {
     val clean = NeriDesign.isClean
     Column(
@@ -148,17 +148,17 @@ internal fun AudioEffectsCardHeader(
         } else {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.76f)
         }
-        if (descriptionKey != null) {
+        if (animateDescription) {
             AnimatedContent(
-                targetState = descriptionKey,
+                targetState = description,
                 transitionSpec = {
                     fadeIn(animationSpec = NeriMotion.smooth()) togetherWith
                         fadeOut(animationSpec = NeriMotion.smooth())
                 },
                 label = "audio_effects_description"
-            ) {
+            ) { animatedDescription ->
                 Text(
-                    text = description,
+                    text = animatedDescription,
                     style = MaterialTheme.typography.bodySmall,
                     color = descriptionColor,
                     maxLines = 1,

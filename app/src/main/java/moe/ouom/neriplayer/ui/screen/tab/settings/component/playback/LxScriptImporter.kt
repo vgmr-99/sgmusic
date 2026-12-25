@@ -84,7 +84,7 @@ internal object LxScriptImporter {
             ?: error("无法读取文件")
         if (bytes.isEmpty()) error("文件为空")
         if (bytes.size > MAX_SCRIPT_TEXT) error("脚本过大")
-        val text = bytes.decodeToString().removePrefix("﻿")
+        val text = bytes.decodeToString().removePrefix("\uFEFF")
         if (text.isBlank()) error("文件为空")
         val name = queryDisplayName(context, uri) ?: "lx-source.js"
         return name to text
@@ -136,7 +136,7 @@ internal object LxScriptImporter {
         val bytes = response.body?.toByteArray(Charsets.UTF_8) ?: error("下载内容为空")
         if (bytes.isEmpty()) error("下载内容为空")
         if (bytes.size > MAX_SCRIPT_TEXT) error("脚本过大")
-        val text = bytes.decodeToString().removePrefix("﻿")
+        val text = bytes.decodeToString().removePrefix("\uFEFF")
         if (text.isBlank()) error("下载内容为空")
         return import(repository, name = scriptNameFromUrl(normalized), scriptText = text)
     }

@@ -45,6 +45,37 @@ class PlaybackMediaItemFactoryTest {
     }
 
     @Test
+    fun `platform search cache key uses channel audio id and normalized quality`() {
+        fun platformKey(song: SongItem, quality: String) = PlaybackMediaItemFactory.cacheKey(
+            song = song,
+            context = context,
+            youtubeQualityOverride = null,
+            youtubePreferM4a = false,
+            neteaseFallbackEnabled = { false },
+            youtubeQuality = { error("youtube quality must not be read") },
+            biliQuality = { error("bili quality must not be read") },
+            neteaseQuality = { error("netease quality must not be read") },
+            lxQuality = { quality }
+        )
+
+        assertEquals(
+            "platform-qq-songmid-exhigh",
+            platformKey(song(channelId = "qq", audioId = "songmid"), " ExHiGh ")
+        )
+        assertEquals(
+            "platform-kugou-42-exhigh",
+            platformKey(song(id = 42L, channelId = "kugou", audioId = "  "), "")
+        )
+        assertEquals(
+            "platform-kw-7-lossless",
+            platformKey(song(id = 7L, channelId = "kw", audioId = null), "lossless")
+        )
+        assertTrue(PlaybackMediaItemFactory.isPlatformSearchSource(song(channelId = "qishui")))
+        assertFalse(PlaybackMediaItemFactory.isPlatformSearchSource(song(channelId = "netease")))
+        assertFalse(PlaybackMediaItemFactory.isPlatformSearchSource(song()))
+    }
+
+    @Test
     fun `platform search cache key follows lx quality so switching quality misses old cache`() {
         val platformSong = song(channelId = "kugou", audioId = "abc", album = "album")
         val reads = mutableListOf<String>()

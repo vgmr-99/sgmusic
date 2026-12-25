@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
@@ -279,8 +280,12 @@ class CommentSheetTest {
         waitForKeyboardVisibility(true)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("comment-send").assertIsDisplayed().assertIsEnabled()
+        // IME 窗口出现 != insets 动画结束：sheet 还在被键盘顶着缩放时截 PixelCopy，
+        // 表面可能正在重建，captureToImage 会 "Failed waiting for PixelCopy!"。
+        // 等发送键 bounds 稳定一段时间（动画停稳）再截图。
+        waitForStableBounds("comment-send")
         savePreview(if (clean) "clean-comment-keyboard" else "comment-keyboard")
-        val screenshot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        val screenshot = requireNotNull(takeScreenshotWithRetry())
         File(context.cacheDir, if (clean) "clean-comment-keyboard-screen.png" else "comment-keyboard-screen.png").outputStream().use {
             screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
@@ -386,11 +391,67 @@ class CommentSheetTest {
         }
     }
 
+    /** 等节点 bounds 连续稳定 [stableMs]：键盘 insets/sheet 动画停稳的确定性信号。 */
+    private fun waitForStableBounds(tag: String, stableMs: Long = 350L) {
+        var lastBounds: androidx.compose.ui.geometry.Rect? = null
+        var stableSinceMs = SystemClock.elapsedRealtime()
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val nowMs = SystemClock.elapsedRealtime()
+            if (bounds != lastBounds) {
+                lastBounds = bounds
+                stableSinceMs = nowMs
+                false
+            } else {
+                nowMs - stableSinceMs >= stableMs
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
     private fun savePreview(name: String) {
-        val bitmap = composeRule.onNodeWithTag("comment-preview").captureToImage().asAndroidBitmap()
+        val bitmap = capturePreviewWithRetry()
         File(context.cacheDir, "$name.png").outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+    }
+
+    /**
+     * PixelCopy 失败重试是截图基础设施重试，不是断言放宽：预览图只落盘供人看，
+     * 本测试的断言（发送键可见/可用、发送中禁用）在截图前后照常执行；
+     * 重试耗尽仍抛原异常。
+     */
+    private fun capturePreviewWithRetry(): Bitmap {
+        var lastFailure: Throwable? = null
+        repeat(5) { attempt ->
+            try {
+                return composeRule.onNodeWithTag("comment-preview")
+                    .captureToImage().asAndroidBitmap()
+            } catch (failure: IllegalStateException) {
+                if (failure.message?.contains("PixelCopy") != true) throw failure
+                lastFailure = failure
+            } catch (failure: AssertionError) {
+                if (failure.message?.contains("PixelCopy") != true) throw failure
+                lastFailure = failure
+            }
+            if (attempt < 4) {
+                composeRule.waitForIdle()
+                SystemClock.sleep(250L)
+            }
+        }
+        throw requireNotNull(lastFailure)
+    }
+
+    private fun takeScreenshotWithRetry(): Bitmap? {
+        repeat(5) { attempt ->
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .takeScreenshot()?.let { return it }
+            if (attempt < 4) {
+                composeRule.waitForIdle()
+                SystemClock.sleep(250L)
+            }
+        }
+        return null
     }
 
     private fun sampleState(many: Boolean = false) = CommentUiState(

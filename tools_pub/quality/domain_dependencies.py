@@ -234,8 +234,9 @@ def main():
         return 2
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n")
-    for error in report["errors"]:
-        print(error, file=sys.stderr)
+    for error in report["errors"][:50]:
+        prefix = "::error::" if os.environ.get("GITHUB_ACTIONS") else ""
+        print(f"{prefix}{error}", file=sys.stderr)
     print(f"Domain dependencies: {report['domains']}, {len(report['errors'])} violations")
     return int(bool(report["errors"]))
 

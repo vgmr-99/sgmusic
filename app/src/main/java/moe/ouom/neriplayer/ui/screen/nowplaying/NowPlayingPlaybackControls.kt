@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -44,10 +45,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -78,29 +83,35 @@ import kotlin.math.roundToInt
  * 优先用歌曲的 channelId（能区分经 LX 解析的实际平台，如 qq/kugou/qishui），
  * 拿不到再用 PlaybackAudioSource 兜底。返回 null 表示不展示来源。
  */
+private val nowPlayingChannelSourceLabelRes: Map<String, Int> = mapOf(
+    "netease" to CoreCommonR.string.nowplaying_netease_cloud,
+    "wy" to CoreCommonR.string.nowplaying_netease_cloud,
+    "qq" to CoreCommonR.string.settings_lx_platform_tx,
+    "tx" to CoreCommonR.string.settings_lx_platform_tx,
+    "kugou" to CoreCommonR.string.settings_lx_platform_kg,
+    "kg" to CoreCommonR.string.settings_lx_platform_kg,
+    "qishui" to CoreCommonR.string.settings_lx_platform_qs,
+    "qs" to CoreCommonR.string.settings_lx_platform_qs,
+    "kw" to CoreCommonR.string.settings_lx_platform_kw,
+    "mg" to CoreCommonR.string.settings_lx_platform_mg
+)
+
+private val nowPlayingAudioSourceLabelRes: Map<PlaybackAudioSource, Int> = mapOf(
+    PlaybackAudioSource.NETEASE to CoreCommonR.string.nowplaying_netease_cloud,
+    PlaybackAudioSource.BILIBILI to CoreCommonR.string.nowplaying_bilibili,
+    PlaybackAudioSource.YOUTUBE_MUSIC to CoreCommonR.string.nowplaying_youtube_music,
+    PlaybackAudioSource.LOCAL to CoreCommonR.string.local_files,
+    PlaybackAudioSource.SUBSONIC to CoreCommonR.string.server_source,
+    PlaybackAudioSource.LX to CoreCommonR.string.settings_lx_source,
+    PlaybackAudioSource.ACCOUNT_DIRECT to CoreCommonR.string.nowplaying_account_direct
+)
+
 internal fun nowPlayingSourceLabelRes(
     channelId: String?,
     audioSource: PlaybackAudioSource?
-): Int? {
-    when (channelId?.trim()?.lowercase(Locale.US)) {
-        "netease", "wy" -> return CoreCommonR.string.nowplaying_netease_cloud
-        "qq", "tx" -> return CoreCommonR.string.settings_lx_platform_tx
-        "kugou", "kg" -> return CoreCommonR.string.settings_lx_platform_kg
-        "qishui", "qs" -> return CoreCommonR.string.settings_lx_platform_qs
-        "kw" -> return CoreCommonR.string.settings_lx_platform_kw
-        "mg" -> return CoreCommonR.string.settings_lx_platform_mg
-    }
-    return when (audioSource) {
-        PlaybackAudioSource.NETEASE -> CoreCommonR.string.nowplaying_netease_cloud
-        PlaybackAudioSource.BILIBILI -> CoreCommonR.string.nowplaying_bilibili
-        PlaybackAudioSource.YOUTUBE_MUSIC -> CoreCommonR.string.nowplaying_youtube_music
-        PlaybackAudioSource.LOCAL -> CoreCommonR.string.local_files
-        PlaybackAudioSource.SUBSONIC -> CoreCommonR.string.server_source
-        PlaybackAudioSource.LX -> CoreCommonR.string.settings_lx_source
-        PlaybackAudioSource.ACCOUNT_DIRECT -> CoreCommonR.string.nowplaying_account_direct
-        null -> null
-    }
-}
+): Int? =
+    channelId?.trim()?.lowercase(Locale.US)?.let { nowPlayingChannelSourceLabelRes[it] }
+        ?: audioSource?.let { nowPlayingAudioSourceLabelRes[it] }
 
 internal data class NowPlayingProgressInfoSegment(
     val label: String,
@@ -351,6 +362,17 @@ private fun NowPlayingProgressInfoCell(
     highlightedContentColor: Color,
     onQualityClick: () -> Unit
 ) {
+    NowPlayingProgressInfoSeparator(index)
+    Text(
+        text = segment.label,
+        style = MaterialTheme.typography.labelSmall,
+        color = progressInfoColor(segment.highlighted, highlightedContentColor),
+        modifier = Modifier.progressInfoSegmentModifier(segment.clickable, neriRoundedShape(6.dp), onQualityClick)
+    )
+}
+
+@Composable
+private fun NowPlayingProgressInfoSeparator(index: Int) {
     if (index > 0) {
         Text(
             text = "  ·  ",
@@ -358,20 +380,20 @@ private fun NowPlayingProgressInfoCell(
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.46f)
         )
     }
-    Text(
-        text = segment.label,
-        style = MaterialTheme.typography.labelSmall,
-        color = progressInfoColor(segment.highlighted, highlightedContentColor),
-        modifier = if (segment.clickable) {
-            Modifier
-                .clip(neriRoundedShape(6.dp))
-                .clickable(onClick = onQualityClick)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
-                .testTag("nowPlayingQualityBadge")
-        } else {
-            Modifier
-        }
-    )
+}
+
+/** 可点击的信息段（音质档位）带点击区与测试标记；普通段保持原 Modifier。 */
+internal fun Modifier.progressInfoSegmentModifier(
+    clickable: Boolean,
+    shape: Shape,
+    onQualityClick: () -> Unit
+): Modifier = if (clickable) {
+    clip(shape)
+        .clickable(onClick = onQualityClick)
+        .padding(horizontal = 4.dp, vertical = 2.dp)
+        .testTag("nowPlayingQualityBadge")
+} else {
+    this
 }
 
 @Composable
@@ -416,45 +438,88 @@ fun NowPlayingQualityOptionsDialog(
                         .padding(bottom = 8.dp)
                 )
                 options.forEach { option ->
-                    val selected = option.key == selectedKey
-                    val detailText = option.detail?.takeIf { it.isNotBlank() }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSelect(option) }
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = option.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface
-                            )
-                            if (detailText != null) {
-                                Text(
-                                    text = detailText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        if (selected) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = stringResource(CoreCommonR.string.common_selected),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 6.dp)
-                            )
-                        }
-                    }
+                    NowPlayingQualityOptionRow(option, selectedKey, onSelect)
                 }
             }
         }
+    }
+}
+
+/** 音质档位补充说明：空白说明不展示。 */
+internal fun resolveNowPlayingQualityOptionDetail(option: PlaybackQualityOption): String? =
+    option.detail?.takeIf { it.isNotBlank() }
+
+internal fun nowPlayingQualityOptionFontWeight(selected: Boolean): FontWeight =
+    if (selected) FontWeight.Bold else FontWeight.Normal
+
+internal fun nowPlayingQualityOptionLabelColor(
+    selected: Boolean,
+    selectedColor: Color,
+    normalColor: Color
+): Color = if (selected) selectedColor else normalColor
+
+@Composable
+private fun NowPlayingQualityOptionRow(
+    option: PlaybackQualityOption,
+    selectedKey: String?,
+    onSelect: (PlaybackQualityOption) -> Unit
+) {
+    val selected = option.key == selectedKey
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            // 选中状态必须暴露为语义 selected：仅靠对勾图标
+            // contentDescription 时合并语义吞掉该描述，
+            // 无障碍与测试都读不到选中行。显式 semantics 与
+            // selectable 写同一布局节点的同一属性（不产生
+            // 第二个语义节点），role 让读屏按单选行播报。
+            .semantics { this.selected = selected }
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton
+            ) { onSelect(option) }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = option.label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = nowPlayingQualityOptionFontWeight(selected),
+                color = nowPlayingQualityOptionLabelColor(
+                    selected,
+                    MaterialTheme.colorScheme.primary,
+                    MaterialTheme.colorScheme.onSurface
+                )
+            )
+            NowPlayingQualityOptionDetailText(resolveNowPlayingQualityOptionDetail(option))
+        }
+        NowPlayingQualityOptionSelectedIcon(selected)
+    }
+}
+
+@Composable
+private fun NowPlayingQualityOptionDetailText(detailText: String?) {
+    if (detailText != null) {
+        Text(
+            text = detailText,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun NowPlayingQualityOptionSelectedIcon(selected: Boolean) {
+    if (selected) {
+        Icon(
+            imageVector = Icons.Filled.Check,
+            contentDescription = stringResource(CoreCommonR.string.common_selected),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 6.dp)
+        )
     }
 }
 

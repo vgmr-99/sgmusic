@@ -74,8 +74,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -883,15 +881,18 @@ internal fun NowPlayingCoverPanel(
     playbackSourceType: PlaybackSourceType?,
     onPreviewUnavailable: () -> Unit,
     modifier: Modifier,
-    preferredSize: Dp? = null,
-    coverFlight: NowPlayingLyricsCoverFlight? = null
+    preferredSize: Dp?,
+    coverFlight: NowPlayingLyricsCoverFlight?,
+    landscape3dEnabled: Boolean,
+    edgeFeatherEnabled: Boolean?
 ) {
     val viewport = currentNowPlayingCoverViewport()
     NowPlayingCoverSizedPanel(
         owner, source, song, previewSessionKey, offlineMode,
         sharedTransitionScope, animatedVisibilityScope, showSourceBadge,
         animateSourceBadge, playbackSourceType, onPreviewUnavailable,
-        viewport, modifier, preferredSize, coverFlight
+        viewport, modifier, preferredSize, coverFlight,
+        landscape3dEnabled, edgeFeatherEnabled
     )
 }
 
@@ -912,7 +913,9 @@ private fun NowPlayingCoverSizedPanel(
     viewport: NowPlayingCoverViewport,
     modifier: Modifier,
     preferredSize: Dp?,
-    coverFlight: NowPlayingLyricsCoverFlight?
+    coverFlight: NowPlayingLyricsCoverFlight?,
+    landscape3dEnabled: Boolean,
+    edgeFeatherEnabled: Boolean?
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(modifier = modifier) {
@@ -956,6 +959,12 @@ private data class NowPlayingCoverPanelImageContent(
     val requestSizePx: Int
 )
 
+/** 单击封面才允许切歌词主视觉；长按或未注入时返回 null，退回原预览行为。 */
+internal fun resolveNowPlayingCoverTapToggle(
+    longPress: Boolean,
+    toggle: (() -> Unit)?
+): (() -> Unit)? = if (longPress) null else toggle
+
 private data class NowPlayingCoverPanelPreview(
     val song: SongItem?,
     val sessionKey: String?,
@@ -963,7 +972,7 @@ private data class NowPlayingCoverPanelPreview(
 ) {
     fun action(owner: NowPlayingCoverOwner, coverUrl: String?, longPress: Boolean): () -> Unit = {
         // 单击封面：切换歌词主视觉（由播放页注入）；未注入或长按时退回原预览行为
-        val toggle = if (!longPress) owner.onCoverTapToggleLyrics else null
+        val toggle = resolveNowPlayingCoverTapToggle(longPress, owner.onCoverTapToggleLyrics)
         if (toggle != null) {
             toggle()
         } else {

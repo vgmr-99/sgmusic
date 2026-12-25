@@ -122,6 +122,22 @@ class AppThemeRevealCaptureTest {
     }
 
     @Test
+    fun attachedHardwareAcceleratedWindowNeverFallsBackToSoftwareDrawing() = runBlocking {
+        val (activity, _) = captureHost()
+        val fallback = mock(View::class.java)
+        `when`(fallback.isHardwareAccelerated).thenReturn(true)
+        `when`(fallback.isAttachedToWindow).thenReturn(true)
+
+        assertNull(captureThemeRevealSnapshot(activity, fallback))
+
+        // 软件绘制入口先读 width/height 再分配位图；守卫命中时两者都不应
+        // 被读，证明没有进入软件 Canvas 回退（硬件位图会让它抛异常）
+        verify(fallback, never()).width
+        verify(fallback, never()).height
+        Unit
+    }
+
+    @Test
     fun stableDrawDoesNotWaitForADetachedView() = runBlocking {
         val view = mock(View::class.java)
         awaitStableDraw(view)

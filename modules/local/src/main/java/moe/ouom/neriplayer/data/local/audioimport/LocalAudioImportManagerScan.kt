@@ -391,11 +391,12 @@ private fun parseSourceLastFileName(fields: List<String>): ParsedManagedDownload
 }
 
 private fun parseManagedAlbumFileName(fields: List<String>): ParsedManagedDownloadFileName? {
-    if (fields.size != 3 || !fields[2].equals(MANAGED_DOWNLOAD_ALBUM, ignoreCase = true)) return null
+    if (fields.size != 3 || fields[2].lowercase(java.util.Locale.ROOT) !in MANAGED_DOWNLOAD_ALBUMS) return null
     return ParsedManagedDownloadFileName(title = fields[0], artist = fields[1], album = fields[2])
 }
 
-private const val MANAGED_DOWNLOAD_ALBUM = "neriplayer-download"
+// 下载根目录已改名 Timbre-Download，旧名文件仍需识别
+private val MANAGED_DOWNLOAD_ALBUMS = setOf("timbre-download", "neriplayer-download")
 
 internal fun LocalAudioImportManager.resolveParsedTitleFallback(
     currentTitle: String?,

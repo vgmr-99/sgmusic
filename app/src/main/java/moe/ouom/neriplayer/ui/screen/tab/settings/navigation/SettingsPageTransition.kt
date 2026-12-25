@@ -8,6 +8,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -31,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -48,6 +50,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassNavigationHandoff
@@ -67,6 +72,11 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.backTargetPage
 // 让设置页从被点条目「由内往外」平滑展开成整页，关闭时收拢回原处。
 internal const val SETTINGS_PAGE_ENTER_DURATION_MS = 350
 internal const val SETTINGS_PAGE_EXIT_DURATION_MS = 300
+// CONTAINER 重叠交叉淡化：新页先淡入、旧页延迟淡出，避免两页同速交叉时中段发灰/露底；
+// 缩放/位移仍走上面的 350/300，sceneAlpha 必须与这里的内容 fade 同曲线。
+internal const val SETTINGS_CONTAINER_FADE_IN_MS = 260
+internal const val SETTINGS_CONTAINER_FADE_OUT_MS = 220
+internal const val SETTINGS_CONTAINER_FADE_OUT_DELAY_MS = 100
 private val SettingsPageEnterEasing = CubicBezierEasing(0.42f, 0f, 0.22f, 1f)
 private val SettingsPageExitEasing = CubicBezierEasing(0.42f, 0f, 0.22f, 1f)
 
@@ -89,10 +99,16 @@ private fun settingsPageContentTransform(
         SettingsTransitionStyle.CONTAINER -> {
             val enterSpec = tween<Float>(durationMillis = SETTINGS_PAGE_ENTER_DURATION_MS, easing = SettingsPageEnterEasing)
             val exitSpec = tween<Float>(durationMillis = SETTINGS_PAGE_EXIT_DURATION_MS, easing = SettingsPageExitEasing)
+            val fadeInSpec = tween<Float>(durationMillis = SETTINGS_CONTAINER_FADE_IN_MS, easing = SettingsPageEnterEasing)
+            val fadeOutSpec = tween<Float>(
+                durationMillis = SETTINGS_CONTAINER_FADE_OUT_MS,
+                delayMillis = SETTINGS_CONTAINER_FADE_OUT_DELAY_MS,
+                easing = SettingsPageExitEasing
+            )
             val enterOffsetSpec = tween<IntOffset>(durationMillis = SETTINGS_PAGE_ENTER_DURATION_MS, easing = SettingsPageEnterEasing)
             val exitOffsetSpec = tween<IntOffset>(durationMillis = SETTINGS_PAGE_EXIT_DURATION_MS, easing = SettingsPageExitEasing)
-            (fadeIn(enterSpec) + scaleIn(enterSpec, initialScale = 0.85f) + slideIn(enterOffsetSpec) { offset })
-                .togetherWith(fadeOut(exitSpec) + scaleOut(exitSpec, targetScale = 0.85f) + slideOut(exitOffsetSpec) { offset })
+            (fadeIn(fadeInSpec) + scaleIn(enterSpec, initialScale = 0.85f) + slideIn(enterOffsetSpec) { offset })
+                .togetherWith(fadeOut(fadeOutSpec) + scaleOut(exitSpec, targetScale = 0.85f) + slideOut(exitOffsetSpec) { offset })
         }
         // 共享轴：真·水平推挤——新页从右缘推入 30% 宽，旧页同时向左滑出，方向感最强。
         SettingsTransitionStyle.SHARED_AXIS -> {
@@ -166,7 +182,12 @@ private fun rememberSettingsSceneChrome(
     // 圆形揭示：遮罩从被点条目圆心扩散，比缩放更"挖洞"的揭示感
     val reveal = transition.animateFloat(
         transitionSpec = {
-            if (targetState == EnterExitState.Visible) {
+            // 非圆形揭示风格不使用遮罩：瞬时到位，避免无谓动画占用转场/延迟场景清理；
+            // 仍保持 animateFloat 注册不变，只改 spec。用 snap() 而非 tween(0)：
+            // 后者在 SeekableTransitionState 里是起止同点的退化片段。
+            if (style != SettingsTransitionStyle.CIRCULAR_REVEAL) {
+                snap()
+            } else if (targetState == EnterExitState.Visible) {
                 tween(SETTINGS_PAGE_ENTER_DURATION_MS + 120, easing = SettingsPageEnterEasing)
             } else {
                 tween(SETTINGS_PAGE_EXIT_DURATION_MS, easing = SettingsPageExitEasing)
@@ -177,7 +198,10 @@ private fun rememberSettingsSceneChrome(
     // 高度缩放：离场页面向 0.32 的暗度沉底，进入页面保持全亮，强化"沉入下层"
     val dim = transition.animateFloat(
         transitionSpec = {
-            if (targetState == EnterExitState.Visible) {
+            // 非高度缩放风格不压暗：瞬时到位；仍保持 animateFloat 注册不变，只改 spec。
+            if (style != SettingsTransitionStyle.ELEVATION_SCALE) {
+                snap()
+            } else if (targetState == EnterExitState.Visible) {
                 tween(SETTINGS_PAGE_ENTER_DURATION_MS, easing = SettingsPageEnterEasing)
             } else {
                 tween(SETTINGS_PAGE_EXIT_DURATION_MS, easing = SettingsPageExitEasing)
@@ -212,14 +236,14 @@ internal fun SettingsPageTransitionHost(
     modifier: Modifier = Modifier,
     backEnabled: Boolean = false,
     onBack: () -> Unit = {},
+    transitionStyleOverride: SettingsTransitionStyle? = null,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     var displayedPage by remember { mutableStateOf(activePage) }
     var settledPage by remember { mutableStateOf(activePage) }
     val currentActivePage by rememberUpdatedState(activePage)
     val screenSize = LocalWindowInfo.current.containerSize
-    val transitionStyle by AppContainer.settingsRepo.settingsTransitionStyleFlow
-        .collectAsStateWithLifecycle(initialValue = SettingsTransitionStyle.CONTAINER)
+    val transitionStyle = rememberSettingsTransitionStyle(transitionStyleOverride)
     // 返回手势按进度拖动缩放淡入的转场；拖到上一级后松手要立刻切换显示页，否则转场会先回弹
     val pageTransition = rememberHostPredictiveBackTransition(
         targetState = displayedPage,
@@ -232,11 +256,39 @@ internal fun SettingsPageTransitionHost(
         },
         label = "settings_page_switch"
     )
-    val transitionIdle = !pageTransition.isRunning &&
-        pageTransition.currentState == pageTransition.targetState
+    // idle 只看 currentState==targetState：fraction 跑满后 currentState 才置为
+    // target，视觉段已完成；isRunning 要等 onTransitionEnd 才清，是滞后标志，
+    // 拿它做队列门闩会在收尾窗口内死锁（返回程目标场景从未挂载）
+    val transitionIdle = pageTransition.currentState == pageTransition.targetState
     // 连点时只保留最新请求，先完成当前交接，避免中断后旧场景被提前移除
     if (transitionIdle && settledPage == pageTransition.currentState && displayedPage != activePage) {
         displayedPage = activePage
+    }
+    // 转场结束不一定触发宿主重组，上面与 SideEffect 的推进都可能等不到下一次
+    // composition 而永久卡在旧页（settledPage 不更新 -> 条件永假）。用
+    // snapshotFlow 直接观察转场状态，落稳后提交 settledPage 并推进队列
+    LaunchedEffect(pageTransition) {
+        snapshotFlow {
+            Triple(pageTransition.isRunning, pageTransition.currentState, currentActivePage)
+        }.collect { (running, current, active) ->
+            if (current == pageTransition.targetState) {
+                settledPage = current
+                if (displayedPage != active) displayedPage = active
+            }
+        }
+    }
+    // 按请求键控的等待者：每个新 activePage 一个，旧的自动取消（最新请求胜出）。
+    // 常驻 snapshotFlow 的 settledPage 门闩在转场落稳 emission 丢失时会永久卡在
+    // 旧页（返回程 Storage 场景从未挂载）；这里等转场 idle 后直接推进 displayedPage
+    LaunchedEffect(activePage) {
+        // 有界兜底：400ms > 段长 350ms，正常路径先走 idle；idle 信号任何形式
+        // 丢失时超时后仍推进，避免 displayedPage 永久停在旧页
+        withTimeoutOrNull(400) {
+            snapshotFlow {
+                pageTransition.currentState == pageTransition.targetState
+            }.first { it }
+        }
+        if (displayedPage != activePage) displayedPage = activePage
     }
     pageTransition.AnimatedContent(
         modifier = modifier.fillMaxSize().clipToBounds(),
@@ -251,10 +303,25 @@ internal fun SettingsPageTransitionHost(
     ) { page ->
         val sceneAlpha = transition.animateFloat(
             transitionSpec = {
+                // 玻璃场景透明度必须与内容 fade 同曲线：CONTAINER 用交叉淡化常量，
+                // 其余风格保持 350/300。
                 if (targetState == EnterExitState.Visible) {
+                    if (transitionStyle == SettingsTransitionStyle.CONTAINER) {
+                        tween(
+                            durationMillis = SETTINGS_CONTAINER_FADE_IN_MS,
+                            easing = SettingsPageEnterEasing
+                        )
+                    } else {
+                        tween(
+                            durationMillis = SETTINGS_PAGE_ENTER_DURATION_MS,
+                            easing = SettingsPageEnterEasing
+                        )
+                    }
+                } else if (transitionStyle == SettingsTransitionStyle.CONTAINER) {
                     tween(
-                        durationMillis = SETTINGS_PAGE_ENTER_DURATION_MS,
-                        easing = SettingsPageEnterEasing
+                        durationMillis = SETTINGS_CONTAINER_FADE_OUT_MS,
+                        delayMillis = SETTINGS_CONTAINER_FADE_OUT_DELAY_MS,
+                        easing = SettingsPageExitEasing
                     )
                 } else {
                     tween(durationMillis = SETTINGS_PAGE_EXIT_DURATION_MS, easing = SettingsPageExitEasing)
@@ -314,6 +381,7 @@ internal fun PhoneSettingsPageTransitionHost(
     isolateAdvancedGlassTransitions: Boolean,
     backEnabled: Boolean,
     onBack: () -> Unit,
+    transitionStyleOverride: SettingsTransitionStyle? = null,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     // 返回手势按进度拖动同一个转场，松手后返回上一级，取消时回弹
@@ -325,8 +393,7 @@ internal fun PhoneSettingsPageTransitionHost(
         label = "settings_page_switch"
     )
     val screenSize = LocalWindowInfo.current.containerSize
-    val transitionStyle by AppContainer.settingsRepo.settingsTransitionStyleFlow
-        .collectAsStateWithLifecycle(initialValue = SettingsTransitionStyle.CONTAINER)
+    val transitionStyle = rememberSettingsTransitionStyle(transitionStyleOverride)
     pageTransition.AnimatedContent(
         modifier = Modifier.fillMaxSize(),
         transitionSpec = {
@@ -364,4 +431,23 @@ internal fun PhoneSettingsPageTransitionHost(
     LaunchedEffect(activePage) {
         SettingsTransitionOrigin.clear()
     }
+}
+
+/**
+ * transitionStyleOverride 是为可测性留的接缝：传了 override 或容器未初始化
+ * （单元测试裸 Application、安全模式）时不能读 settingsRepo——其 lazy 求值
+ * 会访问未初始化的 lateinit application 直接崩溃，此时降级默认样式。
+ */
+@Composable
+private fun rememberSettingsTransitionStyle(
+    override: SettingsTransitionStyle?
+): SettingsTransitionStyle {
+    val stored by remember(override == null) {
+        if (override == null && AppContainer.isInitialized()) {
+            AppContainer.settingsRepo.settingsTransitionStyleFlow
+        } else {
+            flowOf(SettingsTransitionStyle.CONTAINER)
+        }
+    }.collectAsStateWithLifecycle(initialValue = SettingsTransitionStyle.CONTAINER)
+    return override ?: stored
 }

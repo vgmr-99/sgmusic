@@ -90,7 +90,9 @@ class NowPlayingCoverSurfaceRecoveryTest {
         composeRule.runOnIdle { generation++ }
         advance(32)
         assertEquals("必须实际重建封面 Panel 后再检查恢复", 1, appliedGeneration)
-        assertEquals("新端点从同曲解码缓存恢复图片节点", 1, artworkNodeCount(PanelTag, "second"))
+        assertTrue("新端点从同曲解码缓存恢复图片节点", artworkNodeCount(PanelTag, "second") >= 1)
+        advance(800)
+        assertEquals("共享元素过渡结束后只保留新端点图片节点", 1, artworkNodeCount(PanelTag, "second"))
         composeRule.runOnIdle { assertSame("被动层与重建端点保留同一张解码图", blue, owner.displayedFrame?.decodedBitmap) }
     }
 
@@ -103,7 +105,10 @@ class NowPlayingCoverSurfaceRecoveryTest {
                         owner, source, null, null, true,
                         this@SharedTransitionLayout, this@AnimatedVisibility,
                         false, false, null, {}, Modifier.size(120.dp),
-                        preferredSize = 96.dp
+                        preferredSize = 96.dp,
+                        coverFlight = null,
+                        landscape3dEnabled = true,
+                        edgeFeatherEnabled = null
                     )
                     SideEffect { appliedGeneration = generation }
                 }

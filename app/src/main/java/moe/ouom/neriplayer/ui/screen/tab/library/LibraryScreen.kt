@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
@@ -250,6 +251,7 @@ fun LibraryScreen(
     val vm: LibraryViewModel = viewModel()
     val ui by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val composeResources = LocalResources.current
     val defaultPlaylistName = stringResource(CoreCommonR.string.library_create_playlist_default)
     val localPlaylistRepo = remember(context) {
         LocalPlaylistRepository.getInstance(context)
@@ -610,7 +612,7 @@ fun LibraryScreen(
                 scope.launch { pagerState.animateScrollToPage(fixedTabs.indexOf(LibraryTab.LOCAL)) }
                 android.widget.Toast.makeText(
                     context,
-                    context.getString(CoreCommonR.string.link_playlist_import_success, count),
+                    composeResources.getString(CoreCommonR.string.link_playlist_import_success, count),
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }

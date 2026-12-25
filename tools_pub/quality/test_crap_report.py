@@ -171,6 +171,35 @@ class CrapReportTest(unittest.TestCase):
         result = self.run_report(method("scan", 1, 2))
         self.assertEqual(2, result.returncode, result.stderr)
 
+    def test_repository_method_scopes_reference_existing_source_methods(self):
+        # 方法搬到新文件后 scope 若未跟上，verifyCrap 会以 exit 2 报错而非超标
+        root = Path(__file__).resolve().parents[2]
+        scope = json.loads((root / "config/quality/crap-scope.json").read_text())
+        source_roots = [root / "app/src/main/java"] + [
+            root / "modules" / line.strip().lstrip(":").replace(":", "/") / "src/main/java"
+            for line in (root / "gradle/owned-modules.txt").read_text().splitlines()
+            if line.strip()
+        ]
+        generated = {"<init>", "<clinit>", "invokeSuspend", "emit"}
+        for rule in scope.get("method_scopes", []):
+            sources = [base / rule["source"] for base in source_roots
+                       if (base / rule["source"]).is_file()]
+            self.assertEqual(1, len(sources), rule["source"])
+            text = sources[0].read_text(encoding="utf-8")
+            for name in rule["methods"]:
+                base_name = name.split("$")[0].split("-")[0]
+                if base_name in generated or base_name.startswith("measure"):
+                    continue
+                candidates = [base_name]
+                if base_name.startswith(("get", "set")) and len(base_name) > 3:
+                    candidates.append(base_name[3].lower() + base_name[4:])
+                if base_name.startswith("is") and len(base_name) > 2:
+                    candidates.append(base_name[2].lower() + base_name[3:])
+                self.assertTrue(
+                    any(candidate in text for candidate in candidates),
+                    f"{rule['source']}: scoped method {name} not found in source",
+                )
+
 
 def method(name, complexity, covered, descriptor="()V"):
     return (f'<method name="{name}" desc="{descriptor}" line="2">'

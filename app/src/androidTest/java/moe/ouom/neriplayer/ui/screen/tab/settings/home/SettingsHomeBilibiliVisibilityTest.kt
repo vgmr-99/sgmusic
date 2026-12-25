@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -78,6 +79,11 @@ class SettingsHomeBilibiliVisibilityTest {
                     }
                 }
             }
+            // 提示经 LazyAnimatedVisibility 退出动画（shrink 200ms）才离开语义树，
+            // 且 collectAsState 重组滞后于仓库 Flow；先等节点真正消失再断言，不放宽断言本身
+            composeRule.waitUntil(5000) {
+                composeRule.onAllNodesWithText(hiddenNotice).fetchSemanticsNodes().isEmpty()
+            }
             composeRule.onNodeWithText(hiddenNotice).assertDoesNotExist()
             composeRule.onNodeWithText(label).performScrollTo().performClick()
             composeRule.waitUntil(5000) { !runBlocking { repository.homeCardBilibiliFlow.first() } }
@@ -86,6 +92,11 @@ class SettingsHomeBilibiliVisibilityTest {
 
             composeRule.onNodeWithText(label).performScrollTo().performClick()
             composeRule.waitUntil(5000) { runBlocking { repository.homeCardBilibiliFlow.first() } }
+            // 提示经 LazyAnimatedVisibility 退出动画（shrink 200ms）才离开语义树，
+            // 且 collectAsState 重组滞后于仓库 Flow；先等节点真正消失再断言，不放宽断言本身
+            composeRule.waitUntil(5000) {
+                composeRule.onAllNodesWithText(hiddenNotice).fetchSemanticsNodes().isEmpty()
+            }
             composeRule.onNodeWithText(hiddenNotice).assertDoesNotExist()
             assertTrue(runBlocking { repository.homeCardBilibiliFlow.first() })
         } finally {

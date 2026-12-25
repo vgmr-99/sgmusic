@@ -3,7 +3,8 @@
   与 docs/assets/icon-w1.svg 几何参数一致的可缩放版本。
   原 splash_logo.png 的唱片纹路在 512px 源图里只有约 2px，缩到 132dp 后
   下采样会出现锯齿；矢量图在最终显示尺寸上抗锯齿渲染，暗色背景下不再有锐化感。
-  注意：小组件占位图与系统启动图使用 <bitmap>，只能继续用 PNG。
+  小组件专辑图占位（布局 android:src 与 RemoteViews 回退 setImageViewResource）
+  直接使用本矢量图；ic_neriplayer_round 的 <bitmap> PNG 仅保留给进程内位图渲染。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="512dp"

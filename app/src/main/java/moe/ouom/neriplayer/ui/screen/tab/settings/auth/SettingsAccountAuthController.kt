@@ -17,6 +17,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.platform.auth.GenericCookieAuthRepository
 import moe.ouom.neriplayer.ui.viewmodel.auth.BiliAuthEvent
 import moe.ouom.neriplayer.ui.viewmodel.auth.BiliAuthViewModel
 import moe.ouom.neriplayer.ui.viewmodel.auth.YouTubeAuthEvent
@@ -47,12 +48,93 @@ internal class SettingsAuthDialogState(
     var genericSheetPlatform by mutableStateOf<SettingsAccountPlatform?>(null)
 }
 
+/** 通用平台 cookie 仓库端口：控制器只依赖这三个动作，便于单测注入假仓库。 */
+internal interface GenericCookieRepositoryPort {
+    fun hasRequiredCookies(cookies: Map<String, String>): Boolean
+    fun mergeCookies(cookies: Map<String, String>)
+    fun clear()
+}
+
+private class GenericCookieAuthRepositoryPort(
+    private val repository: GenericCookieAuthRepository
+) : GenericCookieRepositoryPort {
+    override fun hasRequiredCookies(cookies: Map<String, String>): Boolean =
+        repository.hasRequiredCookies(cookies)
+
+    override fun mergeCookies(cookies: Map<String, String>) {
+        repository.mergeCookies(cookies)
+    }
+
+    override fun clear() {
+        repository.clear()
+    }
+}
+
+/**
+ * 按平台挑选通用 cookie 仓库；非通用平台（网易云 / B站 / YouTube）返回 null。
+ * 仓库以 supplier 形式传入，选中时才构造，避免无谓触碰 AppContainer 的懒加载仓库。
+ */
+internal fun <T> selectGenericCookieRepository(
+    platform: SettingsAccountPlatform,
+    qqMusic: () -> T,
+    kugou: () -> T,
+    kuwo: () -> T,
+    qishui: () -> T
+): T? = when (platform) {
+    SettingsAccountPlatform.QqMusic -> qqMusic()
+    SettingsAccountPlatform.Kugou -> kugou()
+    SettingsAccountPlatform.Kuwo -> kuwo()
+    SettingsAccountPlatform.Qishui -> qishui()
+    else -> null
+}
+
+private fun appGenericCookieRepository(
+    platform: SettingsAccountPlatform
+): GenericCookieRepositoryPort? = selectGenericCookieRepository(
+    platform,
+    qqMusic = { GenericCookieAuthRepositoryPort(AppContainer.qqCookieRepo) },
+    kugou = { GenericCookieAuthRepositoryPort(AppContainer.kugouCookieRepo) },
+    kuwo = { GenericCookieAuthRepositoryPort(AppContainer.kuwoCookieRepo) },
+    qishui = { GenericCookieAuthRepositoryPort(AppContainer.qishuiCookieRepo) }
+)
+
+/** 解析粘贴的 cookie（支持 JSON 与 k=v; 分号格式），解析失败返回空 map。 */
+internal fun parseGenericCookieMap(raw: String): Map<String, String> {
+    val text = raw.trim()
+    if (text.isEmpty()) return emptyMap()
+    return if (text.startsWith("{")) {
+        parseJsonGenericCookieMap(text)
+    } else {
+        parseSemicolonGenericCookieMap(text)
+    }
+}
+
+private fun parseJsonGenericCookieMap(text: String): Map<String, String> =
+    runCatching {
+        val obj = org.json.JSONObject(text)
+        buildMap { for (key in obj.keys()) put(key, obj.optString(key)) }
+    }.getOrDefault(emptyMap())
+
+private fun parseSemicolonGenericCookieMap(text: String): Map<String, String> =
+    buildMap {
+        for (pair in text.split(";")) {
+            val idx = pair.indexOf('=')
+            if (idx <= 0) continue
+            val key = pair.substring(0, idx).trim()
+            val value = pair.substring(idx + 1).trim()
+            if (key.isNotEmpty() && value.isNotEmpty()) put(key, value)
+        }
+    }
+
 internal class SettingsAccountAuthController(
     val neteaseVm: NeteaseAuthViewModel,
     val biliVm: BiliAuthViewModel,
     val youtubeVm: YouTubeAuthViewModel,
     val dialogs: SettingsAuthDialogState,
-    private val onInlineMessageChange: State<(UiText?) -> Unit>
+    private val onInlineMessageChange: State<(UiText?) -> Unit>,
+    private val genericCookieRepository: (
+        SettingsAccountPlatform
+    ) -> GenericCookieRepositoryPort? = ::appGenericCookieRepository
 ) {
     val actions = SettingsAccountAuthActions(this)
 
@@ -154,37 +236,14 @@ internal class SettingsAccountAuthController(
     }
 
     /** 解析粘贴的 cookie（支持 JSON 与 k=v; 分号格式），解析失败返回空 map */
-    fun parseGenericCookie(raw: String): Map<String, String> {
-        val text = raw.trim()
-        if (text.isEmpty()) return emptyMap()
-        if (text.startsWith("{")) {
-            return runCatching {
-                val obj = org.json.JSONObject(text)
-                buildMap { for (key in obj.keys()) put(key, obj.optString(key)) }
-            }.getOrDefault(emptyMap())
-        }
-        return buildMap {
-            for (pair in text.split(";")) {
-                val idx = pair.indexOf('=')
-                if (idx <= 0) continue
-                val key = pair.substring(0, idx).trim()
-                val value = pair.substring(idx + 1).trim()
-                if (key.isNotEmpty() && value.isNotEmpty()) put(key, value)
-            }
-        }
-    }
+    fun parseGenericCookie(raw: String): Map<String, String> =
+        parseGenericCookieMap(raw)
 
     /** Cookie 导入：写库并返回是否成功（需包含该平台的有效登录凭证才算成功） */
     fun importGenericCookies(platform: SettingsAccountPlatform, raw: String): Boolean {
         val cookies = parseGenericCookie(raw)
         if (cookies.isEmpty()) return false
-        val repo = when (platform) {
-            SettingsAccountPlatform.QqMusic -> AppContainer.qqCookieRepo
-            SettingsAccountPlatform.Kugou -> AppContainer.kugouCookieRepo
-            SettingsAccountPlatform.Kuwo -> AppContainer.kuwoCookieRepo
-            SettingsAccountPlatform.Qishui -> AppContainer.qishuiCookieRepo
-            else -> null
-        } ?: return false
+        val repo = genericCookieRepository(platform) ?: return false
         if (!repo.hasRequiredCookies(cookies)) return false
         repo.mergeCookies(cookies)
         return true
@@ -201,14 +260,7 @@ internal class SettingsAccountAuthController(
 
     fun logoutGeneric(platform: SettingsAccountPlatform) {
         dialogs.genericSavedPlatform = null
-        val repo = when (platform) {
-            SettingsAccountPlatform.QqMusic -> AppContainer.qqCookieRepo
-            SettingsAccountPlatform.Kugou -> AppContainer.kugouCookieRepo
-            SettingsAccountPlatform.Kuwo -> AppContainer.kuwoCookieRepo
-            SettingsAccountPlatform.Qishui -> AppContainer.qishuiCookieRepo
-            else -> null
-        }
-        repo?.clear()
+        genericCookieRepository(platform)?.clear()
     }
 
     fun dismissNeteaseSheet() { dialogs.showNeteaseSheet = false }

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.component.playback
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -60,12 +61,15 @@ class NeriMiniPlayerComposeTest {
         tabletControls: MiniPlayerTabletControls? = null
     ) {
         composeRule.setContent {
+            // 宽度必须由父容器约束给出：NeriMiniPlayer 根节点 fillMaxWidth 在前，
+            // modifier 链上的 width 会被父约束上限钳掉，分档永远停在 Full
+            Box(if (width != null) Modifier.width(width) else Modifier) {
             NeriMiniPlayer(
                 title = "Song Title",
                 artist = "Song Artist",
                 coverUrl = coverUrl,
                 isPlaying = isPlaying,
-                modifier = (if (width != null) Modifier.width(width) else Modifier).testTag("mini"),
+                modifier = Modifier.testTag("mini"),
                 playPauseEnabled = playPauseEnabled,
                 onPlayPause = { events += "playPause" },
                 onPrevious = { events += "previous" },
@@ -74,6 +78,7 @@ class NeriMiniPlayerComposeTest {
                 enableBlur = false,
                 tabletControls = tabletControls
             )
+            }
         }
     }
 

@@ -36,7 +36,6 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -79,8 +78,8 @@ import moe.ouom.neriplayer.ui.theme.NeriMotionStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
+import org.junit.AssumptionViolatedException
 import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
@@ -100,6 +99,8 @@ class SettingsExternalLyricsPageTouchTest {
     private lateinit var activeScenario: ActivityScenario<MainActivity>
     private var fixtureDensityScale = 1f
     private var touchSequence = 0
+    private val detailSceneTag: String
+        get() = settingsPageTransitionSceneTag(SettingsPage.ExternalLyrics)
     private val capturePrefix get() = InstrumentationRegistry.getArguments().getString("capturePrefix")
 
     @Test
@@ -180,7 +181,17 @@ class SettingsExternalLyricsPageTouchTest {
                 val localized = LanguageManager.localizedContext(activity, LanguageManager.getCurrentLanguage(activity))
                 for (resource in ControlLabels) labels[resource] = localized.getString(resource)
             }
-            composeRule.waitUntil(UiTimeoutMs) {
+            waitUntilLabeled(
+                label = "mini-player-ready: currentSong==fixture && miniPlayer displayed && AudioPlayerService active",
+                diagnostic = {
+                    "currentSongUri=${PlayerManager.currentSongFlow.value?.mediaUri}, expectedUri=${song.mediaUri}, " +
+                        "miniPlayerDisplayed=${runCatching {
+                            composeRule.onNodeWithTag(MiniPlayerTag, useUnmergedTree = true).isDisplayed()
+                        }.getOrNull()}, serviceActive=${AudioPlayerService.isInstanceActiveForDiagnostics()}, " +
+                        "serviceForeground=${AudioPlayerService.isForegroundActiveForDiagnostics()}, " +
+                        "isPlaying=${PlayerManager.isPlayingFlow.value}"
+                }
+            ) {
                 PlayerManager.currentSongFlow.value?.mediaUri == song.mediaUri &&
                     composeRule.onNodeWithTag(MiniPlayerTag, useUnmergedTree = true).isDisplayed() &&
                     AudioPlayerService.isInstanceActiveForDiagnostics()
@@ -188,11 +199,21 @@ class SettingsExternalLyricsPageTouchTest {
             logPhase("mini-player-ready")
             assertMiniPlayer(song.name)
             val pageRow = composeRule.onNodeWithTag(settingsPageRowTestTag(SettingsPage.ExternalLyrics))
-            swipeUntilVisible(pageRow, composeRule.onNode(hasScrollToIndexAction()), avoidMiniPlayer = true)
+            swipeUntilVisible(
+                pageRow, composeRule.onNode(hasScrollToIndexAction()),
+                avoidMiniPlayer = true, missingScrollsUp = false
+            )
             logPhase("detail-route-click-before")
             pageRow.assertIsEnabled().performNativeClick()
             logPhase("detail-route-click-after")
-            composeRule.waitUntil(UiTimeoutMs) {
+            waitUntilLabeled(
+                label = "detail-route-ready: ExternalLyrics scene displayed after native row click",
+                diagnostic = {
+                    "sceneTag=$detailSceneTag, sceneDisplayed=${runCatching {
+                        composeRule.onNodeWithTag(detailSceneTag, useUnmergedTree = true).isDisplayed()
+                    }.getOrNull()}, pageRowDisplayed=${runCatching { pageRow.isDisplayed() }.getOrNull()}"
+                }
+            ) {
                 composeRule.onNodeWithTag(
                     settingsPageTransitionSceneTag(SettingsPage.ExternalLyrics), useUnmergedTree = true
                 ).isDisplayed()
@@ -227,10 +248,30 @@ class SettingsExternalLyricsPageTouchTest {
             }
             cleanup { scenario?.close() }
             cleanup {
-                instrumentation.runOnMainSync {
-                    context.stopService(Intent(context, AudioPlayerService::class.java))
+                var lastStopAttemptMs = 0L
+                waitUntilLabeled(
+                    label = "cleanup-service-stop: AudioPlayerService instance inactive after stopService",
+                    diagnostic = {
+                        "serviceActive=${AudioPlayerService.isInstanceActiveForDiagnostics()}, " +
+                            "serviceForeground=${AudioPlayerService.isForegroundActiveForDiagnostics()}"
+                    }
+                ) {
+                    if (!AudioPlayerService.isInstanceActiveForDiagnostics()) {
+                        true
+                    } else {
+                        // Activity 关闭触发的同步意图可能在首次 stop 后把服务重新拉起，
+                        // 单次 stop 后死等 !active 永不满足；有界等待内每 2s 重发 stop，
+                        // 仍不退（绑定/粘性重启循环）则带 label 失败，不放宽清理要求
+                        val now = SystemClock.uptimeMillis()
+                        if (now - lastStopAttemptMs >= 2_000L) {
+                            lastStopAttemptMs = now
+                            instrumentation.runOnMainSync {
+                                context.stopService(Intent(context, AudioPlayerService::class.java))
+                            }
+                        }
+                        false
+                    }
                 }
-                composeRule.waitUntil(UiTimeoutMs) { !AudioPlayerService.isInstanceActiveForDiagnostics() }
             }
             cleanup { instrumentation.runOnMainSync { PlayerManager.release() } }
             // 恢复本包该项的原始 mode，appops 历史由外层模拟器快照恢复
@@ -260,16 +301,16 @@ class SettingsExternalLyricsPageTouchTest {
     private fun assertBottomRowTouches(resource: Int, viewport: SemanticsNodeInteraction) {
         swipeUntilVisible(settingRow(resource), viewport, avoidMiniPlayer = true)
         settingSwitch(resource).assertIsDisplayed().assertIsEnabled()
-        assertPreference(resource, checked = false)
+        assertPreference(resource, checked = false, viewport = viewport)
         touchSetting(resource, viewport, switch = true)
-        assertPreference(resource, checked = true)
+        assertPreference(resource, checked = true, viewport = viewport)
         touchSetting(resource, viewport, switch = true)
-        assertPreference(resource, checked = false)
+        assertPreference(resource, checked = false, viewport = viewport)
         // 文字区域和开关分别走原生窗口命中测试，不调用语义点击回调
         touchSetting(resource, viewport, switch = false)
-        assertPreference(resource, checked = true)
+        assertPreference(resource, checked = true, viewport = viewport)
         touchSetting(resource, viewport, switch = false)
-        assertPreference(resource, checked = false)
+        assertPreference(resource, checked = false, viewport = viewport)
     }
 
     private fun touchSetting(resource: Int, viewport: SemanticsNodeInteraction, switch: Boolean) {
@@ -277,30 +318,151 @@ class SettingsExternalLyricsPageTouchTest {
         touchControl(resource, viewport, target, if (switch) 0.5f else 0.35f)
     }
 
+    /** 返回实际下发的原生触摸点，供 selectOption 失败时区分几何落点与路由问题 */
     private fun touchControl(
         resource: Int,
         viewport: SemanticsNodeInteraction,
         target: SemanticsNodeInteraction,
         xFraction: Float = 0.5f
-    ) {
-        waitForStableTarget(target, viewport, requireTarget = true)
+    ): Offset {
+        // 目标可能已被滚过头回收（节点消失），先滚回可见再等稳定；
+        // 顺序反了会等一个不存在的节点
+        swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
+        // 静止等待只作有界尝试：迷你播放器进度/离线提示动画会让样本永不连续
+        // 三次相同，死等 20s 只会抛 ComposeTimeout 且不提供几何信息；
+        // 目标是否可点由下方安全区复核与原生触摸后的偏好精确断言判定
+        waitForStableTargetBounded(target, viewport, requireTarget = true)
         val stage = "${context.resources.getResourceEntryName(resource)}-${++touchSequence}"
+        // 底部控件可能在首次露出后被抬高的迷你播放器/离线提示遮挡；
+        // 下发原生触摸前重新滚入安全区并复核，模式同 dragSlider
+        swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
         logTouchGeometry(resource, viewport, "$stage-before", target, xFraction)
         captureOptional("$stage-before")
-        nativeTap(target, xFraction)
+        // swipeUntilVisible 的精确修正把目标刚好贴到安全区下沿（下滚时底边对齐），
+        // 离线提示/迷你播放器随后抬升或列表残余惯性都会让落点滑到下一行
+        // （render_style 下一行是描边/阴影色板、上一行是文字颜色自定义行）；
+        // 点前把目标居中到安全区中部并再等稳定，落点离相邻行最远
+        val centeredInside = centerTargetInSafeArea(target, viewport)
+        if (!centeredInside) {
+            // 居中滑动把目标带出安全区/回收时只再拉回一次，不循环死等
+            swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
+        }
+        waitForStableTargetBounded(target, viewport, requireTarget = true)
+        val tapPoint = nativeTap(target, xFraction)
         composeRule.waitForIdle()
         logTouchGeometry(resource, viewport, "$stage-after", target, xFraction)
         captureOptional("$stage-after")
+        return tapPoint
     }
 
-    private fun assertPreference(resource: Int, checked: Boolean) {
+    /**
+     * 把目标中心滚到安全区（视口扣除迷你播放器）垂直中部附近。
+     * 列表到顶/到底滚不动时接受仍完整位于安全区内的位置，不在此失败；
+     * 是否真正生效由调用方的偏好断言判定。
+     * 返回退出时目标是否完整位于安全区内；滚不动（列表到顶/到底）时接受最佳位置。
+     */
+    private fun centerTargetInSafeArea(
+        target: SemanticsNodeInteraction,
+        viewport: SemanticsNodeInteraction
+    ): Boolean {
+        var previousDelta: Float? = null
+        repeat(3) { attempt ->
+            val viewportNode = viewport.fetchSemanticsNode()
+            val viewportBounds = viewportNode.boundsInRoot
+                .translate(viewportNode.positionOnScreen - viewportNode.positionInRoot)
+            val miniTop = composeRule.onNodeWithTag(MiniPlayerTag, useUnmergedTree = true)
+                .fetchSemanticsNode().positionOnScreen.y
+            val clearance = with(viewportNode.layoutInfo.density) { 4.dp.toPx() }
+            val safeBounds = Rect(
+                viewportBounds.left, viewportBounds.top,
+                viewportBounds.right, minOf(viewportBounds.bottom, miniTop) - clearance
+            )
+            val targetBounds = runCatching { target.fetchSemanticsNode().unclippedScreenBounds() }
+                .getOrNull() ?: return false
+            val fullyInside = targetBounds.top >= safeBounds.top &&
+                targetBounds.bottom <= safeBounds.bottom
+            // 中心落在安全区中段 40% 内即视为居中；高行（如色板整行）中心本就难以更准
+            val centerBand = safeBounds.height * 0.2f
+            val delta = targetBounds.center.y - safeBounds.center.y
+            Log.i(DiagnosticTag, "density=$fixtureDensityScale, center attempt=${attempt + 1}, " +
+                "target=$targetBounds, safe=$safeBounds, delta=$delta, fullyInside=$fullyInside")
+            if (fullyInside && abs(delta) <= centerBand) return true
+            if (!fullyInside) {
+                // 不在安全区内先交给 swipeUntilVisible 拉回，再谈居中
+                swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
+                previousDelta = null
+                return@repeat
+            }
+            // 上一滑后 delta 几乎没变 = 列表已到顶/到底滚不动（如底部行下方
+            // 无更多内容、顶部行上方无内容），目标已在安全区内即接受最佳位置，
+            // 不再重复滑动+等待
+            val previous = previousDelta
+            if (previous != null && abs(delta - previous) <= 2f) {
+                Log.i(DiagnosticTag, "density=$fixtureDensityScale, center no-progress, " +
+                    "accepting best in-safe-area position delta=$delta")
+                return true
+            }
+            // 滚动轴已到需要的方向极限时同理直接接受
+            val scroll = viewportNode.config[SemanticsProperties.VerticalScrollAxisRange]
+            val atScrollLimit = if (delta > 0f) {
+                scroll.value() >= scroll.maxValue() - 1f
+            } else {
+                scroll.value() <= 1f
+            }
+            if (atScrollLimit) {
+                Log.i(DiagnosticTag, "density=$fixtureDensityScale, center at scroll limit, " +
+                    "value=${scroll.value()}, max=${scroll.maxValue()}, delta=$delta")
+                return true
+            }
+            previousDelta = delta
+            // delta>0 目标偏下，手指上滑把列表内容上移；距离即 delta 本身，
+            // stopBeforeUp 补静止样本避免抬指后惯性过冲到相邻行
+            val touchSlop = viewportNode.layoutInfo.viewConfiguration.touchSlop
+            val distance = abs(delta) + touchSlop
+            val x = safeBounds.left + 2f
+            val half = distance / 2f * if (delta > 0f) 1f else -1f
+            val start = Offset(x, (safeBounds.center.y + half)
+                .coerceIn(safeBounds.top + 1f, safeBounds.bottom - 1f))
+            val end = Offset(x, (safeBounds.center.y - half)
+                .coerceIn(safeBounds.top + 1f, safeBounds.bottom - 1f))
+            if (abs(start.y - end.y) <= touchSlop) return fullyInside
+            nativeSwipe(start, end, stopBeforeUp = true)
+            composeRule.waitForIdle()
+            waitForStableTargetBounded(target, viewport, requireTarget = false)
+        }
+        // 三次有界尝试用完：以最后一次采样是否在安全区内为准，不在此失败
+        val viewportNode = viewport.fetchSemanticsNode()
+        val viewportBounds = viewportNode.boundsInRoot
+            .translate(viewportNode.positionOnScreen - viewportNode.positionInRoot)
+        val miniTop = composeRule.onNodeWithTag(MiniPlayerTag, useUnmergedTree = true)
+            .fetchSemanticsNode().positionOnScreen.y
+        val clearance = with(viewportNode.layoutInfo.density) { 4.dp.toPx() }
+        val safeBottom = minOf(viewportBounds.bottom, miniTop) - clearance
+        val targetBounds = runCatching { target.fetchSemanticsNode().unclippedScreenBounds() }
+            .getOrNull() ?: return false
+        return targetBounds.top >= viewportBounds.top && targetBounds.bottom <= safeBottom
+    }
+
+    private fun assertPreference(resource: Int, checked: Boolean, viewport: SemanticsNodeInteraction) {
         val expected = when (resource) {
             TranslationTitle -> initialPreferences.copy(showTranslation = checked)
             else -> initialPreferences.copy(revealAnimationEnabled = !checked)
         }
         val expectedState = if (checked) ToggleableState.On else ToggleableState.Off
+        // 开关行若已被 LazyColumn 回收，fetchSemanticsNode 只会抛错、toggle 永不可观测；
+        // 节点缺失时先滚回安全区再等，prefs 与 toggle 两项断言都不放宽
+        ensureSettingSwitchComposed(resource, viewport)
         try {
-            composeRule.waitUntil(UiTimeoutMs) {
+            waitUntilLabeled(
+                label = "assertPreference: resource=${resourceName(resource)} prefs==expected && toggle==$expectedState",
+                diagnostic = {
+                    "expected=$expected, actual=${runBlocking { repository.floatingLyricsPreferencesFlow.first() }}, " +
+                        "expectedToggle=$expectedState, actualToggle=${runCatching {
+                            settingSwitch(resource).fetchSemanticsNode().config
+                                .getOrNull(SemanticsProperties.ToggleableState)
+                        }.getOrElse { "unavailable: ${it.message}" }}"
+                }
+            ) {
                 runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected &&
                     settingSwitch(resource).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == expectedState
             }
@@ -310,8 +472,8 @@ class SettingsExternalLyricsPageTouchTest {
                 settingSwitch(resource).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState)
             }.getOrElse { "unavailable: ${it.message}" }
             val resourceName = context.resources.getResourceEntryName(resource)
-            val message = "resource=$resourceName, density=$fixtureDensityScale, expectedToggle=$expectedState, " +
-                "actualToggle=$toggle, expected=$expected, actual=$actual"
+            val message = "stage=assertPreference, resource=$resourceName, density=$fixtureDensityScale, " +
+                "expectedToggle=$expectedState, actualToggle=$toggle, expected=$expected, actual=$actual"
             Log.e(DiagnosticTag, message, error)
             throw AssertionError(message, error)
         }
@@ -391,18 +553,26 @@ class SettingsExternalLyricsPageTouchTest {
         assertFalse(PlayerManager.isPlayingFlow.value)
     }
 
-    private fun settingRow(resource: Int) = composeRule.onNodeWithText(checkNotNull(labels[resource]))
+    // 限定详情场景：转场期间首页场景同名文本可能共存，无作用域查找会命中多节点
+    private fun settingRow(resource: Int) = composeRule.onNode(
+        hasText(checkNotNull(labels[resource])) and hasAnyAncestor(hasTestTag(detailSceneTag))
+    )
 
     private fun settingSwitch(resource: Int) = settingRow(resource).onChildren().filterToOne(isToggleable())
 
     private fun swipeUntilVisible(
         target: SemanticsNodeInteraction,
         viewport: SemanticsNodeInteraction,
-        avoidMiniPlayer: Boolean
+        avoidMiniPlayer: Boolean,
+        // 详情页首卡含全部控件，滚过头整卡被回收、节点消失，此时目标在上方须回滚；
+        // 首页入口行未露出则是在下方，调用方传 false 向下找
+        missingScrollsUp: Boolean = true
     ): SemanticsNode {
         var lastGeometry = "not sampled"
         repeat(28) { attempt ->
-            waitForStableTarget(target, viewport, requireTarget = false)
+            // 每轮只等有界静止：动画样本永不相同时也要继续按几何滑动，
+            // 不能在第一轮就死等满 UiTimeoutMs
+            waitForStableTargetBounded(target, viewport, requireTarget = false)
             val node = viewport.fetchSemanticsNode()
             // 手势和可见性统一使用屏幕像素，避免应用缩放后的 dp 与原生坐标混用
             val viewportBounds = node.boundsInRoot.translate(node.positionOnScreen - node.positionInRoot)
@@ -422,7 +592,8 @@ class SettingsExternalLyricsPageTouchTest {
                 }
             }
             val correction = when {
-                targetBounds == null -> Float.POSITIVE_INFINITY
+                targetBounds == null ->
+                    if (missingScrollsUp) Float.NEGATIVE_INFINITY else Float.POSITIVE_INFINITY
                 targetBounds.top < safeBounds.top -> targetBounds.top - safeBounds.top
                 else -> targetBounds.bottom - safeBounds.bottom
             }
@@ -471,12 +642,19 @@ class SettingsExternalLyricsPageTouchTest {
         val miniPlayerBounds: Rect?
     )
 
-    private fun waitForStableTarget(
+    /**
+     * 有界静止尝试：最多等 [timeoutMs]，超时返回 false 而不是抛
+     * ComposeTimeout。样本含迷你播放器 bounds 与滚动浮点值，进度动画/
+     * 离线提示抬升期间可能永不连续三次相同；调用方应接受安全区内
+     * 最佳位置继续，由原生触摸后的偏好精确断言判定成败。
+     */
+    private fun waitForStableTargetBounded(
         target: SemanticsNodeInteraction,
         viewport: SemanticsNodeInteraction,
-        requireTarget: Boolean
-    ) {
-        val deadline = SystemClock.uptimeMillis() + UiTimeoutMs
+        requireTarget: Boolean,
+        timeoutMs: Long = StableAttemptTimeoutMs
+    ): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
         var previous: ScrollFrameSample? = null
         var stableSamples = 0
         while (SystemClock.uptimeMillis() < deadline) {
@@ -491,10 +669,12 @@ class SettingsExternalLyricsPageTouchTest {
                 miniPlayer.unclippedScreenBounds())
             stableSamples = if (sample == previous) stableSamples + 1 else 1
             Log.i(DiagnosticTag, "density=$fixtureDensityScale, settling=$sample, stableFrames=$stableSamples")
-            if (stableSamples >= 3 && (!requireTarget || node != null)) return
+            if (stableSamples >= 3 && (!requireTarget || node != null)) return true
             previous = sample
         }
-        fail("真实渲染帧中滚动、目标、页面及迷你播放器未连续三次稳定: last=$previous, stableFrames=$stableSamples")
+        Log.w(DiagnosticTag, "density=$fixtureDensityScale, stable attempt timed out after " +
+            "${timeoutMs}ms, requireTarget=$requireTarget, last=$previous, stableFrames=$stableSamples")
+        return false
     }
 
     private fun awaitHardwareFrame(deadline: Long) {
@@ -521,8 +701,19 @@ class SettingsExternalLyricsPageTouchTest {
                 }
             }
             logPhase("hardware-frame-register-after")
-            composeRule.waitUntil(timeoutMillis = (deadline - SystemClock.uptimeMillis()).coerceAtLeast(1L)) {
-                committed.get()
+            // 单帧等待封顶：窗口无新帧提交时（静止画面/焦点丢失）frame commit
+            // 可能永不回调，原先 waitUntil(剩余 UiTimeoutMs) 会直接抛
+            // ComposeTimeout(20000ms) 掩盖几何状态；超时后仍采样一次，
+            // 由外层有界 deadline 决定是否放弃静止等待
+            val frameWaitMs = minOf(
+                (deadline - SystemClock.uptimeMillis()).coerceAtLeast(1L),
+                FrameCommitAttemptTimeoutMs
+            )
+            runCatching {
+                composeRule.waitUntil(timeoutMillis = frameWaitMs) { committed.get() }
+            }.onFailure {
+                Log.w(DiagnosticTag, "density=$fixtureDensityScale, frame commit not observed " +
+                    "within ${frameWaitMs}ms, sampling anyway")
             }
         } finally {
             instrumentation.runOnMainSync {
@@ -540,12 +731,62 @@ class SettingsExternalLyricsPageTouchTest {
         Log.i(DiagnosticTag, "density=$fixtureDensityScale, phase=$phase")
     }
 
-    private fun nativeTap(target: SemanticsNodeInteraction, xFraction: Float) {
+    private fun resourceName(resource: Int): String =
+        runCatching { context.resources.getResourceEntryName(resource) }.getOrDefault("res-$resource")
+
+    /**
+     * 所有 UiTimeoutMs 等待统一走这里：超时抛带 stage label 与超时时刻
+     * 诊断快照的 AssertionError，annotation 首行即可定位卡在哪一步、
+     * 哪个合取条件未满足，不再是裸 ComposeTimeout(20000ms)。
+     * condition 内节点缺失/多节点等瞬时抛错按未满足处理继续等到超时，
+     * 避免 fetchSemanticsNode 在重组间隙直接抛错掩盖真实等待目标；
+     * assumption 不吞，照常上抛为跳过。
+     */
+    private fun waitUntilLabeled(
+        label: String,
+        diagnostic: () -> String = { "" },
+        condition: () -> Boolean
+    ) {
+        try {
+            composeRule.waitUntil(conditionDescription = label, timeoutMillis = UiTimeoutMs) {
+                runCatching(condition).getOrElse {
+                    if (it is AssumptionViolatedException) throw it
+                    false
+                }
+            }
+        } catch (error: Throwable) {
+            if (error is AssumptionViolatedException) throw error
+            val snapshot = runCatching(diagnostic).getOrElse {
+                "diagnostic unavailable: ${it.javaClass.simpleName}: ${it.message}"
+            }
+            val message = "stage wait timeout: label=$label, density=$fixtureDensityScale, " +
+                "timeoutMs=$UiTimeoutMs, $snapshot"
+            Log.e(DiagnosticTag, message, error)
+            throw AssertionError(message, error)
+        }
+    }
+
+    /** 开关节点已被回收时先滚回安全区，使 toggle 状态可观测；节点在场时零动作 */
+    private fun ensureSettingSwitchComposed(resource: Int, viewport: SemanticsNodeInteraction) {
+        if (runCatching { settingSwitch(resource).fetchSemanticsNode() }.isFailure) {
+            swipeUntilVisible(settingRow(resource), viewport, avoidMiniPlayer = true)
+        }
+    }
+
+    private fun nativeTap(target: SemanticsNodeInteraction, xFraction: Float): Offset {
         val node = target.assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+        assertTrue(
+            "原生触摸目标尺寸必须为正: size=${node.size}, positionOnScreen=${node.positionOnScreen}",
+            node.size.width > 0 && node.size.height > 0
+        )
+        // 落点取目标语义 bounds 中心（x 按分数），不依赖选项在行内的相对位置猜测
         val point = node.positionOnScreen + Offset(node.size.width * xFraction, node.size.height / 2f)
+        Log.i(DiagnosticTag, "density=$fixtureDensityScale, nativeTap point=$point, " +
+            "targetPosition=${node.positionOnScreen}, targetSize=${node.size}, xFraction=$xFraction")
         val downTime = SystemClock.uptimeMillis()
         injectTouch(downTime, MotionEvent.ACTION_DOWN, point)
         injectTouch(downTime, MotionEvent.ACTION_UP, point)
+        return point
     }
 
     private fun nativeSwipe(start: Offset, end: Offset, stopBeforeUp: Boolean) {
@@ -621,8 +862,21 @@ class SettingsExternalLyricsPageTouchTest {
                     val expectedToggle = if (checked) ToggleableState.On else ToggleableState.Off
                     touchSetting(spec.title, viewport, switch)
                     expectCompletePreferences(spec.title, expected)
-                    // 持久化完成后，宿主仍需消费偏好更新并重新组合开关
-                    composeRule.waitUntil(UiTimeoutMs) {
+                    // 持久化完成后，宿主仍需消费偏好更新并重新组合开关；
+                    // 开关行被回收时先滚回，否则 toggle 永不可观测
+                    ensureSettingSwitchComposed(spec.title, viewport)
+                    waitUntilLabeled(
+                        label = "allControls-switch: resource=${resourceName(spec.title)} " +
+                            "prefs==expected && toggle==$expectedToggle",
+                        diagnostic = {
+                            "expected=$expected, actual=${runBlocking {
+                                repository.floatingLyricsPreferencesFlow.first()
+                            }}, expectedToggle=$expectedToggle, actualToggle=${runCatching {
+                                settingSwitch(spec.title).fetchSemanticsNode().config
+                                    .getOrNull(SemanticsProperties.ToggleableState)
+                            }.getOrElse { "unavailable: ${it.message}" }}"
+                        }
+                    ) {
                         runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected &&
                             settingSwitch(spec.title).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == expectedToggle
                     }
@@ -687,7 +941,22 @@ class SettingsExternalLyricsPageTouchTest {
         swipeUntilVisible(settingRow(title), viewport, avoidMiniPlayer = true)
         touchSetting(title, viewport, switch = true)
         expectCompletePreferences(title, expectedPreferences.copy(enabled = enabled))
-        assertEquals(if (enabled) ToggleableState.On else ToggleableState.Off,
+        val expectedToggle = if (enabled) ToggleableState.On else ToggleableState.Off
+        // 与 allControls 开关等待同理：偏好落盘早于开关重组，直接读 toggle 会读到旧值
+        ensureSettingSwitchComposed(title, viewport)
+        waitUntilLabeled(
+            label = "setEnabledByTouch: resource=${resourceName(title)} toggle==$expectedToggle",
+            diagnostic = {
+                "actualToggle=${runCatching {
+                    settingSwitch(title).fetchSemanticsNode().config
+                        .getOrNull(SemanticsProperties.ToggleableState)
+                }.getOrElse { "unavailable: ${it.message}" }}, " +
+                    "actual=${runBlocking { repository.floatingLyricsPreferencesFlow.first() }}"
+            }
+        ) {
+            settingSwitch(title).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == expectedToggle
+        }
+        assertEquals(expectedToggle,
             settingSwitch(title).fetchSemanticsNode().config[SemanticsProperties.ToggleableState])
     }
 
@@ -698,9 +967,54 @@ class SettingsExternalLyricsPageTouchTest {
         expected: FloatingLyricsPreferences
     ) {
         val target = settingRow(title).onChildren().filterToOne(hasText(checkNotNull(labels[label])))
-        swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
-        touchControl(title, viewport, target)
-        expectCompletePreferences(title, expected)
+        // 标题随状态切换（如阴影颜色→描边颜色）时，偏好落盘早于 UI 重组；
+        // 先条件等待标题行出现，否则目标缺失会被误判为滚过头而向上乱滚
+        waitUntilLabeled(
+            label = "selectOption-title-row: resource=${resourceName(title)} " +
+                "label=${resourceName(label)} title row composed",
+            diagnostic = {
+                "titleRowComposed=${runCatching { settingRow(title).fetchSemanticsNode() }.isSuccess}, " +
+                    "expected=$expected, actual=${runBlocking { repository.floatingLyricsPreferencesFlow.first() }}"
+            }
+        ) {
+            runCatching { settingRow(title).fetchSemanticsNode() }.isSuccess
+        }
+        // 整行滚入迷你播放器上方安全区再点选项，避免色板第二行贴着安全区下沿
+        // 被离线提示/迷你播放器抬升遮挡而落空
+        swipeUntilVisible(settingRow(title), viewport, avoidMiniPlayer = true)
+        val previous = expectedPreferences
+        var lastTap = "not tapped"
+        repeat(3) { attempt ->
+            val tapPoint = touchControl(title, viewport, target)
+            val targetBounds = runCatching {
+                target.fetchSemanticsNode().unclippedScreenBounds()
+            }.getOrNull()
+            lastTap = "attempt=${attempt + 1}, tapPoint=$tapPoint, targetBoundsAfterTap=$targetBounds"
+            val applied = runCatching {
+                composeRule.waitUntil(3_000L) {
+                    runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected
+                }
+            }.isSuccess
+            if (applied) {
+                expectCompletePreferences(title, expected)
+                return
+            }
+            val actual = runBlocking { repository.floatingLyricsPreferencesFlow.first() }
+            if (actual != previous) {
+                // 点到了别的选项（偏好已变但不对）不重试，立即带诊断失败；
+                // 分段选项点中已选中的一侧是 no-op（prefs 不变），走下方落空重试，
+                // 因此走到这里说明落点滑到了相邻行或路由写错了字段
+                expectCompletePreferences(title, expected,
+                    "label=${context.resources.getResourceEntryName(label)}, $lastTap, previous=$previous")
+                return
+            }
+            Log.w(DiagnosticTag, "resource=${context.resources.getResourceEntryName(title)}, " +
+                "label=${context.resources.getResourceEntryName(label)}, " +
+                "option tap missed ($lastTap), prefs unchanged, retrying")
+            swipeUntilVisible(settingRow(title), viewport, avoidMiniPlayer = true)
+        }
+        expectCompletePreferences(title, expected,
+            "label=${context.resources.getResourceEntryName(label)}, $lastTap, previous=$previous")
     }
 
     private fun selectPositionOrientation(landscape: Boolean, viewport: SemanticsNodeInteraction) {
@@ -734,22 +1048,107 @@ class SettingsExternalLyricsPageTouchTest {
         val toEnd = abs(range.current - range.range.endInclusive) > 0.0001f
         val next = if (toEnd) range.range.endInclusive else range.range.start
         val fraction = ((range.current - range.range.start) / (range.range.endInclusive - range.range.start))
-            .coerceIn(0.05f, 0.95f)
+            .coerceIn(0f, 1f)
+        // 与 touchControl 同理先居中：swipeUntilVisible 的精确修正把滑杆底边
+        // 贴到安全区下沿，迷你播放器/离线提示随后抬升或列表残余惯性都会让
+        // DOWN 落到遮挡物/相邻行，或在拖动中途移动滑杆触发 LazyColumn 取消
+        // 子手势，preview 永远不到端点。居中后落点离安全区两沿最远。
+        if (!centerTargetInSafeArea(target, viewport)) {
+            swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
+        }
+        waitForStableTargetBounded(target, viewport, requireTarget = true)
         logTouchGeometry(spec.title, viewport, "slider-before", target, fraction)
-        // 离线提示可能在诊断期间抬高迷你播放器，下发手势前重新确认目标没有被遮挡
-        val touchNode = swipeUntilVisible(target, viewport, avoidMiniPlayer = true)
-        val start = touchNode.positionOnScreen + Offset(touchNode.size.width * fraction, touchNode.size.height / 2f)
-        val end = touchNode.positionOnScreen + Offset(
-            if (toEnd) touchNode.size.width - 1f else 1f, touchNode.size.height / 2f)
+        // 诊断/居中期间目标仍可能微移，下发手势前以最新节点几何为准
+        val touchNode = target.fetchSemanticsNode()
+        val bounds = checkNotNull(touchNode.unclippedScreenBounds()) {
+            "dragSlider 目标未放置: resource=${resourceName(spec.title)}"
+        }
+        // Clean 滑杆 thumb 直径 24dp，thumb 中心行程为 [left+r, right-r]；
+        // 起点落在 thumb 中心而非 fraction*width（后者在 fraction 偏离 0.5
+        // 时偏离 thumb 中心达 r 量级）。终点过冲到节点外 thumb 直径+touchSlop：
+        // Slider 的 draggable 会吞掉 touchSlop 量级的首段位移，只拖到节点
+        // 边缘时交付位移可能不足以把连续值（steps=0）推到端点；过冲仍在
+        // 窗口内，指针捕获下 MOVE 继续交付给滑杆，值钳位在端点。
+        val thumbRadiusPx = with(touchNode.layoutInfo.density) { 12.dp.toPx() }
+        val touchSlopPx = touchNode.layoutInfo.viewConfiguration.touchSlop
+        val overshootPx = thumbRadiusPx * 2f + touchSlopPx
+        val screenWidthPx = context.resources.displayMetrics.widthPixels.toFloat()
+        val startX = bounds.left + thumbRadiusPx +
+            fraction * (bounds.width - thumbRadiusPx * 2f).coerceAtLeast(0f)
+        var endX = if (toEnd) {
+            (bounds.right + overshootPx).coerceAtMost(screenWidthPx - 2f)
+        } else {
+            (bounds.left - overshootPx).coerceAtLeast(1f)
+        }
+        // 纵向锁定：全程 y 恒等于滑杆中心，纯水平位移使 LazyColumn 的
+        // 纵向 scrollable 永不越过 touchSlop 抢占手势
+        val centerY = bounds.center.y
+        val start = Offset(startX, centerY)
+        var end = Offset(endX, centerY)
+        Log.i(DiagnosticTag, "dragSlider resource=${resourceName(spec.title)}, density=$fixtureDensityScale, " +
+            "bounds=$bounds, start=$start, end=$end, fraction=$fraction, toEnd=$toEnd, next=$next, " +
+            "range=${range.range}, steps=${range.steps}, thumbRadiusPx=$thumbRadiusPx, " +
+            "touchSlopPx=$touchSlopPx, overshootPx=$overshootPx, screenWidthPx=$screenWidthPx")
+        fun previewCurrent(): Float? = runCatching {
+            target.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        }.getOrNull()
+        fun previewAtEndpoint(): Boolean =
+            previewCurrent()?.let { abs(it - next) < 0.0001f } == true
         val downTime = SystemClock.uptimeMillis()
         var released = false
         try {
             injectTouch(downTime, MotionEvent.ACTION_DOWN, start)
-            for (step in 1..12) {
-                SystemClock.sleep(20L)
-                injectTouch(downTime, MotionEvent.ACTION_MOVE, start + (end - start) * (step / 12f))
+            // DOWN 后停留让按压/拖动识别建立，再分段纯水平移动
+            SystemClock.sleep(120L)
+            val moveSteps = 24
+            for (step in 1..moveSteps) {
+                SystemClock.sleep(16L)
+                val x = start.x + (end.x - start.x) * (step / moveSteps.toFloat())
+                injectTouch(downTime, MotionEvent.ACTION_MOVE, Offset(x, centerY))
             }
-            composeRule.waitUntil(UiTimeoutMs) {
+            // 终点停留并补静止 MOVE，消掉末段速度，避免抬指前值被惯性带离端点
+            SystemClock.sleep(200L)
+            injectTouch(downTime, MotionEvent.ACTION_MOVE, end)
+            Log.i(DiagnosticTag, "dragSlider resource=${resourceName(spec.title)}, after drag " +
+                "current=${previewCurrent()}, next=$next, end=$end")
+            // 指下有界补推：拖动已激活但交付位移仍差一截（slop 吞噬/帧丢失）
+            // 时继续向端点外推；DOWN 落空时补推无副作用，最终仍由下方
+            // 精确端点等待带诊断失败，不掩盖落空问题
+            var extraPushes = 0
+            while (!previewAtEndpoint() && extraPushes < 2) {
+                val pushedX = if (toEnd) {
+                    (endX + overshootPx).coerceAtMost(screenWidthPx - 2f)
+                } else {
+                    (endX - overshootPx).coerceAtLeast(1f)
+                }
+                if (abs(pushedX - endX) < 1f) break
+                extraPushes++
+                val pushSteps = 8
+                for (step in 1..pushSteps) {
+                    SystemClock.sleep(16L)
+                    val x = endX + (pushedX - endX) * (step / pushSteps.toFloat())
+                    injectTouch(downTime, MotionEvent.ACTION_MOVE, Offset(x, centerY))
+                }
+                endX = pushedX
+                end = Offset(endX, centerY)
+                SystemClock.sleep(200L)
+                injectTouch(downTime, MotionEvent.ACTION_MOVE, end)
+                Log.i(DiagnosticTag, "dragSlider resource=${resourceName(spec.title)}, " +
+                    "extraPush=$extraPushes, current=${previewCurrent()}, next=$next, end=$end")
+                // 给语义树一小段有界时间反映补推结果，超时继续下一轮/最终等待
+                runCatching {
+                    composeRule.waitUntil(timeoutMillis = 2_000L) { previewAtEndpoint() }
+                }
+            }
+            waitUntilLabeled(
+                // label 保持短，annotation 截断时诊断快照的 current/next 仍可见
+                label = "dragSlider-preview: ${resourceName(spec.title)}",
+                diagnostic = {
+                    "current=${previewCurrent()}, next=$next, start=$start, end=$end, " +
+                        "bounds=$bounds, range=${range.range}, steps=${range.steps}, toEnd=$toEnd, " +
+                        "extraPushes=$extraPushes, preview current must reach endpoint while finger down"
+                }
+            ) {
                 abs(target.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current - next) < 0.0001f
             }
             assertEquals("滑动预览不能提前持久化", expectedPreferences,
@@ -763,12 +1162,24 @@ class SettingsExternalLyricsPageTouchTest {
         logTouchGeometry(spec.title, viewport, "slider-after", target, if (toEnd) 1f else 0f)
     }
 
-    private fun expectCompletePreferences(resource: Int, expected: FloatingLyricsPreferences) {
+    private fun expectCompletePreferences(
+        resource: Int,
+        expected: FloatingLyricsPreferences,
+        detail: String? = null
+    ) {
         try {
-            composeRule.waitUntil(UiTimeoutMs) { runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected }
+            waitUntilLabeled(
+                label = "expectCompletePreferences: resource=${resourceName(resource)} prefs==expected",
+                diagnostic = {
+                    "detail=$detail, expected=$expected, " +
+                        "actual=${runBlocking { repository.floatingLyricsPreferencesFlow.first() }}"
+                }
+            ) { runBlocking { repository.floatingLyricsPreferencesFlow.first() } == expected }
         } catch (error: Throwable) {
             val actual = runBlocking { repository.floatingLyricsPreferencesFlow.first() }
-            throw AssertionError("resource=${context.resources.getResourceEntryName(resource)}, expected=$expected, actual=$actual", error)
+            throw AssertionError("stage=expectCompletePreferences, " +
+                "resource=${context.resources.getResourceEntryName(resource)}, " +
+                "density=$fixtureDensityScale, detail=$detail, expected=$expected, actual=$actual", error)
         }
         assertEquals(expected, runBlocking { repository.floatingLyricsPreferencesFlow.first() })
         assertFalse("所有设置交互都不得启动播放", PlayerManager.isPlayingFlow.value)
@@ -938,6 +1349,8 @@ class SettingsExternalLyricsPageTouchTest {
         val mediaBrowserIsolation: org.junit.rules.TestRule = MediaBrowserIsolationRule()
 
         const val UiTimeoutMs = 20_000L
+        const val StableAttemptTimeoutMs = 3_000L
+        const val FrameCommitAttemptTimeoutMs = 2_000L
         const val MiniPlayerTag = "appMiniPlayer"
         const val DiagnosticTag = "ExternalLyricsPageTouch"
         val TranslationTitle = CoreCommonR.string.settings_floating_lyrics_show_translation

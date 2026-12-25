@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
+import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassController
@@ -117,10 +118,16 @@ class CleanTabLensRenderingTest {
 
     private fun brightestRimPixel(): Float {
         val pixels = composeRule.onNodeWithTag("lensFixture").captureToImage().toPixelMap()
-        // 只取伸出底栏的顶部高光，避免把底层玻璃色层的变化当成镜片降级
-        val x = with(composeRule.density) { 74.dp.roundToPx() }
-        val top = with(composeRule.density) { 18.dp.roundToPx() }
-        val bottom = with(composeRule.density) { 22.dp.roundToPx() }
+        // 采样带压在镜片顶边描边上：rect 是 bar-local 坐标，夹具栏偏移 (24,24)dp。
+        // 只取顶边及以上一行描边宽，避免把镜片内填充/玻璃色层当成 rim。
+        val density = composeRule.density
+        val rect = requireNotNull(tabDrag.indicatorRect(with(density) { 64.dp.toPx() }, density))
+        val x = with(density) { (24.dp.toPx() + rect.center.x).roundToInt() }
+            .coerceIn(0, pixels.width - 1)
+        val edgeY = with(density) { (24.dp.toPx() + rect.top).roundToInt() }
+        val strokePx = with(density) { 1.dp.roundToPx() }.coerceAtLeast(1)
+        val top = (edgeY - strokePx).coerceIn(0, pixels.height - 1)
+        val bottom = edgeY.coerceIn(0, pixels.height - 1)
         return (top..bottom).maxOf { y -> pixels[x, y].green }
     }
 

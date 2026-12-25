@@ -133,9 +133,9 @@ internal fun NowPlayingTrackIdentity(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     onArtistClick: () -> Unit,
-    onTitleClick: () -> Unit = {},
-    onSwitchPlatform: (() -> Unit)? = null,
-    layout: NowPlayingTrackIdentityLayout = NowPlayingTrackIdentityLayout.Expanded
+    onTitleClick: () -> Unit,
+    onSwitchPlatform: (() -> Unit)?,
+    layout: NowPlayingTrackIdentityLayout
 ) {
     val clipboard = LocalClipboard.current
     val clipboardScope = rememberCoroutineScope()
