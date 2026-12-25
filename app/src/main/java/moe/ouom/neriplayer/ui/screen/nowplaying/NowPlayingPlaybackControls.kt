@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -366,7 +367,7 @@ private fun NowPlayingProgressInfoCell(
         text = segment.label,
         style = MaterialTheme.typography.labelSmall,
         color = progressInfoColor(segment.highlighted, highlightedContentColor),
-        modifier = Modifier.progressInfoSegmentModifier(segment.clickable, onQualityClick)
+        modifier = Modifier.progressInfoSegmentModifier(segment.clickable, neriRoundedShape(6.dp), onQualityClick)
     )
 }
 
@@ -384,9 +385,10 @@ private fun NowPlayingProgressInfoSeparator(index: Int) {
 /** 可点击的信息段（音质档位）带点击区与测试标记；普通段保持原 Modifier。 */
 internal fun Modifier.progressInfoSegmentModifier(
     clickable: Boolean,
+    shape: Shape,
     onQualityClick: () -> Unit
 ): Modifier = if (clickable) {
-    clip(neriRoundedShape(6.dp))
+    clip(shape)
         .clickable(onClick = onQualityClick)
         .padding(horizontal = 4.dp, vertical = 2.dp)
         .testTag("nowPlayingQualityBadge")

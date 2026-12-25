@@ -20,7 +20,9 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.progressInfoSegmentModifier
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingQualityOptionDetail
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingVisibleProgressInfoSegments
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldReserveNowPlayingProgressInfoSpace
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import moe.ouom.neriplayer.data.model.playback.PlaybackQualityOption
@@ -475,8 +477,8 @@ class NowPlayingPlaybackControlsTest {
 
     @Test
     fun `progress info segment modifier is clickable only for the quality badge`() {
-        assertSame(Modifier, Modifier.progressInfoSegmentModifier(clickable = false) {})
-        assertNotEquals(Modifier, Modifier.progressInfoSegmentModifier(clickable = true) {})
+        assertSame(Modifier, Modifier.progressInfoSegmentModifier(clickable = false, RoundedCornerShape(6.dp)) {})
+        assertNotEquals(Modifier, Modifier.progressInfoSegmentModifier(clickable = true, RoundedCornerShape(6.dp)) {})
     }
 
     @Test

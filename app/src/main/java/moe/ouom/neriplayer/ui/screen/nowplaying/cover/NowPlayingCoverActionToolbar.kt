@@ -147,8 +147,10 @@ private fun toolbarPortraitHorizontalInset(compactPortrait: Boolean): Dp =
 private fun toolbarVerticalInset(wideLandscape: Boolean): Dp = if (wideLandscape) 0.dp else 8.dp
 
 /** 竖屏工具栏避开导航栏；宽横屏由外层布局处理，不再叠加 insets。 */
-internal fun Modifier.toolbarNavigationBarsPadding(wideLandscape: Boolean): Modifier =
-    if (wideLandscape) this else windowInsetsPadding(WindowInsets.navigationBars)
+internal fun Modifier.toolbarNavigationBarsPadding(
+    wideLandscape: Boolean,
+    navigationBarsPadding: Modifier
+): Modifier = if (wideLandscape) this else then(navigationBarsPadding)
 
 private fun toolbarBottomInset(spec: NowPlayingCoverToolbarLayoutSpec): Dp =
     if (spec.wideLandscape) 0.dp else toolbarPortraitBottomInset(spec.docked)
@@ -219,7 +221,10 @@ internal fun NowPlayingCoverActionToolbar(
     Column(
         modifier = Modifier
             .fillMaxWidth(toolbarWidthFraction(spec))
-            .toolbarNavigationBarsPadding(spec.wideLandscape)
+            .toolbarNavigationBarsPadding(
+                spec.wideLandscape,
+                Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+            )
             .padding(
                 horizontal = toolbarHorizontalInset(spec),
                 vertical = toolbarVerticalInset(spec.wideLandscape)

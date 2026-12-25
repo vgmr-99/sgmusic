@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import moe.ouom.neriplayer.ui.component.playback.NowPlayingActionBarShape
@@ -139,7 +141,7 @@ class NowPlayingActionBarShapeTest {
 
     @Test
     fun `navigation bars padding applies only outside wide landscape`() {
-        assertSame(Modifier, Modifier.toolbarNavigationBarsPadding(wideLandscape = true))
-        assertNotEquals(Modifier, Modifier.toolbarNavigationBarsPadding(wideLandscape = false))
+        assertSame(Modifier, Modifier.toolbarNavigationBarsPadding(wideLandscape = true, Modifier.padding(1.dp)))
+        assertNotEquals(Modifier, Modifier.toolbarNavigationBarsPadding(wideLandscape = false, Modifier.padding(1.dp)))
     }
 }
