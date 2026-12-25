@@ -16,7 +16,10 @@ package moe.ouom.neriplayer.ui.component.motion
  * 播放页顶栏 / 队列菜单 / 歌词页顶栏共用，替代裸 Icon 三元切换的瞬间跳变。
  */
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,12 +29,26 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
+import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 /**
@@ -58,19 +75,63 @@ internal fun AnimatedFavoriteIcon(
         animationSpec = NeriMotion.smooth(),
         label = "favoriteIconTint"
     )
-    AnimatedContent(
-        targetState = isFavorite,
-        transitionSpec = {
-            (scaleIn(NeriMotion.iconPop(), initialScale = 0.6f) + fadeIn(NeriMotion.snappy())) togetherWith
-                scaleOut(NeriMotion.snappy(), targetScale = 0.7f) + fadeOut(NeriMotion.snappy())
-        },
-        label = "favoriteIconMorph"
-    ) { favorite ->
-        Icon(
-            imageVector = if (favorite) favoriteIcon else normalIcon,
-            contentDescription = contentDescription,
-            tint = animatedTint,
-            modifier = modifier
-        )
+    // 磁珠聚心 lite：只在「收藏」瞬间放一圈光点散开再被吸回，
+    // 取消收藏不放；系统关动画时完全不放，只保留图标切换。
+    val context = LocalContext.current
+    val burst = remember { Animatable(0f) }
+    var previousFavorite by remember { mutableStateOf(isFavorite) }
+    LaunchedEffect(isFavorite) {
+        val becameFavorite = isFavorite && !previousFavorite
+        previousFavorite = isFavorite
+        if (becameFavorite && ValueAnimator.areAnimatorsEnabled()) {
+            context.performHapticFeedback(HapticFeedbackEffect.Tick)
+            burst.snapTo(0f)
+            burst.animateTo(1f, tween(durationMillis = 460, easing = NeriMotion.EmphasizedDecelerate))
+            burst.snapTo(0f)
+        }
     }
+    Box(contentAlignment = Alignment.Center) {
+        AnimatedContent(
+            targetState = isFavorite,
+            transitionSpec = {
+                (scaleIn(NeriMotion.iconPop(), initialScale = 0.6f) + fadeIn(NeriMotion.snappy())) togetherWith
+                    scaleOut(NeriMotion.snappy(), targetScale = 0.7f) + fadeOut(NeriMotion.snappy())
+            },
+            label = "favoriteIconMorph"
+        ) { favorite ->
+            Icon(
+                imageVector = if (favorite) favoriteIcon else normalIcon,
+                contentDescription = contentDescription,
+                tint = animatedTint,
+                modifier = modifier
+            )
+        }
+        if (burst.value > 0f) {
+            Canvas(modifier = Modifier.burstOverlay(48.dp)) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val unit = size.minDimension / 2f
+                repeat(FAVORITE_BURST_COUNT) { index ->
+                    val particle = favoriteBurstParticle(index, FAVORITE_BURST_COUNT, burst.value)
+                    if (particle.alpha > 0f) {
+                        drawCircle(
+                            color = favoriteTint.copy(alpha = particle.alpha),
+                            radius = 2.2.dp.toPx() * particle.radiusScale,
+                            center = Offset(
+                                center.x + particle.offsetX * unit,
+                                center.y + particle.offsetY * unit
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Measures the burst canvas at [size] but reports a zero slot, so particles can
+ *  overflow the icon without pushing layout around. */
+private fun Modifier.burstOverlay(size: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, _ ->
+    val px = size.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(px, px))
+    layout(0, 0) { placeable.place(-px / 2, -px / 2) }
 }
