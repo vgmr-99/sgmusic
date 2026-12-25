@@ -27,11 +27,14 @@ import android.animation.ValueAnimator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -132,7 +135,7 @@ fun WaveformSlider(
     val overshootScope = rememberCoroutineScope()
     // 拖动时 thumb 放大一点，给手指一个"抓住"的实感反馈
     val thumbDragScale by animateFloatAsState(
-        targetValue = if (isDragging) 1.35f else 1f,
+        targetValue = if (isDragging) 1.6f else 1f,
         animationSpec = NeriMotion.snappy(),
         label = "waveThumbDragScale"
     )
@@ -231,14 +234,15 @@ fun WaveformSlider(
                 onDragEnd = {
                     isDragging = false
                     overshootScope.launch {
-                        overshootPx.animateTo(0f, NeriMotion.bouncy())
+                        // Under-damped spring: one visible overshoot past the end.
+                        overshootPx.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 380f))
                     }
                     onValueChangeFinished()
                 },
                 onDragCancel = {
                     isDragging = false
                     overshootScope.launch {
-                        overshootPx.animateTo(0f, NeriMotion.bouncy())
+                        overshootPx.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 380f))
                     }
                     onValueChangeCanceled()
                 },
@@ -250,7 +254,7 @@ fun WaveformSlider(
                         else -> 0f
                     }
                     val damped = if (ValueAnimator.areAnimatorsEnabled()) {
-                        elasticOvershootPx(rawBeyondPx, 22.dp.toPx())
+                        elasticOvershootPx(rawBeyondPx, 48.dp.toPx())
                     } else {
                         0f
                     }
@@ -345,6 +349,7 @@ fun WaveformSlider(
                 thumbColor = thumbColor,
                 thumbScale = thumbDragScale,
                 thumbOffsetPx = overshootPx.value,
+                isDragging = isDragging,
                 wavePath = wavePath
             )
 
@@ -355,6 +360,7 @@ fun WaveformSlider(
                 activeColor = activeColor,
                 inactiveColor = inactiveColor,
                 thumbColor = thumbColor,
+                thumbScale = thumbDragScale,
                 thumbOffsetPx = overshootPx.value
             )
 
@@ -363,7 +369,10 @@ fun WaveformSlider(
                 centerY = centerY,
                 progressPx = progressPx + overshootPx.value,
                 activeColor = activeColor,
-                inactiveColor = inactiveColor
+                inactiveColor = inactiveColor,
+                thumbColor = thumbColor,
+                thumbScale = thumbDragScale,
+                isDragging = isDragging
             )
         }
     }
@@ -378,13 +387,13 @@ fun WaveformSlider(
                 bubbleScale.snapTo(1f)
             }
         }
-        val bubbleWidth = 56.dp
+        val bubbleWidth = 72.dp
         val bubbleX = (maxWidth * clampedValue - bubbleWidth / 2)
             .coerceIn(0.dp, (maxWidth - bubbleWidth).coerceAtLeast(0.dp))
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .offset { IntOffset(bubbleX.roundToPx(), (-36).dp.roundToPx()) }
+                .offset { IntOffset(bubbleX.roundToPx(), (-56).dp.roundToPx()) }
                 .graphicsLayer {
                     scaleX = bubbleScale.value
                     scaleY = bubbleScale.value
@@ -394,14 +403,27 @@ fun WaveformSlider(
                     MaterialTheme.colorScheme.surfaceContainerHigh,
                     RoundedCornerShape(10.dp)
                 )
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = formatSeekBubbleTime((clampedValue * durationMs).toLong()),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = formatSeekBubbleTime((clampedValue * durationMs).toLong()),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                // Pointer tail aimed at the thumb.
+                Box(
+                    modifier = Modifier
+                        .offset(y = 10.dp)
+                        .size(12.dp)
+                        .graphicsLayer { rotationZ = 45f }
+                        .background(
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                )
+            }
         }
     }
     }
@@ -418,6 +440,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWaveTrack(
     thumbColor: Color,
     thumbScale: Float,
     thumbOffsetPx: Float = 0f,
+    isDragging: Boolean = false,
     wavePath: Path
 ) {
     val segmentCount = resolveWaveSegmentCount(size.width)
@@ -439,6 +462,24 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWaveTrack(
     }
 
     val thumbY = centerY + sin(progressPx * WAVE_FREQUENCY + currentPhase) * animatedAmplitude
+    if (isDragging) {
+        // Thick glowing wave segment around the drag point + thumb halo.
+        clipRect(left = thumbX - 40.dp.toPx(), right = thumbX + 40.dp.toPx()) {
+            drawPath(
+                path = wavePath,
+                color = activeColor.copy(alpha = 0.4f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 16f,
+                    cap = StrokeCap.Round
+                )
+            )
+        }
+        drawCircle(
+            color = thumbColor.copy(alpha = 0.28f),
+            radius = 30f * thumbScale,
+            center = Offset(thumbX, thumbY)
+        )
+    }
     drawCircle(
         color = thumbColor,
         radius = 16f * thumbScale,
@@ -451,7 +492,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWaveTrack(
     centerY: Float,
     progressPx: Float,
     activeColor: Color,
-    inactiveColor: Color
+    inactiveColor: Color,
+    thumbColor: Color = activeColor,
+    thumbScale: Float = 1f,
+    isDragging: Boolean = false
 ) {
     val segmentCount = resolveWaveSegmentCount(sizeWidth)
     val segmentWidth = sizeWidth / segmentCount
@@ -461,13 +505,32 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWaveTrack(
     repeat(segmentCount) { index ->
         val x = (index + 0.5f) * segmentWidth
         val active = x <= progressPx
-        val halfHeight = if (active) activeHalfHeight else baseHalfHeight
+        // Bars near the drag point grow and light up so the grab point is obvious.
+        val proximity = if (isDragging) {
+            (1f - abs(x - progressPx) / 48.dp.toPx()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val halfHeight = (if (active) activeHalfHeight else baseHalfHeight) +
+            proximity * 9.dp.toPx()
         drawLine(
-            color = if (active) activeColor else inactiveColor,
+            color = if (active || proximity > 0.4f) activeColor else inactiveColor,
             start = Offset(x, centerY - halfHeight),
             end = Offset(x, centerY + halfHeight),
-            strokeWidth = barWidth,
+            strokeWidth = barWidth + proximity * 2.dp.toPx(),
             cap = StrokeCap.Round
+        )
+    }
+    if (isDragging) {
+        drawCircle(
+            color = thumbColor.copy(alpha = 0.28f),
+            radius = 30f * thumbScale,
+            center = Offset(progressPx, centerY)
+        )
+        drawCircle(
+            color = thumbColor,
+            radius = 16f * thumbScale,
+            center = Offset(progressPx, centerY)
         )
     }
 }
@@ -480,6 +543,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCapsuleTrack(
     activeColor: Color,
     inactiveColor: Color,
     thumbColor: Color,
+    thumbScale: Float = 1f,
     thumbOffsetPx: Float = 0f
 ) {
     val trackHalfHeight = 6.dp.toPx()
@@ -500,8 +564,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCapsuleTrack(
         )
     }
     // 胶囊拇指：用胶囊形（圆角矩形），高度略大于轨道
-    val thumbHalfWidth = 4.dp.toPx()
-    val thumbHalfHeight = (trackHalfHeight + 3.dp.toPx())
+    val thumbHalfWidth = 4.dp.toPx() * thumbScale
+    val thumbHalfHeight = (trackHalfHeight + 3.dp.toPx()) * thumbScale
     drawRoundRect(
         color = thumbColor,
         topLeft = Offset(progressPx + thumbOffsetPx - thumbHalfWidth, centerY - thumbHalfHeight),
