@@ -1837,7 +1837,7 @@ fun NowPlayingScreen(
                                                     showPlatformSwitchDialog = false
                                                     screenScope.launch {
                                                         snackbarHostState.showNeriSnackbar(
-                                                            context.getString(
+                                                            composeResources.getString(
                                                                 CoreCommonR.string.nowplaying_switch_platform_success,
                                                                 platformSwitchLabel(context, outcome.platform)
                                                             )
@@ -1845,13 +1845,13 @@ fun NowPlayingScreen(
                                                     }
                                                 }
                                                 is PlatformSwitchOutcome.NotFound -> {
-                                                    platformSwitchError = context.getString(
+                                                    platformSwitchError = composeResources.getString(
                                                         CoreCommonR.string.nowplaying_switch_platform_not_found,
                                                         platformSwitchLabel(context, outcome.platform)
                                                     )
                                                 }
                                                 is PlatformSwitchOutcome.Failed -> {
-                                                    platformSwitchError = context.getString(
+                                                    platformSwitchError = composeResources.getString(
                                                         CoreCommonR.string.nowplaying_switch_platform_failed,
                                                         outcome.message.ifBlank { "unknown" }
                                                     )

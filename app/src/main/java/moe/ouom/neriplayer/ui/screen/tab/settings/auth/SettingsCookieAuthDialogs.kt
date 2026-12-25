@@ -55,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -444,6 +445,7 @@ internal fun SettingsGenericAccountAuthDialogs(
     onInlineMessageChange: (UiText?) -> Unit
 ) {
     val context = LocalContext.current
+    val composeResources = LocalResources.current
     val dialogs = controller.dialogs
     var sheetInlineMsg by remember { mutableStateOf<String?>(null) }
     var pendingPlatform by rememberSaveable { mutableStateOf<SettingsAccountPlatform?>(null) }
@@ -485,7 +487,7 @@ internal fun SettingsGenericAccountAuthDialogs(
                 onLoginSucceeded(platform)
             } else {
                 sheetInlineMsg = if (cookies.isEmpty()) {
-                    context.getString(CoreCommonR.string.settings_cookie_cancelled)
+                    composeResources.getString(CoreCommonR.string.settings_cookie_cancelled)
                 } else {
                     "登录凭证不完整，请重试（未获取到音乐密钥）"
                 }
@@ -501,7 +503,7 @@ internal fun SettingsGenericAccountAuthDialogs(
         if (success && platform != null) {
             onLoginSucceeded(platform)
         } else {
-            sheetInlineMsg = context.getString(CoreCommonR.string.settings_cookie_cancelled)
+            sheetInlineMsg = composeResources.getString(CoreCommonR.string.settings_cookie_cancelled)
         }
     }
 
@@ -597,7 +599,7 @@ internal fun SettingsGenericAccountAuthDialogs(
                         else -> CoreCommonR.string.settings_kuwo_login_success
                     }
                 } else {
-                    sheetInlineMsg = context.getString(
+                    sheetInlineMsg = composeResources.getString(
                         if (raw.isBlank()) CoreCommonR.string.auth_cookie_empty
                         else CoreCommonR.string.auth_cookie_incomplete
                     )

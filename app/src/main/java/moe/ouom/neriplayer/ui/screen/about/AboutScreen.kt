@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -242,10 +243,11 @@ internal fun AboutScreen(
     val updateController = rememberAppUpdateController()
     val aboutScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val composeResources = LocalResources.current
     // 开发者模式：连击独立关于页的「关于」卡片三次。设置页那张卡片会跳转，不能用于连击
     val devModeEnabled by settingsRepo.devModeEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     val tapCount = remember { mutableIntStateOf(0) }
-    val aboutCardTap = remember(devModeEnabled) {
+    val aboutCardTap = remember(devModeEnabled, composeResources) {
         SettingsAboutCardTapOwner(
             tapCount = tapCount,
             devModeEnabled = devModeEnabled,
@@ -253,7 +255,7 @@ internal fun AboutScreen(
                 onDevModeChanged(true)
                 aboutScope.launch { settingsRepo.setDevModeEnabled(true) }
             },
-            onMessage = { messageRes -> AppFeedback.showToast(context, context.getString(messageRes)) }
+            onMessage = { messageRes -> AppFeedback.showToast(context, composeResources.getString(messageRes)) }
         )
     }
     val cardEntries = aboutContentCardEntries(
