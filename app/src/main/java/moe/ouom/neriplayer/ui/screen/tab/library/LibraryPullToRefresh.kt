@@ -24,6 +24,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,10 +116,13 @@ private fun VinylPullIndicator(
     val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
     // 成功对勾：刷新由 true 落回 false 后短暂呈现，再随指示器退场。
     var showCheck by remember { mutableStateOf(false) }
+    val checkPop = remember { Animatable(1f) }
     var wasRefreshing by remember { mutableStateOf(refreshing) }
     LaunchedEffect(refreshing) {
         if (wasRefreshing && !refreshing && animationsEnabled) {
             showCheck = true
+            checkPop.snapTo(0.4f)
+            checkPop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 420f))
             delay(650L)
             showCheck = false
         }
@@ -131,7 +136,7 @@ private fun VinylPullIndicator(
         while (isActive) {
             withFrameNanos { frameNs ->
                 if (lastNs != 0L) {
-                    spinDeg = (spinDeg + (frameNs - lastNs) / 1_000_000f * 0.36f) % 360f
+                    spinDeg = (spinDeg + (frameNs - lastNs) / 1_000_000f * 0.55f) % 360f
                 }
                 lastNs = frameNs
             }
@@ -147,10 +152,16 @@ private fun VinylPullIndicator(
         modifier = modifier
             .offset {
                 val travel = if (refreshing || showCheck) 1f else fraction.coerceAtMost(1f)
-                IntOffset(0, (-56).dp.roundToPx() + (72.dp * travel).roundToPx())
+                IntOffset(0, (-92).dp.roundToPx() + (112.dp * travel).roundToPx())
             }
-            .size(52.dp)
-            .graphicsLayer { alpha = if (refreshing || showCheck) 1f else fraction.coerceIn(0f, 1f) }
+            .size(84.dp)
+            .graphicsLayer {
+                alpha = if (refreshing || showCheck) 1f else (fraction * 1.6f).coerceIn(0f, 1f)
+                // Record grows from 0.7x to 1.1x as the pull deepens.
+                val grow = if (refreshing || showCheck) 1.1f else 0.7f + 0.4f * fraction.coerceAtMost(1f)
+                scaleX = grow
+                scaleY = grow
+            }
             .shadow(8.dp, CircleShape)
             .background(containerColor, CircleShape)
             .testTag("vinylPullRefreshIndicator")
@@ -162,24 +173,33 @@ private fun VinylPullIndicator(
             },
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(44.dp)) {
+        Canvas(
+            modifier = Modifier
+                .size(72.dp)
+                .graphicsLayer {
+                    if (showCheck) {
+                        scaleX = checkPop.value
+                        scaleY = checkPop.value
+                    }
+                }
+        ) {
             val center = Offset(size.width * 0.46f, size.height * 0.54f)
             val radius = size.minDimension * 0.40f
             val rotation = vinylPullRotationDeg(fraction) + spinDeg
             drawCircle(color = Color(0xFF17171C), radius = radius, center = center)
             listOf(0.82f, 0.68f, 0.54f).forEach { scale ->
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = Color.White.copy(alpha = 0.34f),
                     radius = radius * scale,
                     center = center,
-                    style = Stroke(1.dp.toPx())
+                    style = Stroke(1.8.dp.toPx())
                 )
             }
             rotate(rotation, pivot = center) {
-                drawCircle(color = accent, radius = radius * 0.34f, center = center)
+                drawCircle(color = accent, radius = radius * 0.42f, center = center)
                 drawCircle(
                     color = Color.White.copy(alpha = 0.85f),
-                    radius = radius * 0.10f,
+                    radius = radius * 0.14f,
                     center = Offset(center.x, center.y - radius * 0.20f)
                 )
             }
@@ -188,20 +208,20 @@ private fun VinylPullIndicator(
             val armAngle = Math.toRadians(
                 (118f - vinylTonearmAngleDeg(fraction, refreshing)).toDouble()
             )
-            val armLength = size.minDimension * 0.52f
+            val armLength = size.minDimension * 0.58f
             val needle = Offset(
                 pivot.x + cos(armAngle).toFloat() * armLength,
                 pivot.y + sin(armAngle).toFloat() * armLength
             )
             drawLine(
-                color = onSurface.copy(alpha = 0.75f),
+                color = onSurface,
                 start = pivot,
                 end = needle,
-                strokeWidth = 2.5.dp.toPx(),
+                strokeWidth = 4.5.dp.toPx(),
                 cap = StrokeCap.Round
             )
-            drawCircle(color = onSurface.copy(alpha = 0.75f), radius = 3.dp.toPx(), center = pivot)
-            drawCircle(color = accent, radius = 2.4.dp.toPx(), center = needle)
+            drawCircle(color = onSurface, radius = 5.dp.toPx(), center = pivot)
+            drawCircle(color = accent, radius = 4.dp.toPx(), center = needle)
             if (showCheck) {
                 val check = Path().apply {
                     moveTo(size.width * 0.30f, size.height * 0.54f)
@@ -212,7 +232,7 @@ private fun VinylPullIndicator(
                     path = check,
                     color = accent,
                     style = Stroke(
-                        width = 4.dp.toPx(),
+                        width = 7.dp.toPx(),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round
                     )
