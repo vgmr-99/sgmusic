@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.history.stats
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ProduceStateScope
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.CancellationException
@@ -42,14 +41,8 @@ internal fun rememberWrappedState(
 ): State<WrappedState> = produceState(
     initialValue = WrappedState(),
     key1 = period,
-    key2 = repository,
-    producer = loadWrappedState(period, repository)
-)
-
-private fun loadWrappedState(
-    period: PlaybackStatsPeriod,
-    repository: PlaybackStatsRepository
-): suspend ProduceStateScope<WrappedState>.() -> Unit = {
+    key2 = repository
+) {
     repository.revisionFlow.catch { error ->
         if (error is CancellationException) throw error
         value = value.copy(loading = false, failed = true)

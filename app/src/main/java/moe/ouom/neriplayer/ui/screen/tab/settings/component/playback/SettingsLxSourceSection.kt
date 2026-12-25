@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +86,7 @@ internal fun SettingsLxSourceSection(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     // 导入/init/启停必须走应用级 scope：用 rememberCoroutineScope 时，离开设置页会把脚本
     // 初始化打断（ForgottenCoroutineScopeException），且后续不自动重试，状态将长期卡死在失败。
     // 因此本文件直接用 AppContainer.launchBackgroundIo（进程级协程），装到脚本完成为止。
@@ -118,7 +120,7 @@ internal fun SettingsLxSourceSection(
             errorMessage = result.exceptionOrNull()?.message
                 ?: result.getOrNull()?.errorMessage
             if (result.isSuccess) {
-                AppFeedback.showToast(context, context.getString(CoreCommonR.string.settings_lx_imported))
+                AppFeedback.showToast(context, resources.getString(CoreCommonR.string.settings_lx_imported))
             }
         }
     }
@@ -401,7 +403,7 @@ internal fun SettingsLxSourceSection(
                             showUrlImport = false
                             AppFeedback.showToast(
                                 context,
-                                context.getString(CoreCommonR.string.settings_lx_imported)
+                                resources.getString(CoreCommonR.string.settings_lx_imported)
                             )
                         } else {
                             urlImportError = imported.errorMessage

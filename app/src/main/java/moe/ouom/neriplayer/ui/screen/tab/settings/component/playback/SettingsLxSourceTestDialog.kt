@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -257,6 +258,7 @@ private fun LxTestResultContent(
 ) {
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var showDetails by remember { mutableStateOf(false) }
     val effective = report ?: return
@@ -309,7 +311,7 @@ private fun LxTestResultContent(
                         )
                         AppFeedback.showToast(
                             context,
-                            context.getString(
+                            resources.getString(
                                 when (result) {
                                     is ClipboardCopyResult.Copied -> CoreCommonR.string.toast_copied
                                     ClipboardCopyResult.TransactionTooLarge ->
