@@ -24,10 +24,18 @@ package moe.ouom.neriplayer.ui.component.playback
  */
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,10 +47,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -54,6 +70,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.ui.component.motion.elasticOvershootPx
+import moe.ouom.neriplayer.ui.component.motion.formatSeekBubbleTime
 import moe.ouom.neriplayer.ui.animation.AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
@@ -108,6 +127,9 @@ fun WaveformSlider(
     val thumbColor = activeTint.copy(alpha = if (enabled) 1f else 0.55f)
 
     var isDragging by remember { mutableStateOf(false) }
+    // 橡皮筋 lite：拖过两端时拇指只跟随阻尼后的越界量，松手弹簧收回端点。
+    val overshootPx = remember { Animatable(0f) }
+    val overshootScope = rememberCoroutineScope()
     // 拖动时 thumb 放大一点，给手指一个"抓住"的实感反馈
     val thumbDragScale by animateFloatAsState(
         targetValue = if (isDragging) 1.35f else 1f,
@@ -203,18 +225,37 @@ fun WaveformSlider(
             detectDragGestures(
                 onDragStart = { offset ->
                     isDragging = true
+                    overshootScope.launch { overshootPx.snapTo(0f) }
                     sliderFractionAt(offset.x, size.width.toFloat())?.let(onValueChangeStarted)
                 },
                 onDragEnd = {
                     isDragging = false
+                    overshootScope.launch {
+                        overshootPx.animateTo(0f, NeriMotion.bouncy())
+                    }
                     onValueChangeFinished()
                 },
                 onDragCancel = {
                     isDragging = false
+                    overshootScope.launch {
+                        overshootPx.animateTo(0f, NeriMotion.bouncy())
+                    }
                     onValueChangeCanceled()
                 },
                 onDrag = { change, _ ->
-                    sliderFractionAt(change.position.x, size.width.toFloat())?.let(onValueChange)
+                    val widthPx = size.width.toFloat()
+                    val rawBeyondPx = when {
+                        change.position.x < 0f -> change.position.x
+                        change.position.x > widthPx -> change.position.x - widthPx
+                        else -> 0f
+                    }
+                    val damped = if (ValueAnimator.areAnimatorsEnabled()) {
+                        elasticOvershootPx(rawBeyondPx, 22.dp.toPx())
+                    } else {
+                        0f
+                    }
+                    overshootScope.launch { overshootPx.snapTo(damped) }
+                    sliderFractionAt(change.position.x, widthPx)?.let(onValueChange)
                 }
             )
         }.pointerInput(onValueChangeStarted, onValueChangeFinished) {
@@ -229,10 +270,18 @@ fun WaveformSlider(
     }
     val wavePath = remember { Path() }
 
-    Canvas(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
+    ) {
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(clampedValue, 0f..1f)
+            }
             .then(dragModifier)
     ) {
         val centerY = size.height / 2
@@ -295,6 +344,7 @@ fun WaveformSlider(
                 inactiveColor = inactiveColor,
                 thumbColor = thumbColor,
                 thumbScale = thumbDragScale,
+                thumbOffsetPx = overshootPx.value,
                 wavePath = wavePath
             )
 
@@ -304,17 +354,56 @@ fun WaveformSlider(
                 progressPx = progressPx,
                 activeColor = activeColor,
                 inactiveColor = inactiveColor,
-                thumbColor = thumbColor
+                thumbColor = thumbColor,
+                thumbOffsetPx = overshootPx.value
             )
 
             NowPlayingProgressShape.SEGMENTED -> drawSegmentedTrack(
                 sizeWidth = size.width,
                 centerY = centerY,
-                progressPx = progressPx,
+                progressPx = progressPx + overshootPx.value,
                 activeColor = activeColor,
                 inactiveColor = inactiveColor
             )
         }
+    }
+    // 拖动时间气泡：跟随拇指、放大呈现当前 seek 位置；
+    // 只在拖动且已知时长时出现，不遮挡歌词 seek 预览（那是歌词区自己的反馈）。
+    if (isDragging && durationMs > 0L) {
+        val bubbleScale = remember { Animatable(0.7f) }
+        LaunchedEffect(Unit) {
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                bubbleScale.animateTo(1f, NeriMotion.iconPop())
+            } else {
+                bubbleScale.snapTo(1f)
+            }
+        }
+        val bubbleWidth = 56.dp
+        val bubbleX = (maxWidth * clampedValue - bubbleWidth / 2)
+            .coerceIn(0.dp, (maxWidth - bubbleWidth).coerceAtLeast(0.dp))
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset { IntOffset(bubbleX.roundToPx(), (-36).dp.roundToPx()) }
+                .graphicsLayer {
+                    scaleX = bubbleScale.value
+                    scaleY = bubbleScale.value
+                }
+                .shadow(6.dp, RoundedCornerShape(10.dp))
+                .background(
+                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                    RoundedCornerShape(10.dp)
+                )
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = formatSeekBubbleTime((clampedValue * durationMs).toLong()),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
     }
 }
 
@@ -328,6 +417,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWaveTrack(
     inactiveColor: Color,
     thumbColor: Color,
     thumbScale: Float,
+    thumbOffsetPx: Float = 0f,
     wavePath: Path
 ) {
     val segmentCount = resolveWaveSegmentCount(size.width)
@@ -343,7 +433,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWaveTrack(
     }
 
     drawPath(path = wavePath, color = inactiveColor, style = WaveInactiveStroke)
-    clipRect(right = progressPx) {
+    val thumbX = progressPx + thumbOffsetPx
+    clipRect(right = thumbX.coerceIn(0f, size.width)) {
         drawPath(path = wavePath, color = activeColor, style = WaveActiveStroke)
     }
 
@@ -351,7 +442,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWaveTrack(
     drawCircle(
         color = thumbColor,
         radius = 16f * thumbScale,
-        center = Offset(progressPx, thumbY)
+        center = Offset(thumbX, thumbY)
     )
 }
 
@@ -388,7 +479,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCapsuleTrack(
     progressPx: Float,
     activeColor: Color,
     inactiveColor: Color,
-    thumbColor: Color
+    thumbColor: Color,
+    thumbOffsetPx: Float = 0f
 ) {
     val trackHalfHeight = 6.dp.toPx()
     drawLine(
@@ -398,7 +490,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCapsuleTrack(
         strokeWidth = trackHalfHeight * 2,
         cap = StrokeCap.Round
     )
-    clipRect(right = progressPx) {
+    clipRect(right = (progressPx + thumbOffsetPx).coerceIn(0f, sizeWidth)) {
         drawLine(
             color = activeColor,
             start = Offset(0f, centerY),
@@ -412,7 +504,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCapsuleTrack(
     val thumbHalfHeight = (trackHalfHeight + 3.dp.toPx())
     drawRoundRect(
         color = thumbColor,
-        topLeft = Offset(progressPx - thumbHalfWidth, centerY - thumbHalfHeight),
+        topLeft = Offset(progressPx + thumbOffsetPx - thumbHalfWidth, centerY - thumbHalfHeight),
         size = androidx.compose.ui.geometry.Size(thumbHalfWidth * 2, thumbHalfHeight * 2),
         cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbHalfWidth)
     )
