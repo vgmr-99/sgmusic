@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.ui.screen.tab.settings.interceptStandaloneAboutPage
+import moe.ouom.neriplayer.ui.screen.tab.settings.themeColorSpecEnabled
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.PendingSettingsSearchNavigation
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsSearchScrollOwner
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.canNavigateBackFromSettingsPage
@@ -209,5 +210,13 @@ class SettingsNavigationPolicyTest {
         handleSettingsHomePageClick(SettingsPage.Storage, { false }) { selected += it }
         handleSettingsHomePageClick(SettingsPage.About, { true }) { selected += it }
         assertEquals(listOf(SettingsPage.General, SettingsPage.Storage), selected)
+    }
+
+    @Test
+    fun `theme color spec is disabled only for dynamic color on sdk 31 and above`() {
+        assertTrue(themeColorSpecEnabled(dynamicColorEnabled = false, sdkInt = 35))
+        assertTrue(themeColorSpecEnabled(dynamicColorEnabled = true, sdkInt = 30))
+        assertFalse(themeColorSpecEnabled(dynamicColorEnabled = true, sdkInt = 31))
+        assertFalse(themeColorSpecEnabled(dynamicColorEnabled = true, sdkInt = 35))
     }
 }

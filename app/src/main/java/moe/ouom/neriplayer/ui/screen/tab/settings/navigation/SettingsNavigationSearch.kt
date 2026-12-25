@@ -181,7 +181,7 @@ internal fun SettingsPageHost(
     isolateAdvancedGlassTransitions: Boolean,
     backEnabled: Boolean,
     onBack: () -> Unit,
-    transitionStyleOverride: SettingsTransitionStyle? = null,
+    transitionStyleOverride: SettingsTransitionStyle?,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     if (splitLayout) {
@@ -200,7 +200,7 @@ private fun SettingsStackedPageHost(
     isolateAdvancedGlassTransitions: Boolean,
     backEnabled: Boolean,
     onBack: () -> Unit,
-    transitionStyleOverride: SettingsTransitionStyle? = null,
+    transitionStyleOverride: SettingsTransitionStyle?,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     if (shouldUseTabletSettingsTransitions(LocalConfiguration.current.smallestScreenWidthDp)) {

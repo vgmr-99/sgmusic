@@ -361,7 +361,8 @@ class SettingsPageTransitionTest {
                     splitLayout = false,
                     isolateAdvancedGlassTransitions = false,
                     backEnabled = owner.activePage != null,
-                    onBack = owner::navigateBack
+                    onBack = owner::navigateBack,
+                    transitionStyleOverride = null
                 ) { page ->
                     if (page == null) {
                         LazyColumn(Modifier.fillMaxSize().testTag("settings-search-home"), state = homeListState) {

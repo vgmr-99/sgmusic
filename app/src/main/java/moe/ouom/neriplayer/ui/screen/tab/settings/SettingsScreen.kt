@@ -553,8 +553,10 @@ internal fun SettingsScreen(
                                     selectedSpec = appearanceState.visualBlur.themeColorSpecValue,
                                     onSpecChange = appearanceActions.onThemeColorSpecChange,
                                     // 动态取色开启且 SDK>=31 时走系统动态色，不读该规范，禁用以免误导
-                                    enabled = !appearanceState.theme.dynamicColorEnabled ||
-                                        Build.VERSION.SDK_INT < 31,
+                                    enabled = themeColorSpecEnabled(
+                                        appearanceState.theme.dynamicColorEnabled,
+                                        Build.VERSION.SDK_INT
+                                    ),
                                     modifier = Modifier.settingsHighlightTarget(
                                         targetId = "manual:theme_color_spec",
                                         highlightTargetId = settingsHighlightTargetId,
@@ -1231,6 +1233,7 @@ internal fun SettingsScreen(
         isolateAdvancedGlassTransitions = isolateAdvancedGlassTransitions,
         backEnabled = canNavigateBackFromSettingsPage(activeSettingsPage, isSettingsSplitLayout),
         onBack = ::navigateBackFromActiveSettingsPage,
+        transitionStyleOverride = null,
         content = settingsPageContent
     )
 
@@ -1299,3 +1302,7 @@ private fun LazyListScope.settingsDetailHeaderItem(
         )
     }
 }
+
+/** 动态取色在 SDK>=31 时走系统动态色、不读颜色规范，此时禁用规范选择。 */
+internal fun themeColorSpecEnabled(dynamicColorEnabled: Boolean, sdkInt: Int): Boolean =
+    !dynamicColorEnabled || sdkInt < 31

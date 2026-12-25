@@ -92,6 +92,23 @@ class SettingsAccountAuthControllerTest {
     }
 
     @Test
+    fun `every generic platform opens its generic sheet and saved authorization dialog`() {
+        listOf(
+            SettingsAccountPlatform.QqMusic,
+            SettingsAccountPlatform.Kugou,
+            SettingsAccountPlatform.Kuwo,
+            SettingsAccountPlatform.Qishui
+        ).forEach { platform ->
+            controller.actions.openPlatformLogin(platform)
+            assertTrue(dialogs.showGenericSheet)
+            assertEquals(platform, dialogs.genericSheetPlatform)
+            controller.actions.openPlatformSavedAuthorization(platform)
+            assertEquals(platform, dialogs.genericSavedPlatform)
+        }
+        verifyNoInteractions(neteaseVm, biliVm, youtubeVm)
+    }
+
+    @Test
     fun `qq platform opens generic sheet and saved authorization dialog`() {
         messages += UiText.Literal("retained")
         dialogs.neteaseTab.intValue = 2

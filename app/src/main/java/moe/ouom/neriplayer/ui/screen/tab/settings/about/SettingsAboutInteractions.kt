@@ -78,7 +78,15 @@ internal fun SettingsAboutPageContent(
         onOpenDisclaimer = { disclaimerState.value = true },
         onOpenStandaloneAbout = onOpenStandaloneAbout
     )
-    if (disclaimerState.value) {
-        SettingsDisclaimerDialog(onDismiss = { disclaimerState.value = false })
+    SettingsAboutDisclaimerDialogIfShown(
+        shown = disclaimerState.value,
+        onDismiss = { disclaimerState.value = false }
+    )
+}
+
+@Composable
+private fun SettingsAboutDisclaimerDialogIfShown(shown: Boolean, onDismiss: () -> Unit) {
+    if (shown) {
+        SettingsDisclaimerDialog(onDismiss = onDismiss)
     }
 }
