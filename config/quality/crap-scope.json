@@ -559,17 +559,7 @@
       "source": "moe/ouom/neriplayer/ui/NeriApp.kt",
       "class": "moe.ouom.neriplayer.ui.NeriAppKt",
       "methods": [
-        "NeriAppContent",
-        "NeriAppContent$lambda$181",
-        "NeriAppContent$lambda$181$4$0",
-        "NeriAppContent$lambda$181$RenderMainTabRoute",
-        "NeriAppContent$lambda$181$RenderMainTabRoute$24",
-        "NeriAppContent$lambda$181$RenderMainTabRoute$25",
-        "NeriAppContent$lambda$181$RenderMainTabRoute$26",
-        "NeriAppContent$lambda$181$RenderMainTabRoute$27",
-        "NeriAppContent$lambda$181$RenderMainTabRoute$28",
-        "NeriAppContent$lambda$181$RenderMainTabRoute$28$1",
-        "NeriAppContent$lambda$181$30"
+        "NeriAppContent"
       ]
     },
     {
@@ -1126,28 +1116,7 @@
       "source": "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingScreen.kt",
       "class": "moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreenKt",
       "methods": [
-        "NowPlayingScreen",
-        "NowPlayingImmersivePortraitLayout-EUb7tLY",
-        "resolveNowPlayingCoverPagePresentation",
-        "NowPlayingScreen$lambda$155$0$2$0$1",
-        "NowPlayingScreen$lambda$155$0$2$0$1$22",
-        "NowPlayingScreen$lambda$155$0$2$0$1$23",
-        "NowPlayingScreen$lambda$155$0$2$0$1$24",
-        "NowPlayingScreen$lambda$155$0$2$0$1$25",
-        "NowPlayingScreen$lambda$155$0$2$0$1$26",
-        "NowPlayingScreen$lambda$155$0$2$0$1$27",
-        "NowPlayingScreen$lambda$155$0$2$0$1$28",
-        "NowPlayingScreen$lambda$155$0$2$0$1$29",
-        "NowPlayingScreen$lambda$155$0$2$0$1$30",
-        "NowPlayingScreen$lambda$155$0$2$0$1$24$0"
-      ]
-    },
-    {
-      "source": "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingScreen.kt",
-      "class": "moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreenKt$NowPlayingImmersivePortraitLayout$1$1",
-      "methods": [
-        "measure-3p2s80s",
-        "measure_3p2s80s$lambda$0"
+        "NowPlayingScreen"
       ]
     },
     {
