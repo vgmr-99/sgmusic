@@ -348,7 +348,8 @@ class BgEffectPainterRenderTest {
                 "awaitProductionFrame timeout: frame=${last?.width}x${last?.height} " +
                     "red=${last?.let { redPalettePixelRatio(it) }} " +
                     "colored=${last?.let { coloredPixelRatio(it) }} " +
-                    "dark=${last?.let { darkPixelRatio(it) }} preflight=$coverPreflight",
+                    "dark=${last?.let { darkPixelRatio(it) }} preflight=$coverPreflight " +
+                    "animatorsEnabled=${ValueAnimator.areAnimatorsEnabled()}",
                 error
             )
         }

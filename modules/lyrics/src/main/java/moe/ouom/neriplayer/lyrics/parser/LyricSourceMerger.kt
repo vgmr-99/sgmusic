@@ -120,7 +120,7 @@ object LyricSourceMerger {
 
     private fun indexByTime(entries: List<LyricEntry>): Map<Long, LyricEntry> {
         if (entries.isEmpty()) return emptyMap()
-        val index = HashMap<Long, LyricEntry>(entries.size)
+        val index = LinkedHashMap<Long, LyricEntry>(entries.size)
         entries.forEach { entry ->
             // 同一时刻保留先到的（优先级更高的）那条
             val occupied = index.keys.any { abs(it - entry.startTimeMs) <= SAME_LINE_TOLERANCE_MS }

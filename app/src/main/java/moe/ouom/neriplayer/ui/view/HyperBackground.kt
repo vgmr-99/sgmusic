@@ -295,8 +295,9 @@ fun HyperBackground(
             targetShaderPaletteIdentity = requestIdentity
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
             // 提色失败时保留上一组颜色, 避免切歌瞬间退回默认背景
+            NPLogger.w("NERI-HyperBg", "cover palette extraction failed", e)
         }
     }
 
@@ -447,7 +448,10 @@ private suspend fun animateDynamicBackgroundPalette(
         painter.setColors(to.colors)
         painter.setLightOffset(to.lightOffset)
         painter.setSaturateOffset(to.saturateOffset)
-        view.postInvalidateOnAnimation()
+        // 关动画时帧循环只渲染一帧静态背景后退出，调色板晚到时必须
+        // 重新挂 RenderEffect 并失效，否则画面停在默认调色板
+        view.setRenderEffect(painter.renderEffect)
+        view.invalidate()
         return to
     }
 
@@ -479,7 +483,8 @@ private suspend fun animateDynamicBackgroundPalette(
     painter.setColors(to.colors)
     painter.setLightOffset(to.lightOffset)
     painter.setSaturateOffset(to.saturateOffset)
-    view.postInvalidateOnAnimation()
+    view.setRenderEffect(painter.renderEffect)
+    view.invalidate()
     return to
 }
 
