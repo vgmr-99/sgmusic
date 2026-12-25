@@ -72,7 +72,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination
-import androidx.navigation.NavDestination.Companion.hierarchy
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
@@ -90,6 +89,7 @@ import moe.ouom.neriplayer.ui.component.navigation.LocalBottomDockProgress
 import moe.ouom.neriplayer.ui.component.navigation.bottomDockSwipeDetector
 import moe.ouom.neriplayer.ui.component.navigation.NeriBottomBar
 import moe.ouom.neriplayer.ui.component.navigation.resolveBottomBarSelectionAlpha
+import moe.ouom.neriplayer.ui.component.navigation.resolveSelectedBottomBarIndex
 import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayer
 import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayerDefaults
 import moe.ouom.neriplayer.ui.component.playback.MiniPlayerTabletControls
@@ -152,6 +152,35 @@ internal data class AppMiniPlayerPresentation(
 internal fun shouldShowMiniPlayer(hasSong: Boolean, showNowPlaying: Boolean): Boolean =
     hasSong && !showNowPlaying
 
+/** 迷你播放器是否预留底部空间：有歌且不给输入法让位时才预留。 */
+internal fun shouldReserveMiniPlayerSpace(hasSong: Boolean, yieldsToIme: Boolean): Boolean =
+    hasSong && !yieldsToIme
+
+/** 底栏收紧动画的目标进度：收紧到 1，展开到 0。 */
+internal fun bottomDockTargetProgress(compact: Boolean): Float =
+    if (compact) 1f else 0f
+
+/** 底栏形态：收紧进度过半即视为紧凑态。 */
+internal fun resolveBottomDockMode(progress: Float): BottomDockMode =
+    if (progress >= 0.5f) BottomDockMode.COMPACT else BottomDockMode.EXPANDED
+
+/**
+ * 当前标签（收紧后底栏会收成它的一颗圆钮）。
+ *
+ * 先在权威的 selectedMainTabRoute 里找（子页面也准确），找不到再退回
+ * destination hierarchy 匹配（导航状态尚未同步时的兜底）；判定规则与底栏
+ * 自身的选中下标共用 [resolveSelectedBottomBarIndex]，避免两处口径漂移。
+ */
+internal fun resolveCurrentTabEntry(
+    bottomBar: AppBottomBarPresentation
+): Pair<Destinations, ImageVector>? = bottomBar.items.getOrNull(
+    resolveSelectedBottomBarIndex(
+        bottomBar.items,
+        bottomBar.currentDestination,
+        bottomBar.selectedMainTabRoute
+    )
+)
+
 internal fun shouldSuppressPlaybackNavigation(
     playbackOpen: Boolean,
     backGestureRevealing: Boolean = false
@@ -212,13 +241,13 @@ internal fun AppNavigationScaffold(
     val configuration = LocalConfiguration.current
     val dragBoundsOwner = remember { AppDragBoundsOwner() }
     val yieldsToIme = cleanFloatingChromeYieldsToIme()
-    val miniPlayerReservesSpace = miniPlayer.hasSong && !yieldsToIme
+    val miniPlayerReservesSpace = shouldReserveMiniPlayerSpace(miniPlayer.hasSong, yieldsToIme)
     // 底部两栏形态：由垂直手势驱动，和列表滚到哪无关。
     // 上滑一次收紧并保持、下滑一次恢复并保持；只有手势能改这个目标值，
     // 所以内容很短、滚不动的页面和 NavHost 里的子页面行为完全一致。
     var dockCompactTarget by remember { mutableStateOf(false) }
     val bottomDockProgress by animateFloatAsState(
-        targetValue = if (dockCompactTarget) 1f else 0f,
+        targetValue = bottomDockTargetProgress(dockCompactTarget),
         animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
         label = "bottom_dock_gesture_progress"
     )
@@ -237,23 +266,12 @@ internal fun AppNavigationScaffold(
         bottomBar.showNowPlaying,
         configuration.smallestScreenWidthDp
     )
-    // 当前标签（收紧后底栏会收成它的一颗圆钮）
-    // 先在权威的 selectedMainTabRoute 里找（子页面也准确），
-    // 找不到再退回 destination hierarchy 匹配（导航状态尚未同步时的兜底）。
-    val currentTabEntry = bottomBar.selectedMainTabRoute
-        ?.let { route -> bottomBar.items.firstOrNull { (dest, _) -> dest.route == route } }
-        ?: bottomBar.items.firstOrNull { (dest, _) ->
-            bottomBar.currentDestination?.hierarchy?.any { it.route == dest.route } == true
-        }
+    val currentTabEntry = resolveCurrentTabEntry(bottomBar)
 
     CompositionLocalProvider(
         LocalMiniPlayerHeight provides reservedMiniPlayerHeight,
         LocalBottomDockProgress provides bottomDockProgress,
-        LocalBottomDockMode provides if (bottomDockProgress >= 0.5f) {
-            BottomDockMode.COMPACT
-        } else {
-            BottomDockMode.EXPANDED
-        },
+        LocalBottomDockMode provides resolveBottomDockMode(bottomDockProgress),
         LocalBottomDockScrollReporter provides dockScrollReporter
     ) {
         AppFeedbackHostEffect(snackbarHostState)

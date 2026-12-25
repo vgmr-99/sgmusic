@@ -232,6 +232,46 @@ internal fun NowPlayingCoverActionToolbar(
     }
 }
 
+/** 工具栏底座的形状与配色规格（玻璃条更透，靠亮描边撑出轮廓）。 */
+internal data class NowPlayingCoverToolbarDockSpec(
+    val shape: Shape,
+    val surfaceColor: Color,
+    val borderColor: Color
+)
+
+internal fun resolveNowPlayingCoverToolbarDockSpec(
+    glass: Boolean,
+    surfaceColor: Color,
+    outlineColor: Color
+): NowPlayingCoverToolbarDockSpec = if (glass) {
+    NowPlayingCoverToolbarDockSpec(
+        shape = RoundedCornerShape(percent = 50),
+        surfaceColor = surfaceColor.copy(alpha = 0.18f),
+        borderColor = Color.White.copy(alpha = 0.22f)
+    )
+} else {
+    NowPlayingCoverToolbarDockSpec(
+        shape = RoundedCornerShape(30.dp),
+        surfaceColor = surfaceColor.copy(alpha = 0.40f),
+        borderColor = outlineColor.copy(alpha = 0.12f)
+    )
+}
+
+/** 歌词键是否处于激活态：歌词可用且正在展示时才高亮。 */
+internal fun nowPlayingLyricsToolbarActive(
+    lyricsAvailable: Boolean,
+    lyricsShowing: Boolean
+): Boolean = lyricsAvailable && lyricsShowing
+
+/** 功能键装饰背景：有形状时才叠加背景色，无装饰时保持原 Modifier。 */
+internal fun Modifier.toolbarDecorationBackground(
+    decoration: NowPlayingToolbarItemDecoration
+): Modifier = if (decoration.shape != null) {
+    background(decoration.color, decoration.shape)
+} else {
+    this
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun NowPlayingCoverToolbarDock(
@@ -249,26 +289,18 @@ private fun NowPlayingCoverToolbarDock(
         )
         return
     }
-    val glass = effectiveStyle.usesGlassSurface()
+    val dockSpec = resolveNowPlayingCoverToolbarDockSpec(
+        glass = effectiveStyle.usesGlassSurface(),
+        surfaceColor = MaterialTheme.colorScheme.surface,
+        outlineColor = MaterialTheme.colorScheme.outlineVariant
+    )
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = if (glass) RoundedCornerShape(percent = 50) else RoundedCornerShape(30.dp),
-        color = if (glass) {
-            // 玻璃条：底色更透，靠亮描边撑出轮廓
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.18f)
-        } else {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.40f)
-        },
+        shape = dockSpec.shape,
+        color = dockSpec.surfaceColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (glass) {
-                Color.White.copy(alpha = 0.22f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.12f)
-            }
-        )
+        border = BorderStroke(width = 1.dp, color = dockSpec.borderColor)
     ) {
         NowPlayingCoverToolbarContent(
             spec, status, actions, sharedTransitionScope, animatedVisibilityScope, effectiveStyle
@@ -425,13 +457,7 @@ private fun NowPlayingCoverToolbarButton(
         HapticIconButton(
             onClick = onClick,
             modifier = modifier
-                .then(
-                    if (decoration.shape != null) {
-                        Modifier.background(decoration.color, decoration.shape)
-                    } else {
-                        Modifier
-                    }
-                )
+                .toolbarDecorationBackground(decoration)
                 .then(sharedModifier)
         ) {
             // 标签放在按钮内容里（与歌词页工具栏同一套结构）：槽位权重作用在按钮上。
@@ -485,7 +511,10 @@ private fun NowPlayingCoverLyricsButton(
     neutralSurfaceColor: Color
 ) {
     with(sharedTransitionScope) {
-        val active = status.lyricsAvailable && status.lyricsShowing
+        val active = nowPlayingLyricsToolbarActive(
+            status.lyricsAvailable,
+            status.lyricsShowing
+        )
         val decoration = resolveNowPlayingToolbarDecoration(
             barStyle, stringResource(CoreCommonR.string.nowplaying_action_label_lyrics),
             active, accentColor, neutralSurfaceColor
@@ -506,13 +535,7 @@ private fun NowPlayingCoverLyricsButton(
             onClick = onClick,
             enabled = status.lyricsAvailable,
             modifier = modifier
-                .then(
-                    if (decoration.shape != null) {
-                        Modifier.background(decoration.color, decoration.shape)
-                    } else {
-                        Modifier
-                    }
-                )
+                .toolbarDecorationBackground(decoration)
                 .testTag("nowPlayingLyricsAction")
                 .then(sharedModifier)
         ) {

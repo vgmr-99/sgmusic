@@ -82,29 +82,35 @@ import kotlin.math.roundToInt
  * 优先用歌曲的 channelId（能区分经 LX 解析的实际平台，如 qq/kugou/qishui），
  * 拿不到再用 PlaybackAudioSource 兜底。返回 null 表示不展示来源。
  */
+private val nowPlayingChannelSourceLabelRes: Map<String, Int> = mapOf(
+    "netease" to CoreCommonR.string.nowplaying_netease_cloud,
+    "wy" to CoreCommonR.string.nowplaying_netease_cloud,
+    "qq" to CoreCommonR.string.settings_lx_platform_tx,
+    "tx" to CoreCommonR.string.settings_lx_platform_tx,
+    "kugou" to CoreCommonR.string.settings_lx_platform_kg,
+    "kg" to CoreCommonR.string.settings_lx_platform_kg,
+    "qishui" to CoreCommonR.string.settings_lx_platform_qs,
+    "qs" to CoreCommonR.string.settings_lx_platform_qs,
+    "kw" to CoreCommonR.string.settings_lx_platform_kw,
+    "mg" to CoreCommonR.string.settings_lx_platform_mg
+)
+
+private val nowPlayingAudioSourceLabelRes: Map<PlaybackAudioSource, Int> = mapOf(
+    PlaybackAudioSource.NETEASE to CoreCommonR.string.nowplaying_netease_cloud,
+    PlaybackAudioSource.BILIBILI to CoreCommonR.string.nowplaying_bilibili,
+    PlaybackAudioSource.YOUTUBE_MUSIC to CoreCommonR.string.nowplaying_youtube_music,
+    PlaybackAudioSource.LOCAL to CoreCommonR.string.local_files,
+    PlaybackAudioSource.SUBSONIC to CoreCommonR.string.server_source,
+    PlaybackAudioSource.LX to CoreCommonR.string.settings_lx_source,
+    PlaybackAudioSource.ACCOUNT_DIRECT to CoreCommonR.string.nowplaying_account_direct
+)
+
 internal fun nowPlayingSourceLabelRes(
     channelId: String?,
     audioSource: PlaybackAudioSource?
-): Int? {
-    when (channelId?.trim()?.lowercase(Locale.US)) {
-        "netease", "wy" -> return CoreCommonR.string.nowplaying_netease_cloud
-        "qq", "tx" -> return CoreCommonR.string.settings_lx_platform_tx
-        "kugou", "kg" -> return CoreCommonR.string.settings_lx_platform_kg
-        "qishui", "qs" -> return CoreCommonR.string.settings_lx_platform_qs
-        "kw" -> return CoreCommonR.string.settings_lx_platform_kw
-        "mg" -> return CoreCommonR.string.settings_lx_platform_mg
-    }
-    return when (audioSource) {
-        PlaybackAudioSource.NETEASE -> CoreCommonR.string.nowplaying_netease_cloud
-        PlaybackAudioSource.BILIBILI -> CoreCommonR.string.nowplaying_bilibili
-        PlaybackAudioSource.YOUTUBE_MUSIC -> CoreCommonR.string.nowplaying_youtube_music
-        PlaybackAudioSource.LOCAL -> CoreCommonR.string.local_files
-        PlaybackAudioSource.SUBSONIC -> CoreCommonR.string.server_source
-        PlaybackAudioSource.LX -> CoreCommonR.string.settings_lx_source
-        PlaybackAudioSource.ACCOUNT_DIRECT -> CoreCommonR.string.nowplaying_account_direct
-        null -> null
-    }
-}
+): Int? =
+    channelId?.trim()?.lowercase(Locale.US)?.let { nowPlayingChannelSourceLabelRes[it] }
+        ?: audioSource?.let { nowPlayingAudioSourceLabelRes[it] }
 
 internal data class NowPlayingProgressInfoSegment(
     val label: String,

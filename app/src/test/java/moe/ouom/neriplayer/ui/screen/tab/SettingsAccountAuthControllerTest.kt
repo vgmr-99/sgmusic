@@ -4,7 +4,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import moe.ouom.neriplayer.ui.i18n.UiText
 import androidx.compose.runtime.mutableStateOf
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.GenericCookieRepositoryPort
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountAuthController
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.parseGenericCookieMap
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.selectGenericCookieRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAuthDialogState
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountPlatform
 import moe.ouom.neriplayer.ui.viewmodel.auth.BiliAuthEvent
@@ -15,6 +18,7 @@ import moe.ouom.neriplayer.ui.viewmodel.debug.NeteaseAuthEvent
 import moe.ouom.neriplayer.ui.viewmodel.debug.NeteaseAuthViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
@@ -184,5 +188,141 @@ class SettingsAccountAuthControllerTest {
 
         assertTrue(messages.isEmpty())
         assertEquals(listOf(UiText.Literal("updated")), replacementMessages)
+    }
+
+    @Test
+    fun `generic cookie parsing accepts semicolon and json formats`() {
+        assertEquals(emptyMap<String, String>(), parseGenericCookieMap(""))
+        assertEquals(emptyMap<String, String>(), parseGenericCookieMap("   "))
+        assertEquals(
+            mapOf("qqmusic_key" to "abc", "uin" to "123"),
+            parseGenericCookieMap("qqmusic_key=abc; uin=123")
+        )
+        // 值里可以带 =，键值首尾空白会被去掉，重复键以后写为准
+        assertEquals(
+            mapOf("token" to "a=b=c", "uin" to "456"),
+            parseGenericCookieMap(" token = a=b=c ; uin=123; uin=456;")
+        )
+        // 没有 =、键为空、值为空的片段全部跳过
+        assertEquals(
+            mapOf("ok" to "1"),
+            parseGenericCookieMap("noequals; =orphan;  =blank-key; empty=; ok=1")
+        )
+        assertEquals(
+            mapOf("qqmusic_key" to "abc", "uin" to "123"),
+            parseGenericCookieMap("""{"qqmusic_key":"abc","uin":123}""")
+        )
+        assertEquals(emptyMap<String, String>(), parseGenericCookieMap("{}"))
+        // JSON 解析失败返回空 map，不抛异常
+        assertEquals(emptyMap<String, String>(), parseGenericCookieMap("{not-json"))
+        // 控制器入口与纯解析函数口径一致
+        assertEquals(
+            mapOf("token" to "xyz"),
+            controller.parseGenericCookie("token=xyz")
+        )
+    }
+
+    @Test
+    fun `generic cookie import requires a repository and required cookies`() {
+        val repository = FakeGenericCookieRepository(requiredCookiesPresent = true)
+        val importingController = controllerWithRepository(repository)
+
+        // 解析为空时不触碰仓库
+        assertFalse(importingController.importGenericCookies(SettingsAccountPlatform.QqMusic, ""))
+        assertTrue(repository.mergedCookies.isEmpty())
+
+        assertTrue(
+            importingController.importGenericCookies(
+                SettingsAccountPlatform.QqMusic,
+                "qqmusic_key=abc; uin=123"
+            )
+        )
+        assertEquals(
+            listOf(mapOf("qqmusic_key" to "abc", "uin" to "123")),
+            repository.mergedCookies
+        )
+
+        // 缺关键登录 cookie 时不写库
+        val rejectingRepository = FakeGenericCookieRepository(requiredCookiesPresent = false)
+        assertFalse(
+            controllerWithRepository(rejectingRepository).importGenericCookies(
+                SettingsAccountPlatform.Kugou,
+                "unrelated=1"
+            )
+        )
+        assertTrue(rejectingRepository.mergedCookies.isEmpty())
+
+        // 非通用平台没有仓库，直接失败
+        assertFalse(
+            controllerWithRepository(null).importGenericCookies(
+                SettingsAccountPlatform.Netease,
+                "token=abc"
+            )
+        )
+    }
+
+    @Test
+    fun `generic logout clears only the selected platform repository`() {
+        val repository = FakeGenericCookieRepository(requiredCookiesPresent = true)
+        val logoutController = controllerWithRepository(repository)
+        dialogs.genericSavedPlatform = SettingsAccountPlatform.QqMusic
+
+        logoutController.logoutGeneric(SettingsAccountPlatform.QqMusic)
+
+        assertNull(dialogs.genericSavedPlatform)
+        assertEquals(1, repository.clearCount)
+
+        // 非通用平台没有仓库可清，但对话框照样关闭
+        dialogs.genericSavedPlatform = SettingsAccountPlatform.Netease
+        controllerWithRepository(null).logoutGeneric(SettingsAccountPlatform.Netease)
+        assertNull(dialogs.genericSavedPlatform)
+    }
+
+    @Test
+    fun `generic repository selection covers only generic platforms`() {
+        fun select(platform: SettingsAccountPlatform): String? = selectGenericCookieRepository(
+            platform,
+            qqMusic = { "qq" },
+            kugou = { "kugou" },
+            kuwo = { "kuwo" },
+            qishui = { "qishui" }
+        )
+
+        assertEquals("qq", select(SettingsAccountPlatform.QqMusic))
+        assertEquals("kugou", select(SettingsAccountPlatform.Kugou))
+        assertEquals("kuwo", select(SettingsAccountPlatform.Kuwo))
+        assertEquals("qishui", select(SettingsAccountPlatform.Qishui))
+        assertNull(select(SettingsAccountPlatform.Netease))
+        assertNull(select(SettingsAccountPlatform.Bilibili))
+        assertNull(select(SettingsAccountPlatform.YouTube))
+    }
+
+    private fun controllerWithRepository(
+        repository: GenericCookieRepositoryPort?
+    ): SettingsAccountAuthController = SettingsAccountAuthController(
+        neteaseVm,
+        biliVm,
+        youtubeVm,
+        dialogs,
+        latestMessageAction,
+        genericCookieRepository = { repository }
+    )
+
+    private class FakeGenericCookieRepository(
+        private val requiredCookiesPresent: Boolean
+    ) : GenericCookieRepositoryPort {
+        val mergedCookies = mutableListOf<Map<String, String>>()
+        var clearCount = 0
+
+        override fun hasRequiredCookies(cookies: Map<String, String>): Boolean =
+            requiredCookiesPresent
+
+        override fun mergeCookies(cookies: Map<String, String>) {
+            mergedCookies += cookies
+        }
+
+        override fun clear() {
+            clearCount++
+        }
     }
 }

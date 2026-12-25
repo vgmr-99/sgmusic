@@ -310,14 +310,12 @@ private fun NavGraphBuilder.registerNeteaseDetailRoutes(
             transparentDetailPopExitTransition(coherentFeedbackEnabled)
         }
     ) { backStackEntry ->
-        val channelId = backStackEntry.arguments?.getString("channelId") ?: "qq"
-        val playlistId = backStackEntry.arguments?.getString("playlistId").orEmpty()
-        val playlistName = backStackEntry.arguments?.getString("playlistName").orEmpty()
+        val args = accountPlaylistRouteArgs { backStackEntry.arguments?.getString(it) }
         renderScene(Destinations.AccountPlaylistDetail.route) {
             AccountPlaylistDetailScreen(
-                channelId = channelId,
-                playlistId = playlistId,
-                playlistName = playlistName,
+                channelId = args.channelId,
+                playlistId = args.playlistId,
+                playlistName = args.playlistName,
                 onBack = { navController.popBackStack() },
                 onSongClick = { songs, index -> playSongs(songs, index, null) }
             )
@@ -1100,3 +1098,18 @@ private fun previousNavigationRoute(navController: NavHostController): String? =
     navController.previousBackStackEntry?.let { it.destination.route }
 
 internal fun debugLogViewerFilePath(path: String?): String = path.orEmpty()
+
+/** 账号歌单详情路由参数；channelId 缺失时按 QQ 音乐兜底，其余缺失为空串。 */
+internal data class AccountPlaylistRouteArgs(
+    val channelId: String,
+    val playlistId: String,
+    val playlistName: String
+)
+
+internal fun accountPlaylistRouteArgs(
+    getArgument: (String) -> String?
+): AccountPlaylistRouteArgs = AccountPlaylistRouteArgs(
+    channelId = getArgument("channelId") ?: "qq",
+    playlistId = getArgument("playlistId").orEmpty(),
+    playlistName = getArgument("playlistName").orEmpty()
+)
