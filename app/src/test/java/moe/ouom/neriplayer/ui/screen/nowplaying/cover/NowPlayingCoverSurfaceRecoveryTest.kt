@@ -105,7 +105,10 @@ class NowPlayingCoverSurfaceRecoveryTest {
                         owner, source, null, null, true,
                         this@SharedTransitionLayout, this@AnimatedVisibility,
                         false, false, null, {}, Modifier.size(120.dp),
-                        preferredSize = 96.dp
+                        preferredSize = 96.dp,
+                        coverFlight = null,
+                        landscape3dEnabled = true,
+                        edgeFeatherEnabled = null
                     )
                     SideEffect { appliedGeneration = generation }
                 }

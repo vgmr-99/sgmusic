@@ -9,12 +9,10 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.ui.screen.tab.settings.interceptStandaloneAboutPage
-import moe.ouom.neriplayer.ui.screen.tab.settings.interceptStandaloneAboutPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.PendingSettingsSearchNavigation
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsSearchScrollOwner
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.canNavigateBackFromSettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.ensureSplitSettingsPage
-import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.handleSettingsHomePageClick
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.handleSettingsHomePageClick
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.initialSettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.isForwardSettingsPageTransition
