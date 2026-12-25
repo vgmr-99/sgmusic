@@ -82,7 +82,7 @@ internal fun CleanTabDragState.indicatorRect(barHeightPx: Float, density: Densit
     val stretch = inkScale - 1f
     // stretch mostly along the travel; a deep vertical squash reads as the lens deflating
     val scaleX = scale * inkScale
-    val scaleY = scale * (1f - (stretch * 0.35f).coerceAtMost(0.08f))
+    val scaleY = scale * (1f - (stretch * 0.45f).coerceAtMost(0.16f))
     val width = restWidth * scaleX
     val height = restHeight * scaleY
     return Rect(

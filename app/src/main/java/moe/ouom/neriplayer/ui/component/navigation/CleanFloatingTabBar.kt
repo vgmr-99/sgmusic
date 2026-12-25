@@ -298,17 +298,29 @@ private fun TabGlyph(
     // 系统关动画时直接落位，不做过渡。
     val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
     val labelScale by animateFloatAsState(
-        targetValue = if (selected) 1.14f else 1f,
+        targetValue = if (selected) 1.32f else 1f,
         animationSpec = if (animationsEnabled) NeriMotion.snappy() else snap(),
         label = "tabLabelScale"
     )
     val iconLift by animateDpAsState(
-        targetValue = if (selected) (-1.5).dp else 0.dp,
+        targetValue = if (selected) (-6).dp else 0.dp,
         animationSpec = if (animationsEnabled) NeriMotion.snappy() else snap(),
         label = "tabIconLift"
     )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.18f else 1f,
+        animationSpec = if (animationsEnabled) NeriMotion.snappy() else snap(),
+        label = "tabIconScale"
+    )
     CompositionLocalProvider(LocalContentColor provides tint) {
-        Box(modifier = Modifier.offset(y = iconLift)) {
+        Box(
+            modifier = Modifier
+                .offset(y = iconLift)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
+        ) {
             CleanTabIcon(dest, icon, selected, label, iconSize = iconSize)
         }
     }
@@ -321,7 +333,7 @@ private fun TabGlyph(
         },
         style = MaterialTheme.typography.labelSmall.copy(
             fontSize = 10.5.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
         ),
         color = tint,
         maxLines = 1,
