@@ -3,6 +3,10 @@ package moe.ouom.neriplayer.ui.component.navigation
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.draw.drawWithContent
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,6 +69,7 @@ import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import kotlin.math.roundToInt
 
@@ -289,15 +294,46 @@ private fun TabGlyph(
 ) {
     val colors = MaterialTheme.colorScheme
     val tint = if (selected) colors.primary else colors.onSurface.copy(alpha = 0.72f)
+    // 伸缩标签 lite：选中标签轻微放大、图标上抬一档，未选中收回；
+    // 系统关动画时直接落位，不做过渡。
+    val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
+    val labelScale by animateFloatAsState(
+        targetValue = if (selected) 1.32f else 1f,
+        animationSpec = if (animationsEnabled) NeriMotion.snappy() else snap(),
+        label = "tabLabelScale"
+    )
+    val iconLift by animateDpAsState(
+        targetValue = if (selected) (-6).dp else 0.dp,
+        animationSpec = if (animationsEnabled) NeriMotion.snappy() else snap(),
+        label = "tabIconLift"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.18f else 1f,
+        animationSpec = if (animationsEnabled) NeriMotion.snappy() else snap(),
+        label = "tabIconScale"
+    )
     CompositionLocalProvider(LocalContentColor provides tint) {
-        CleanTabIcon(dest, icon, selected, label, iconSize = iconSize)
+        Box(
+            modifier = Modifier
+                .offset(y = iconLift)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
+        ) {
+            CleanTabIcon(dest, icon, selected, label, iconSize = iconSize)
+        }
     }
     if (!showLabel) return
     Text(
         text = label,
+        modifier = Modifier.graphicsLayer {
+            scaleX = labelScale
+            scaleY = labelScale
+        },
         style = MaterialTheme.typography.labelSmall.copy(
             fontSize = 10.5.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
         ),
         color = tint,
         maxLines = 1,

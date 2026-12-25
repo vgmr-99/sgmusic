@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.motion.CassetteLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -420,7 +420,7 @@ internal fun SearchLoadingMoreRow() {
             .padding(vertical = 18.dp),
         contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+        CassetteLoadingIndicator()
     }
 }
 

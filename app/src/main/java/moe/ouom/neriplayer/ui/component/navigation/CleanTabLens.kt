@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
+import moe.ouom.neriplayer.ui.component.motion.inkStretchScale
 import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassController
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -74,10 +75,14 @@ internal fun CleanTabDragState.indicatorRect(barHeightPx: Float, density: Densit
     val restHeight = barHeightPx - inset * 2f
     val progress = dragProgress.value.coerceIn(0f, 1f)
     val scale = lerpFloat(1f, PressedScale, progress)
-    val stretch = abs(velocity.value / reference.width.coerceAtLeast(1f) / 10f)
+    // 墨滴 lite：拖拽速度与点选行程速度都驱动横向拉伸，
+    // 快速切换时药丸像一滴墨被拉长，落位时收圆；慢速拖拽保持圆润。
+    val travelVelocity = maxOf(abs(velocity.value), abs(pillCenterX.velocity))
+    val inkScale = inkStretchScale(travelVelocity, reference.width)
+    val stretch = inkScale - 1f
     // stretch mostly along the travel; a deep vertical squash reads as the lens deflating
-    val scaleX = scale / (1f - (stretch * 0.6f).coerceAtMost(0.14f))
-    val scaleY = scale * (1f - (stretch * 0.12f).coerceAtMost(0.06f))
+    val scaleX = scale * inkScale
+    val scaleY = scale * (1f - (stretch * 0.45f).coerceAtMost(0.16f))
     val width = restWidth * scaleX
     val height = restHeight * scaleY
     return Rect(
