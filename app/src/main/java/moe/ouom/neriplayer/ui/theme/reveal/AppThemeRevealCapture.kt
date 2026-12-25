@@ -33,6 +33,9 @@ internal const val THEME_REVEAL_DURATION_MILLIS = 640
 internal const val THEME_REVEAL_REVERSE_DURATION_MILLIS = 560
 // the first themed frame recomposes the whole app; too short a watchdog cut the circle mid-way
 internal const val THEME_REVEAL_WATCHDOG_DELAY_MILLIS = 4000L
+// PixelCopy 回调在部分 GPU/窗口状态下可能永不到达；捕获阶段没有看门狗，
+// 无界等待会让 captureInFlight 永久阻塞后续主题切换，必须超时回退到 View 绘制快照
+internal const val THEME_REVEAL_CAPTURE_TIMEOUT_MILLIS = 1500L
 private val THEME_REVEAL_SNAPSHOT_CONFIG = Bitmap.Config.ARGB_8888
 
 internal data class ThemeRevealSnapshotDimensions(
@@ -130,6 +133,11 @@ private suspend fun captureOptionalWindowThemeRevealSnapshot(activity: Activity?
     activity?.let { captureWindowThemeRevealSnapshot(it) }
 
 private suspend fun captureWindowThemeRevealSnapshot(activity: Activity): Bitmap? =
+    withTimeoutOrNull(THEME_REVEAL_CAPTURE_TIMEOUT_MILLIS.milliseconds) {
+        captureWindowThemeRevealSnapshotOrNull(activity)
+    }
+
+private suspend fun captureWindowThemeRevealSnapshotOrNull(activity: Activity): Bitmap? =
     suspendCancellableCoroutine { continuation ->
         val decorView = activity.window.decorView
         if (minOf(decorView.width, decorView.height) <= 0) {

@@ -97,7 +97,12 @@ fun ThemeRevealOverlay(
             var elapsed = 0L
             // 交接首帧开始计时，避免先停住等待图标和主题恢复平稳
             var last = withFrameNanos { it }
-            while (elapsed < durationNanos) {
+            // 帧时间戳停滞（窗口失焦/时钟冻结）时 elapsed 永不增长，循环必须有帧数上限兜底，
+            // 否则 onFinished 永不触发、遮罩只能等外部看门狗；上限远高于正常刷新率所需帧数
+            var frames = 0
+            val maxFrames = durationMillis.coerceAtLeast(1)
+            while (elapsed < durationNanos && frames < maxFrames) {
+                frames += 1
                 val now = withFrameNanos { it }
                 // a stalled frame pauses the circle instead of letting it leap ahead unseen
                 elapsed += (now - last).coerceIn(0L, MaxRevealFrameStepNanos)
