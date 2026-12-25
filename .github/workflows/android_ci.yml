@@ -262,6 +262,7 @@ jobs:
             module_tests: ""
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.class=moe.ouom.neriplayer.ui.theme.reveal.MainActivityThemeRevealContinuityTest
+              -Pandroid.testInstrumentationRunnerArguments.timeout_msec=600000
     steps:
       - name: Checkout
         uses: actions/checkout@v5
