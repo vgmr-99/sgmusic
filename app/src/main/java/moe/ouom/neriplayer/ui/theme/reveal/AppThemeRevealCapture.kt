@@ -37,6 +37,12 @@ internal const val THEME_REVEAL_WATCHDOG_DELAY_MILLIS = 4000L
 // 无界等待会让 captureInFlight 永久阻塞后续主题切换，必须超时放弃快照
 // （已附着硬件加速窗口不能软件回退绘制，见 drawScaledThemeRevealBitmap）
 internal const val THEME_REVEAL_CAPTURE_TIMEOUT_MILLIS = 1500L
+// 单次 PixelCopy 在部分 GPU/窗口状态下会卡死或返回无数据（模拟器软件
+// 渲染尤甚），但窗口本身可复制：紧接着的下一次请求通常成功。直接放弃
+// 快照会让遮罩在交接首帧以 fallbackColor 纯色近全屏覆盖，用户看到的
+// 不是旧主题而是一整块纯色。因此有界重试，每次之间强制重绘一帧；
+// 全部失败才走纯色交接。外部取消仍立即传播，不被重试吞掉。
+internal const val THEME_REVEAL_CAPTURE_ATTEMPTS = 3
 private val THEME_REVEAL_SNAPSHOT_CONFIG = Bitmap.Config.ARGB_8888
 
 internal data class ThemeRevealSnapshotDimensions(
@@ -90,10 +96,14 @@ private fun View.drawScaledThemeRevealBitmap(): Bitmap? {
     // 结果与真实合成帧不一致。PixelCopy 超时/失败时返回 null，
     // 遮罩改用 fallbackColor 纯色交接（ThemeRevealOverlay 已支持）；
     // 软件回退只保留给未附着/非硬件加速的 View。
-    // isHardwareAccelerated 对未附着 View 恒为 false，先判它可短路
-    if (isHardwareAccelerated && isAttachedToWindow) return null
+    if (shouldSkipSoftwareThemeRevealDraw()) return null
     return runCatching { drawScaledThemeRevealBitmapOrNull() }.getOrNull()
 }
+
+// isHardwareAccelerated 对未附着 View 恒为 false，先判它可短路，
+// 未附着/非硬件加速时不读 isAttachedToWindow
+private fun View.shouldSkipSoftwareThemeRevealDraw(): Boolean =
+    isHardwareAccelerated && isAttachedToWindow
 
 private fun View.drawScaledThemeRevealBitmapOrNull(): Bitmap? {
     if (minOf(width, height) <= 0) return null
@@ -148,10 +158,20 @@ private tailrec fun Context.findThemeRevealActivity(): Activity? = when (this) {
 private suspend fun captureOptionalWindowThemeRevealSnapshot(activity: Activity?): Bitmap? =
     activity?.let { captureWindowThemeRevealSnapshot(it) }
 
-private suspend fun captureWindowThemeRevealSnapshot(activity: Activity): Bitmap? =
-    withTimeoutOrNull(THEME_REVEAL_CAPTURE_TIMEOUT_MILLIS.milliseconds) {
-        captureWindowThemeRevealSnapshotOrNull(activity)
+private suspend fun captureWindowThemeRevealSnapshot(activity: Activity): Bitmap? {
+    repeat(THEME_REVEAL_CAPTURE_ATTEMPTS) { attempt ->
+        val snapshot = withTimeoutOrNull(THEME_REVEAL_CAPTURE_TIMEOUT_MILLIS.milliseconds) {
+            captureWindowThemeRevealSnapshotOrNull(activity)
+        }
+        if (snapshot != null) return snapshot
+        if (attempt < THEME_REVEAL_CAPTURE_ATTEMPTS - 1) {
+            // 卡死/无数据常因窗口没有新帧可复制；重试前强制重绘一帧
+            // （awaitStableDraw 自带 120ms 上限，未附着时立即返回）
+            awaitStableDraw(activity.window.decorView)
+        }
     }
+    return null
+}
 
 private suspend fun captureWindowThemeRevealSnapshotOrNull(activity: Activity): Bitmap? =
     suspendCancellableCoroutine { continuation ->

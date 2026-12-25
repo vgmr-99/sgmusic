@@ -364,8 +364,9 @@ class MainActivityThemeRevealContinuityTest {
             advanceFrames(1)
             boundedBlocking("read forceDark", FlowTimeoutMs) { settings.forceDarkFlow.first() } == dark
         }
-        stage("toggle dark=$dark persisted")
+        stage("toggle dark=$dark persisted composeClockMs=${composeRule.mainClock.currentTime}")
         awaitDisplayed(nextAction)
+        stage("toggle dark=$dark next-action composeClockMs=${composeRule.mainClock.currentTime}")
         // 从持久化交接后逐帧推进，记录中间画面而不把主机等待解释为响应时延
         advanceFrames(2)
         captureWindow(scenario).let { frame ->
@@ -610,7 +611,17 @@ class MainActivityThemeRevealContinuityTest {
         val range = (0..16 step 8).maxOf { shift ->
             samples.maxOf { (it shr shift) and 255 } - samples.minOf { (it shr shift) and 255 }
         }
-        assertTrue("窗口截图为空白或单色: $stage", range > 24)
+        // 诊断区分两种单色成因：快照缺失时遮罩以旧主题背景色纯色近全屏
+        // 覆盖（均值接近旧背景、不同色极少），与真实页面本身近单色
+        // （均值接近当前主题、仍有多种表面色）。阈值与断言本身不变。
+        val meanRed = samples.sumOf { Color.red(it) } / samples.size
+        val meanGreen = samples.sumOf { Color.green(it) } / samples.size
+        val meanBlue = samples.sumOf { Color.blue(it) } / samples.size
+        assertTrue(
+            "窗口截图为空白或单色: $stage range=$range distinct=${samples.distinct().size}" +
+                " meanRgb=($meanRed,$meanGreen,$meanBlue) composeClockMs=${composeRule.mainClock.currentTime}",
+            range > 24
+        )
     }
 
     private fun changedPixelFraction(first: Bitmap, second: Bitmap): Double {
