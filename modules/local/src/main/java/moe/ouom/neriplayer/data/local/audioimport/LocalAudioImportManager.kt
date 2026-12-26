@@ -149,6 +149,13 @@ object LocalAudioImportManager {
                 ?: sourceCopyInfo?.displayName
                 ?: uri.lastPathSegment
                 ?: uri.toString()
+            if (LocalSongSupport.isTrashedDocumentName(displayName) ||
+                LocalSongSupport.isTrashedLocalReference(uri.toString())
+            ) {
+                failedCount++
+                NPLogger.d(TAG, "skip trashed external audio: $uri")
+                return@forEach
+            }
             val candidateReferences = buildList {
                 add(uri.toString())
                 sourceFile?.absolutePath?.let(::add)
@@ -443,9 +450,16 @@ object LocalAudioImportManager {
             }
             add(MediaStore.MediaColumns.DATE_ADDED)
             add(MediaStore.MediaColumns.DATE_MODIFIED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(MediaStore.MediaColumns.IS_TRASHED)
+            }
             add("_data")
         }.toTypedArray()
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC}!=0"
+        val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            "${MediaStore.Audio.Media.IS_MUSIC}!=0 AND ${MediaStore.MediaColumns.IS_TRASHED}=0"
+        } else {
+            "${MediaStore.Audio.Media.IS_MUSIC}!=0"
+        }
 
         runCatching {
             queryMediaStoreWithProgress(
@@ -472,6 +486,11 @@ object LocalAudioImportManager {
                 }
                 val idxDateAdded = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
                 val idxDateModified = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                val idxIsTrashed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    cursor.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED)
+                } else {
+                    -1
+                }
                 val idxData = cursor.getColumnIndex("_data")
                 progress.emit(
                     phase = LocalAudioScanPhase.BUILDING_ENTRIES,
@@ -508,6 +527,16 @@ object LocalAudioImportManager {
                         ?: idxDisplayName.takeIf { it >= 0 }?.let(cursor::getString)
                         ?: contentUri.lastPathSegment
                         ?: contentUri.toString()
+                    if (isTrashedMediaStoreRow(
+                            displayName = displayName,
+                            isTrashedFlag = idxIsTrashed
+                                .takeIf { it >= 0 && !cursor.isNull(it) }
+                                ?.let(cursor::getInt)
+                        )
+                    ) {
+                        NPLogger.d(TAG, "skip trashed MediaStore audio row: uri=$contentUri, name=$displayName")
+                        continue
+                    }
                     val candidateReferences = buildList {
                         add(contentUri.toString())
                         resolvedFile?.absolutePath?.let(::add)
@@ -867,7 +896,9 @@ object LocalAudioImportManager {
         song: SongItem,
         includeEmbeddedAssets: Boolean = true
     ): SongItem {
-        if (!LocalSongSupport.isLocalSong(song, context)) {
+        if (!LocalSongSupport.isLocalSong(song, context) ||
+            LocalSongSupport.isTrashedLocalSong(song)
+        ) {
             return song
         }
         val details = runCatching {
@@ -893,7 +924,9 @@ object LocalAudioImportManager {
         context: Context,
         song: SongItem
     ): SongItem {
-        if (!LocalSongSupport.isLocalSong(song, context)) return song
+        if (!LocalSongSupport.isLocalSong(song, context) ||
+            LocalSongSupport.isTrashedLocalSong(song)
+        ) return song
         val sidecarHydrated = hydrateLocalSongFastIdentity(context, song)
         if (!needsLocalIdentityMetadataProbe(sidecarHydrated)) {
             return sidecarHydrated
@@ -962,7 +995,9 @@ object LocalAudioImportManager {
         context: Context,
         song: SongItem
     ): SongItem {
-        if (!LocalSongSupport.isLocalSong(song, context) || song.durationMs > 0L) {
+        if (!LocalSongSupport.isLocalSong(song, context) ||
+            LocalSongSupport.isTrashedLocalSong(song) || song.durationMs > 0L
+        ) {
             return song
         }
         val durationMs = song.localMediaUri()?.let { uri ->
@@ -984,7 +1019,9 @@ object LocalAudioImportManager {
         resolveDurationFallback: Boolean = true,
         knownSidecarReferences: LocalKnownSidecarReferences? = null
     ): SongItem {
-        if (!LocalSongSupport.isLocalSong(song, context)) {
+        if (!LocalSongSupport.isLocalSong(song, context) ||
+            LocalSongSupport.isTrashedLocalSong(song)
+        ) {
             return song
         }
         val lyricMetadata = runCatching {
@@ -1067,7 +1104,9 @@ object LocalAudioImportManager {
         context: Context,
         song: SongItem
     ): LocalCoverHydrationResult {
-        if (!LocalSongSupport.isLocalSong(song, context)) {
+        if (!LocalSongSupport.isLocalSong(song, context) ||
+            LocalSongSupport.isTrashedLocalSong(song)
+        ) {
             return LocalCoverHydrationResult(song)
         }
         val existingCover = song.coverUrl
@@ -1264,6 +1303,7 @@ object LocalAudioImportManager {
 
 
     internal fun DocumentFile.isSupportedAudioDocument(): Boolean {
+        if (LocalSongSupport.isTrashedDocumentName(name)) return false
         val mimeType = type?.lowercase()
         if (mimeType?.startsWith("audio/") == true) {
             return true
@@ -1278,6 +1318,7 @@ object LocalAudioImportManager {
     }
 
     internal fun QueriedFolderChild.isSupportedAudioDocument(): Boolean {
+        if (LocalSongSupport.isTrashedDocumentName(displayName)) return false
         if (mimeType.startsWith("audio/", ignoreCase = true)) {
             return true
         }

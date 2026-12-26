@@ -391,6 +391,8 @@ private class LocalScanDuplicateIndex(songs: List<SongItem>) {
 
     init {
         songs.forEach { song ->
+            // 回收站失效条目不能挡住真实文件在扫描预览里被选中重新添加
+            if (LocalSongSupport.isTrashedLocalSong(song)) return@forEach
             identities += song.identity()
             localKeys += LocalSongSupport.localDuplicateKeys(
                 song = song,
@@ -400,6 +402,7 @@ private class LocalScanDuplicateIndex(songs: List<SongItem>) {
     }
 
     fun contains(song: SongItem): Boolean {
+        if (LocalSongSupport.isTrashedLocalSong(song)) return false
         return song.identity() in identities ||
             LocalSongSupport.localDuplicateKeys(
                 song = song,

@@ -54,6 +54,7 @@ internal fun LocalAudioImportManager.hydrateLocalSongFastIdentity(
     song: SongItem,
     metadataReference: String? = null
 ): SongItem {
+    if (LocalSongSupport.isTrashedLocalSong(song)) return song
     val shouldReadSidecar = shouldHydrateLocalSongFastIdentity(song, metadataReference)
     if (!isRawId3IdentityCandidate(song) && !shouldReadSidecar) {
         return song
@@ -95,6 +96,7 @@ internal fun LocalAudioImportManager.toImportedSongItem(context: Context, detail
 }
 
 internal fun LocalAudioImportManager.hydrateScannedSongRawIdentity(context: Context, song: SongItem): SongItem {
+    if (LocalSongSupport.isTrashedLocalSong(song)) return song
     return hydrateLocalSongRawId3Identity(song, readRawId3Identity(context, song), originalSnapshot = song)
 }
 

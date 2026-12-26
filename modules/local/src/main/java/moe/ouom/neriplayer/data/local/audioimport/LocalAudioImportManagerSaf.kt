@@ -146,18 +146,19 @@ internal suspend fun LocalAudioImportManager.collectFolderCandidatesWithDocument
         for (child in children) {
             currentCoroutineContext().ensureActive()
             when {
-                child.isDirectory -> pendingDirectories.add(
-                    PendingDirectory(
-                        uri = child.documentUri,
-                        isInsideManagedRoot = directory.isInsideManagedRoot ||
-                            isManagedDownloadDocumentDirectory(
-                                context = context,
-                                documentUri = child.documentUri,
-                                treeDocumentId = treeDocumentId,
-                                displayName = child.displayName
-                            )
+                child.isDirectory && !LocalSongSupport.isTrashedDocumentName(child.displayName) ->
+                    pendingDirectories.add(
+                        PendingDirectory(
+                            uri = child.documentUri,
+                            isInsideManagedRoot = directory.isInsideManagedRoot ||
+                                isManagedDownloadDocumentDirectory(
+                                    context = context,
+                                    documentUri = child.documentUri,
+                                    treeDocumentId = treeDocumentId,
+                                    displayName = child.displayName
+                                )
+                        )
                     )
-                )
                 child.isSupportedAudioDocument() -> {
                     if (!managedDownloadGate.evaluate(
                             isInsideManagedRoot = directory.isInsideManagedRoot,
@@ -293,18 +294,19 @@ internal suspend fun LocalAudioImportManager.collectFolderCandidatesWithDocument
         for (child in children) {
             currentCoroutineContext().ensureActive()
             when {
-                child.isDirectory -> pendingDirectories.add(
-                    PendingDirectory(
-                        document = child,
-                        isInsideManagedRoot = pendingDirectory.isInsideManagedRoot ||
-                            isManagedDownloadDocumentDirectory(
-                                context = context,
-                                documentUri = child.uri,
-                                treeDocumentId = treeDocumentId,
-                                displayName = child.name
-                            )
+                child.isDirectory && !LocalSongSupport.isTrashedDocumentName(child.name) ->
+                    pendingDirectories.add(
+                        PendingDirectory(
+                            document = child,
+                            isInsideManagedRoot = pendingDirectory.isInsideManagedRoot ||
+                                isManagedDownloadDocumentDirectory(
+                                    context = context,
+                                    documentUri = child.uri,
+                                    treeDocumentId = treeDocumentId,
+                                    displayName = child.name
+                                )
+                        )
                     )
-                )
                 child.isFile && child.isSupportedAudioDocument() -> {
                     val displayName = child.name
                     if (!managedDownloadGate.evaluate(
@@ -413,7 +415,8 @@ internal suspend fun LocalAudioImportManager.queryFolderChildren(
                 while (cursor.moveToNext()) {
                     scanContext.ensureActive()
                     val childDocumentId = cursor.getString(idIndex) ?: continue
-                    val childDisplayName = cursor.getString(nameIndex) ?: continue
+                    val childDisplayName = cursor.getString(nameIndex)
+                        ?.takeUnless(LocalSongSupport::isTrashedDocumentName) ?: continue
                     val childMimeType = cursor.getString(mimeTypeIndex).orEmpty()
                     val isDirectory = childMimeType ==
                         DocumentsContract.Document.MIME_TYPE_DIR

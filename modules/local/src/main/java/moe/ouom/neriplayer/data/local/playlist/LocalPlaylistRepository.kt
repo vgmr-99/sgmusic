@@ -260,6 +260,8 @@ class LocalPlaylistRepository private constructor(
         private val localKeys = HashSet<String>()
 
         fun add(song: SongItem) {
+            // 回收站失效条目不占位, 否则会挡住同一首歌重新添加
+            if (LocalSongSupport.isTrashedLocalSong(song)) return
             identities += song.identity()
             localKeys += LocalSongSupport.localDuplicateKeys(song, includeLocalMetadataFallback)
         }
@@ -281,6 +283,7 @@ class LocalPlaylistRepository private constructor(
 
         init {
             songs.forEachIndexed { index, song ->
+                if (LocalSongSupport.isTrashedLocalSong(song)) return@forEachIndexed
                 identityToIndex.putIfAbsent(song.identity(), index)
                 LocalSongSupport.localDuplicateKeys(
                     song = song,
@@ -358,6 +361,19 @@ class LocalPlaylistRepository private constructor(
                 if (index == -1) return@commitPlaylistMutation
 
                 val favorites = list[index]
+                val repairedSongs = LocalSongSupport.repairTrashedLocalEntries(
+                    existingSongs = favorites.songs,
+                    scannedSongs = listOf(hydratedSong)
+                )
+                if (repairedSongs != favorites.songs) {
+                    list[index] = favorites.copy(
+                        songs = repairedSongs.toMutableList(),
+                        modifiedAt = now,
+                        songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                    )
+                    publishLocked(list)
+                    return@commitPlaylistMutation
+                }
                 if (
                     favorites.songs.any { FavoritesPlaylist.matchesSong(it, hydratedSong) } ||
                     hasExistingSong(

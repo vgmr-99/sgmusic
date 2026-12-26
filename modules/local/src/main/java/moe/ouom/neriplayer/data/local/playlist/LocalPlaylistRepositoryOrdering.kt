@@ -181,12 +181,15 @@ internal fun LocalPlaylistRepository.hasExistingSong(
     candidate: SongItem,
     includeLocalMetadataFallback: Boolean = false
 ): Boolean {
+    if (LocalSongSupport.isTrashedLocalSong(candidate)) return false
     return existingSongs.any { existing ->
-        existing.sameIdentityAs(candidate) ||
-            LocalSongSupport.hasSameLocalSource(
-                first = existing,
-                second = candidate,
-                includeMetadataFallback = includeLocalMetadataFallback
+        !LocalSongSupport.isTrashedLocalSong(existing) && (
+            existing.sameIdentityAs(candidate) ||
+                LocalSongSupport.hasSameLocalSource(
+                    first = existing,
+                    second = candidate,
+                    includeMetadataFallback = includeLocalMetadataFallback
+                )
             )
     }
 }
@@ -195,9 +198,12 @@ internal fun LocalPlaylistRepository.distinctPlaylistSongs(
     songs: List<SongItem>,
     includeLocalMetadataFallback: Boolean = false
 ): MutableList<SongItem> {
+    // 同批里有真实文件时先修复失效条目, 修复不了的回收站条目不进入新歌单
+    val repairedSongs = LocalSongSupport.repairTrashedLocalEntries(songs, songs)
     val duplicateIndex = SongDuplicateIndex(includeLocalMetadataFallback)
     val distinct = mutableListOf<SongItem>()
-    songs.forEach { song ->
+    repairedSongs.forEach { song ->
+        if (LocalSongSupport.isTrashedLocalSong(song)) return@forEach
         if (duplicateIndex.contains(song)) return@forEach
         duplicateIndex.add(song)
         distinct += song
@@ -214,7 +220,7 @@ internal fun LocalPlaylistRepository.filterNewSongs(
         existingSongs.forEach(::add)
     }
     return candidates.filter { candidate ->
-        if (accepted.contains(candidate)) {
+        if (LocalSongSupport.isTrashedLocalSong(candidate) || accepted.contains(candidate)) {
             false
         } else {
             accepted.add(candidate)
@@ -317,7 +323,11 @@ internal suspend fun LocalPlaylistRepository.addStampedSongsToPlaylistLocked(
         } else {
             ScannedPlaylistMetadataMerge(playlist.songs)
         }
-        val existingSongs = scannedMetadata.songs
+        // 扫描到真实文件时先原地修复回收站失效条目, 再走正常去重
+        val existingSongs = LocalSongSupport.repairTrashedLocalEntries(
+            existingSongs = scannedMetadata.songs,
+            scannedSongs = songs
+        ).toMutableList()
         syncMutation += scannedMetadata.syncMutation
         val newSongs = filterNewSongs(
             existingSongs = existingSongs,
@@ -371,7 +381,10 @@ internal suspend fun LocalPlaylistRepository.addSongsToLocalFilesPlaylistWithRes
                 } else {
                     ScannedPlaylistMetadataMerge(playlist.songs)
                 }
-                val existingSongs = scannedMetadata.songs
+                val existingSongs = LocalSongSupport.repairTrashedLocalEntries(
+                    existingSongs = scannedMetadata.songs,
+                    scannedSongs = hydratedSongs
+                ).toMutableList()
                 syncMutation += scannedMetadata.syncMutation
                 val newSongs = filterNewSongs(
                     existingSongs = existingSongs,
