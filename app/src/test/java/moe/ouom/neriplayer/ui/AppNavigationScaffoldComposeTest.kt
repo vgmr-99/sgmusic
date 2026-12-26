@@ -401,8 +401,11 @@ class AppNavigationScaffoldComposeTest {
             // 拖拽回调在外层，胶囊语义边界位于内部横向和底部padding之后
             assertContainsBounds("$message MiniPlayer目标必须包含完整可见胶囊",
                 checkNotNull(frame.miniPlayerBounds), checkNotNull(frame.miniPlayerCapsuleBounds))
-            assertContainsBounds("$message MiniPlayer目标不能超出实际内容槽",
-                frame.slotBounds, checkNotNull(frame.miniPlayerBounds))
+            // MiniPlayer是屏幕坐标浮层，收紧时会下移到底栏行（内容槽下方）与
+            // 圆钮并排，入场滑动也会暂时越过内容槽底边，所以拖拽目标以
+            // 宿主为界，不再以内容槽为界。
+            assertContainsBounds("$message MiniPlayer目标不能超出宿主",
+                frame.hostBounds, checkNotNull(frame.miniPlayerBounds))
         } else assertNull("$message 无歌不能产生MiniPlayer拖拽目标", frame.miniPlayerBounds)
     }
 

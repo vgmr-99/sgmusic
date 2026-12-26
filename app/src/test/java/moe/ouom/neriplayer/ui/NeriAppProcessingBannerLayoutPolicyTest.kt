@@ -76,12 +76,23 @@ class NeriAppProcessingBannerLayoutPolicyTest {
 
         assertTrue(contentLayer.contains("val backdrops = LocalAdvancedGlassBackdrops.current"))
         assertEquals(1, Regex("captureAdvancedGlassBackdrop\\(").findAll(contentLayer).count())
+        // 内容+拖拽层在按navContentBottomPadding垫高的容器里取样；
+        // MiniPlayer在该容器外按屏幕坐标定位（收紧时下移到底栏行），
+        // 仍保持在取样层外，且两者之间只隔处理横幅。
         assertTrue(
             Regex(
-                "AppDragOverlayHost\\(modifier = Modifier.fillMaxSize\\(\\)" +
+                "\\.padding\\(bottom = layoutInsets\\.navContentBottomPadding\\)" +
+                    "[\\s\\S]*?AppDragOverlayHost\\(modifier = Modifier\\.fillMaxSize\\(\\)" +
                     "\\.then\\(contentCaptureModifier\\)\\) \\{\\s*" +
-                    "content\\(layoutInsets\\)\\s*\\}\\s*AppMiniPlayerOverlay\\("
+                    "content\\(layoutInsets\\)\\s*\\}\\s*\\}\\s*" +
+                    "AppManagedProcessingBanner\\(presentation, owner::collapse\\)\\s*" +
+                    "AppMiniPlayerOverlay\\("
             ).containsMatchIn(contentLayer)
+        )
+        assertTrue(
+            contentLayer.contains(
+                "bottomPadding = resolveMiniPlayerScreenBottomPadding("
+            )
         )
         assertFalse(app.contains(".captureAdvancedGlassBackdrop(contentGlassBackdrop)"))
         assertTrue(app.contains(".captureAdvancedGlassBackdrop(backgroundGlassBackdrop)"))
