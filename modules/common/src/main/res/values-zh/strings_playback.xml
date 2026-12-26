@@ -135,4 +135,7 @@
     <string name="nowplaying_switch_platform_not_found">在%1$s没有找到匹配的歌曲，换个平台试试</string>
     <string name="nowplaying_switch_platform_failed">切换失败：%1$s</string>
     <string name="nowplaying_switch_platform_success">已切换到%1$s</string>
+    <string name="nowplaying_buffering_timeout_title">加载时间较长，可以尝试</string>
+    <string name="nowplaying_buffering_timeout_quality">换音质</string>
+    <string name="nowplaying_buffering_timeout_platform">换平台</string>
 </resources>

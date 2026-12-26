@@ -349,6 +349,7 @@ internal fun interface LxAudioValidator {
  * - 返回 HTML/JSON/XML 等明显不是音频的内容 -> 拒绝
  * - 已知总长度时，用 64kbps 作为最低合理码率估算「最长可能时长」；
  *   若连歌曲声明时长的一半都不到，说明拿到的是短片段/错误资源 -> 拒绝
+ * - 已知请求音质且总长度/时长可用时，用保守码率下限与无损容器约束拒绝「请求高码率却给 128k」
  * - 极小的文件（<16KB）不可能是长于 15 秒的完整歌曲 -> 拒绝
  */
 internal class LxProbeAudioValidator(
@@ -361,13 +362,30 @@ internal class LxProbeAudioValidator(
         quality: LxQuality,
     ): LxAudioValidation {
         val probe = http.probeAudio(url = url, headers = headers)
-        return validateAudioProbe(probe, expectedDurationMs)
+        return validateAudioProbe(probe, expectedDurationMs, quality)
     }
 }
+
+internal fun minimumBitrateKbpsForQuality(quality: LxQuality): Double = when (quality) {
+    LxQuality.Q128 -> 56.0
+    LxQuality.Q192 -> 96.0
+    LxQuality.Q320 -> 176.0
+    LxQuality.FLAC, LxQuality.FLAC24, LxQuality.HIRES, LxQuality.ATMOS, LxQuality.MASTER -> 450.0
+}
+
+private val LOSSY_CONTENT_TYPES = setOf(
+    "audio/mpeg", "audio/mp3", "audio/mp4", "audio/m4a",
+    "audio/aac", "audio/webm", "audio/ogg", "audio/vorbis"
+)
+
+internal fun isLosslessQuality(quality: LxQuality): Boolean = quality in setOf(
+    LxQuality.FLAC, LxQuality.FLAC24, LxQuality.HIRES, LxQuality.ATMOS, LxQuality.MASTER
+)
 
 internal fun validateAudioProbe(
     probe: LxHttpClient.AudioProbe,
     expectedDurationMs: Long,
+    quality: LxQuality? = null,
 ): LxAudioValidation {
     if (!probe.reachable) {
         return LxAudioValidation.Invalid(
@@ -408,7 +426,22 @@ internal fun validateAudioProbe(
                         "expectedMs=$expectedDurationMs"
                 )
             }
+            if (quality != null) {
+                val bitrateKbps = totalBytes * 8.0 / (expectedDurationMs / 1000.0) / 1000.0
+                val minimumKbps = minimumBitrateKbpsForQuality(quality)
+                if (bitrateKbps < minimumKbps) {
+                    return LxAudioValidation.Invalid(
+                        "low_bitrate:kbps=${bitrateKbps.toInt()},min=${minimumKbps.toInt()}," +
+                            "requested=${quality.code}"
+                    )
+                }
+            }
         }
+    }
+    if (quality != null && isLosslessQuality(quality) && contentType in LOSSY_CONTENT_TYPES) {
+        return LxAudioValidation.Invalid(
+            "lossless_container_mismatch:contentType=$contentType,requested=${quality.code}"
+        )
     }
     return LxAudioValidation.Valid
 }

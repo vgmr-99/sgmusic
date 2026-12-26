@@ -100,6 +100,7 @@ import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassBackdrops
 import moe.ouom.neriplayer.ui.effect.glass.captureAdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.feedback.AppFeedbackHostEffect
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
+import moe.ouom.neriplayer.ui.component.motion.NeriMochiToastHost
 import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.BottomBarLayoutInsets
@@ -275,6 +276,7 @@ internal fun AppNavigationScaffold(
         LocalBottomDockScrollReporter provides dockScrollReporter
     ) {
         AppFeedbackHostEffect(snackbarHostState)
+        NeriMochiToastHost()
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val useNavigationRail = shouldUseAppNavigationRail(configuration.smallestScreenWidthDp, maxWidth)
             Scaffold(

@@ -28,6 +28,7 @@ constraintlayout = "2.2.2"
 compose-bom = "2026.06.01"
 activity-compose = "1.13.0"
 materialKolor = "5.0.0"
+mochiCompose = "0.7.0"
 media = "1.8.0"
 media3Datasource = "1.10.1"
 media3DatasourceOkhttp = "1.10.1"
@@ -124,6 +125,7 @@ androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-ru
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
 androidx-navigationevent-compose = { module = "androidx.navigationevent:navigationevent-compose", version.ref = "navigationEvent" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
+mochi-compose = { module = "io.github.feice11:mochi-compose", version.ref = "mochiCompose" }
 mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 newpipe-extractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", version.ref = "newpipeExtractor" }

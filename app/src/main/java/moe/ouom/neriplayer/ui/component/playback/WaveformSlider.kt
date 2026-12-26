@@ -25,7 +25,6 @@ package moe.ouom.neriplayer.ui.component.playback
 
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -55,6 +54,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.isActive
 import moe.ouom.neriplayer.ui.animation.AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS
+import moe.ouom.neriplayer.ui.component.motion.rememberNeriSpring
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
 import kotlin.math.abs
@@ -108,12 +108,17 @@ fun WaveformSlider(
     val thumbColor = activeTint.copy(alpha = if (enabled) 1f else 0.55f)
 
     var isDragging by remember { mutableStateOf(false) }
-    // 拖动时 thumb 放大一点，给手指一个"抓住"的实感反馈
-    val thumbDragScale by animateFloatAsState(
-        targetValue = if (isDragging) 1.35f else 1f,
-        animationSpec = NeriMotion.snappy(),
-        label = "waveThumbDragScale"
-    )
+    val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
+    // 拖动时 thumb 放大一点，给手指一个"抓住"的实感反馈；Mochi 弹簧在按下/松手之间保留速度
+    val thumbDragSpring = rememberNeriSpring(1f)
+    LaunchedEffect(isDragging, animationsEnabled) {
+        val target = if (isDragging) 1.35f else 1f
+        if (!animationsEnabled) {
+            thumbDragSpring.snapTo(target)
+        } else {
+            thumbDragSpring.animateTo(target, NeriMotion.mochiSnappy(durationMillis = 260))
+        }
+    }
     val latestOnValueChangeCanceled by rememberUpdatedState(onValueChangeCanceled)
     LaunchedEffect(enabled, isDragging) {
         if (!enabled && isDragging) {
@@ -122,17 +127,20 @@ fun WaveformSlider(
         }
     }
 
-    val animatedAmplitude by animateFloatAsState(
-        targetValue = if (
-            enabled && isPlaying && !isPlaybackWaiting && !isDragging
-        ) WAVE_AMPLITUDE else 0f,
-        animationSpec = tween(durationMillis = 500, easing = NeriMotion.SmoothInOut),
-        label = "amplitude_animation"
-    )
+    val targetAmplitude = if (
+        enabled && isPlaying && !isPlaybackWaiting && !isDragging
+    ) WAVE_AMPLITUDE else 0f
+    val amplitudeSpring = rememberNeriSpring(0f)
+    LaunchedEffect(targetAmplitude, animationsEnabled) {
+        if (!animationsEnabled) {
+            amplitudeSpring.snapTo(targetAmplitude)
+        } else {
+            amplitudeSpring.animateTo(targetAmplitude, NeriMotion.mochiSmooth(durationMillis = 500))
+        }
+    }
 
     var phase by remember { mutableFloatStateOf(0f) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
     val isWaitingPulseAnimating = animationsEnabled && isPlaybackWaiting && !isDragging
     val isWaveAnimating =
         animationsEnabled && enabled && isPlaying && !isPlaybackWaiting && !isDragging
@@ -243,6 +251,8 @@ fun WaveformSlider(
         }
         val progressPx = progressValue * size.width
         val currentPhase = phase
+        val animatedAmplitude = amplitudeSpring.value
+        val thumbDragScale = thumbDragSpring.value
 
         if (isPlaybackWaiting && !isDragging) {
             val preferredSpacingPx = 8.dp.toPx()

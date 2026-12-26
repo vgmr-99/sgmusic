@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
+import moe.ouom.neriplayer.data.settings.DEFAULT_BACKGROUND_IMAGE_ALPHA
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
@@ -110,6 +111,12 @@ internal class AppAppearanceSettingsActions(
                 updateBackgroundImageBlur(uri)
             }
         }
+
+    /** 恢复默认背景：清除背景图、重置模糊度与透明度，并关闭随背景图自动开启的高级模糊。 */
+    val onResetBackgroundImage: () -> Unit = {
+        onBackgroundImageAlphaPreview(DEFAULT_BACKGROUND_IMAGE_ALPHA)
+        scope.launch { repo.restoreDefaultBackground() }
+    }
 
     private suspend fun updateBackgroundImageBlur(uri: Uri?) {
         // 增强模糊是独立偏好，移除图片时保留用户当前选择

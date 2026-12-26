@@ -379,7 +379,9 @@ internal fun mergeDownloadProgress(
                 finalizedBytesFloor
             )
         ),
-        transferGeneration = incomingGeneration ?: currentGeneration
+        transferGeneration = incomingGeneration ?: currentGeneration,
+        requestedQuality = incoming.requestedQuality ?: current.requestedQuality,
+        resolvedQuality = incoming.resolvedQuality ?: current.resolvedQuality
     )
 }
 

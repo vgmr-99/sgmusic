@@ -3,6 +3,7 @@
     <!-- Background -->
     <string name="background_custom">自定义背景图</string>
     <string name="background_clear">清除背景图</string>
+    <string name="background_restore_default">恢复默认背景</string>
     <string name="background_blur">背景模糊度</string>
     <string name="background_opacity">背景透明度</string>
 </resources>

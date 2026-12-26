@@ -136,6 +136,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.time.Duration.Companion.milliseconds
+import ui.feice.mochi.effect.content.MochiMarqueeText
 
 object NeriMiniPlayerDefaults {
     val Height = 64.dp
@@ -494,6 +495,42 @@ internal fun EllipsizingMiniPlayerText(
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
         onTextLayout = onTextLayout
+    )
+}
+
+/**
+ * 迷你播放器歌名：短标题静止，放不下的长标题交给 Mochi 跑马灯滚动（两端渐隐 + 停留），
+ * 切歌时由 MochiBlurCrossfade 做原位模糊替换；系统关闭动画时自动退化为单行省略。
+ * 独立的 [EllipsizingMiniPlayerText] 保留给需要 onTextLayout 观测的布局场景。
+ */
+@Composable
+private fun MiniPlayerScrollingTitle(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    maxLineHeightDp: Float,
+    minVisualFontSizeSp: Float,
+    modifier: Modifier = Modifier
+) {
+    val lineHeightEm = style.miniPlayerLineHeightEm()
+    val range = currentMiniPlayerTextAutoSizeRange(
+        style = style,
+        maxLineHeightDp = maxLineHeightDp,
+        minVisualFontSizeSp = minVisualFontSizeSp,
+        lineHeightEm = lineHeightEm
+    )
+    val marqueeStyle = remember(style, lineHeightEm, range) {
+        style.withMiniPlayerLineHeight(lineHeightEm).copy(fontSize = range.maxFontSizeSp.sp)
+    }
+    MochiMarqueeText(
+        text = text,
+        modifier = modifier,
+        color = color,
+        style = marqueeStyle,
+        iterations = 1,
+        velocity = 26.dp,
+        pauseMillis = 1000,
+        fadeLength = 12.dp
     )
 }
 
@@ -1091,7 +1128,7 @@ fun NeriMiniPlayer(
                     cover = cover,
                     metadata = { metadataModifier ->
                         Column(metadataModifier.padding(vertical = NeriMiniPlayerDefaults.TabletMetadataVerticalPadding)) {
-                            EllipsizingMiniPlayerText(
+                            MiniPlayerScrollingTitle(
                                 text = title,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = miniContentColor,
@@ -1174,7 +1211,7 @@ fun NeriMiniPlayer(
                                 .testTag("miniPlayerMetadata")
                                 .graphicsLayer { alpha = compactMetadataAlpha }
                         ) {
-                            EllipsizingMiniPlayerText(
+                            MiniPlayerScrollingTitle(
                                 text = title,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = miniContentColor,

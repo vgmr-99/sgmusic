@@ -133,10 +133,12 @@ fun NeriTheme(
             val materialIndication = LocalIndication.current
             val highlight = rememberUpdatedState(colorScheme.onSurface)
             val cleanIndication = remember { CleanPressIndication(highlight) }
-            CompositionLocalProvider(
-                LocalIndication provides if (uiStyle == UiStyle.Clean) cleanIndication else materialIndication,
-                content = content
-            )
+            ProvideNeriMochiTheme(isDark = isDark) {
+                CompositionLocalProvider(
+                    LocalIndication provides if (uiStyle == UiStyle.Clean) cleanIndication else materialIndication,
+                    content = content
+                )
+            }
         }
     }
 }

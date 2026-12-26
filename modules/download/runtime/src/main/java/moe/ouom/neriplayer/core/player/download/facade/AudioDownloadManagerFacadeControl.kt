@@ -170,7 +170,9 @@ internal fun AudioDownloadManager.publishStageProgressImpl(
     attemptId: Long? = null,
     operationId: String? = null,
     bytesRead: Long = 0L,
-    totalBytes: Long = 0L
+    totalBytes: Long = 0L,
+    requestedQuality: String? = null,
+    resolvedQuality: String? = null
 ) {
     publishProgress(
         DownloadProgress(
@@ -182,7 +184,9 @@ internal fun AudioDownloadManager.publishStageProgressImpl(
             speedBytesPerSec = 0L,
             stage = stage,
             attemptId = attemptId,
-            operationId = operationId
+            operationId = operationId,
+            requestedQuality = requestedQuality,
+            resolvedQuality = resolvedQuality
         ),
         force = true
     )

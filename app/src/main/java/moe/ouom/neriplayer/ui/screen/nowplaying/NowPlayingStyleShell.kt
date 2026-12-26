@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.nowplaying
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -24,23 +25,27 @@ import moe.ouom.neriplayer.ui.theme.NeriDesign
 internal fun NowPlayingStyleShell(
     style: NowPlayingStyle,
     modifier: Modifier = Modifier,
+    overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable () -> Unit
 ) {
     val colorScheme = LocalNeriTargetColorScheme.current
     when (style) {
         NowPlayingStyle.Classic -> ClassicNowPlayingShell(
             modifier = modifier,
-            content = content
+            content = content,
+            overlay = overlay
         )
         NowPlayingStyle.Expressive -> ExpressiveNowPlayingShell(
             modifier = modifier,
             accentColor = colorScheme.primary,
-            content = content
+            content = content,
+            overlay = overlay
         )
         NowPlayingStyle.AppleMusic -> AppleMusicNowPlayingShell(
             modifier = modifier,
             accentColor = colorScheme.primary,
-            content = content
+            content = content,
+            overlay = overlay
         )
     }
 }
@@ -49,6 +54,7 @@ internal fun NowPlayingStyleShell(
 @Composable
 private fun ClassicNowPlayingShell(
     modifier: Modifier,
+    overlay: @Composable BoxScope.() -> Unit,
     content: @Composable () -> Unit
 ) {
     Box(
@@ -62,7 +68,10 @@ private fun ClassicNowPlayingShell(
                     .background(MaterialTheme.colorScheme.surfaceContainer)
             )
         }
-        Box(modifier = Modifier.fillMaxSize()) { content() }
+        Box(modifier = Modifier.fillMaxSize()) {
+            content()
+            overlay()
+        }
     }
 }
 
@@ -71,6 +80,7 @@ private fun ClassicNowPlayingShell(
 private fun ExpressiveNowPlayingShell(
     modifier: Modifier,
     accentColor: Color,
+    overlay: @Composable BoxScope.() -> Unit,
     content: @Composable () -> Unit
 ) {
     val gradient = Brush.linearGradient(
@@ -95,7 +105,10 @@ private fun ExpressiveNowPlayingShell(
         NowPlayingCoverGradientBackground(
             coverAverageColor = LocalNowPlayingCoverPaletteColor.current
         )
-        Box(modifier = Modifier.fillMaxSize()) { content() }
+        Box(modifier = Modifier.fillMaxSize()) {
+            content()
+            overlay()
+        }
     }
 }
 
@@ -104,6 +117,7 @@ private fun ExpressiveNowPlayingShell(
 private fun AppleMusicNowPlayingShell(
     modifier: Modifier,
     accentColor: Color,
+    overlay: @Composable BoxScope.() -> Unit,
     content: @Composable () -> Unit
 ) {
     val gradient = Brush.linearGradient(
@@ -128,6 +142,9 @@ private fun AppleMusicNowPlayingShell(
         NowPlayingCoverGradientBackground(
             coverAverageColor = LocalNowPlayingCoverPaletteColor.current
         )
-        Box(modifier = Modifier.fillMaxSize()) { content() }
+        Box(modifier = Modifier.fillMaxSize()) {
+            content()
+            overlay()
+        }
     }
 }

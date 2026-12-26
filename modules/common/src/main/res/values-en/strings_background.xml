@@ -3,6 +3,7 @@
     <!-- Background -->
     <string name="background_custom">Custom</string>
     <string name="background_clear">Clear</string>
+    <string name="background_restore_default">Restore Default Background</string>
     <string name="background_blur">Background Blur</string>
     <string name="background_opacity">Background Opacity</string>
 </resources>

@@ -535,6 +535,9 @@ dependencies {
 
     implementation(libs.material.kolor)
 
+    // Mochi 动效与内容变换组件库（Apache-2.0）
+    implementation(libs.mochi.compose)
+
     implementation(files("libs/lib-decoder-ffmpeg-media3-1.8.0-ffmpeg-6.0-api28-common-release.aar"))
 
     // Security - 加密存储

@@ -105,4 +105,8 @@
     <string name="download_execution_notification_current_unknown">Downloading: %s</string>
     <string name="download_progress_with_percentage" formatted="false">Download progress: %1$d/%2$d · %3$d%%</string>
     <string name="download_overall_progress">Overall progress: %d%%</string>
+    <string name="download_quality_downgraded">Downgraded to %1$s (requested: %2$s)</string>
+    <string name="download_actual_quality">Actual quality: %1$s</string>
+    <string name="download_quality_option_unsupported">Not declared by current LX source</string>
+    <string name="download_quality_selected_unsupported">Not declared by the enabled LX source; downloads will fall back to a lower quality</string>
 </resources>

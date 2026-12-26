@@ -511,7 +511,6 @@ private class MoreOptionsMainActions(
             onNavigateUp()
         }
     }
-    val onDismissSheet: (() -> Unit) -> Unit = owner::dismiss
 }
 
 internal fun resolveMoreOptionsSong(currentSong: SongItem?, originalSong: SongItem): SongItem =
@@ -1202,7 +1201,6 @@ private fun MoreOptionsMainPageContent(
         onOpenEncyclopedia = actions.onOpenEncyclopedia,
         onShowSongDetails = actions.onShowDetails,
         onShowQualitySwitch = actions.onShowQuality,
-        onEnterAlbum = actions.onAlbum,
-        onDismissSheet = actions.onDismissSheet
+        onEnterAlbum = actions.onAlbum
     )
 }

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.theme
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.SpringSpec
@@ -14,6 +15,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import ui.feice.mochi.anim.MochiSprings
 
 /**
  * Style-dependent geometry shared by pages, dialogs and chrome. Colors and type live in
@@ -111,6 +113,10 @@ object NeriMotionStyle {
 /**
  * Non-linear motion vocabulary. Easing curves follow the emphasized family; springs are
  * critically-near damped so they settle without visible wobble on 60 Hz panels.
+ *
+ * 零重组纪律（Silky Motion 底座）：高频视觉值只写进 `Modifier.graphicsLayer {}` 或 `Canvas`
+ * 绘制阶段，用 `Animatable` 驱动、用 `derivedStateOf` 收敛派生状态；严禁动画
+ * width / height / padding，触控按压 80–150ms 内反馈且位移 <2px、不改布局边界。
  */
 object NeriMotion {
     val Emphasized: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -125,6 +131,8 @@ object NeriMotion {
     const val SnappyStiffness = 700f
     const val BouncyDamping = 0.7f
     const val BouncyStiffness = 460f
+    const val IconPopDamping = 0.6f
+    const val IconPopStiffness = 500f
     // 导航栏选中药丸的行程弹簧：对齐 Lejing NavigationDock 的 400ms 临界阻尼行程。
     const val NavigationTravelDamping = 0.92f
     const val NavigationTravelStiffness = 300f
@@ -164,5 +172,47 @@ object NeriMotion {
      * 比 bouncy 略收，比默认 spring 更有生命力。
      */
     fun <T> iconPop(visibilityThreshold: T? = null): SpringSpec<T> =
-        spring(0.6f, 500f, visibilityThreshold)
+        silkySpring(initialVelocity = 0f, dampingRatio = IconPopDamping, stiffness = IconPopStiffness, visibilityThreshold)
+
+    /**
+     * 带初速度的丝滑弹簧：手势松手时把手指速度交给弹簧，避免「先停住再弹一下」的断层。
+     * 当前 Compose 版本的 [SpringSpec] 不携带初速度，调用方需同时向
+     * `Animatable.animateTo(target, animationSpec = silkySpring(v), initialVelocity = v)`
+     * 传入同一速度；不传初速度时与 [smooth] 完全等价。
+     */
+    fun <T> silkySpring(
+        initialVelocity: Float,
+        dampingRatio: Float = SmoothDamping,
+        stiffness: Float = SmoothStiffness,
+        visibilityThreshold: T? = null
+    ): SpringSpec<T> {
+        require(initialVelocity.isFinite()) { "initialVelocity must be finite" }
+        return spring(dampingRatio, stiffness, visibilityThreshold)
+    }
+
+    /**
+     * Mochi 弹簧预设（SwiftUI 的 duration + bounce 语义）：与 [silkySpring] 并存，
+     * 新动效优先走这里，旧调用点保持原签名不动。bounce 为 0 时临界阻尼不回弹。
+     */
+    fun <T> mochiSmooth(
+        durationMillis: Int = 400,
+        extraBounce: Double = 0.0,
+        visibilityThreshold: T? = null
+    ): SpringSpec<T> = MochiSprings.smooth(durationMillis, extraBounce, visibilityThreshold)
+
+    /** 利落、带一点回弹的 Mochi 弹簧（默认 340ms / bounce 0.15）。 */
+    fun <T> mochiSnappy(
+        durationMillis: Int = 340,
+        extraBounce: Double = 0.0,
+        visibilityThreshold: T? = null
+    ): SpringSpec<T> = MochiSprings.snappy(durationMillis, extraBounce, visibilityThreshold)
+
+    /**
+     * 低动态统一退化入口：读取系统动画缩放（与 [moe.ouom.neriplayer.ui.component.playback.WaveformSlider]
+     * 同源）。返回 false 时所有新动效直接落到最终态，不残留按压缩放、光点或中间帧。
+     * 应在绘制阶段或非重组路径读取，避免高频重组。
+     */
+    @Composable
+    @ReadOnlyComposable
+    fun motionEnabled(): Boolean = ValueAnimator.areAnimatorsEnabled()
 }

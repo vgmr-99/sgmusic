@@ -251,7 +251,16 @@ class LxSourceRepository(
             "resolve candidates: ${candidates.map { it.first.name }}"
         )
         var lastError: LxResult<LxMusicUrl> = LxResult.Err("no_source", "no enabled LX source matched")
-        var remaining = candidates
+        // 先让明确声明支持请求档的脚本竞速，避免只支持 128k 的快脚本抢先胜出
+        // 并取消正在解析无损/高码率的慢脚本；支持该档的脚本全失败后再退回全部候选降级。
+        val prioritized = preferRequestedQualityScripts(candidates, platform, quality)
+        val rest = if (prioritized.size == candidates.size) {
+            emptyList()
+        } else {
+            val prioritizedIds = prioritized.map { it.first.id }.toSet()
+            candidates.filterNot { it.first.id in prioritizedIds }
+        }
+        var remaining = prioritized + rest
         while (remaining.isNotEmpty()) {
             val batch = remaining.take(MAX_CONCURRENT_SCRIPT_RACES)
             remaining = remaining.drop(batch.size)
@@ -425,9 +434,13 @@ class LxSourceRepository(
                                 item.id,
                                 System.currentTimeMillis() - startedAt
                             )
-                            // 把脚本声明的音质一并返回，播放页据此只列出该源真正支持的档位
+                            // 把脚本声明的音质与实际命中档位一并返回，
+                            // 播放页据此只列出该源真正支持的档位，下载链路据此展示降级
                             return LxResult.Ok(
-                                r.value.copy(supportedQualities = declaredQualities)
+                                r.value.copy(
+                                    supportedQualities = declaredQualities,
+                                    resolvedQuality = q.code
+                                )
                             )
                         }
                         is LxAudioValidation.Invalid -> {
@@ -495,6 +508,22 @@ class LxSourceRepository(
             return if (requestedSupported) listOf(requested) else emptyList()
         }
         return filtered
+    }
+
+    /**
+     * 优先挑选声明支持请求档的脚本；若没有任何脚本声明支持该档，则退回全部候选由降级链处理。
+     * 未声明音质（supported 为空）的脚本不进入高码率优先批，避免其对音质一无所知却先返回低档。
+     */
+    internal fun preferRequestedQualityScripts(
+        candidates: List<Pair<LxSourceItem, LxRuntime>>,
+        platform: LxPlatform,
+        quality: LxQuality
+    ): List<Pair<LxSourceItem, LxRuntime>> {
+        val exact = candidates.filter { (item, _) ->
+            val declared = item.info?.qualities(platform).orEmpty()
+            declared.isNotEmpty() && qualityCodeMatches(quality.code, declared.toSet())
+        }
+        return exact.ifEmpty { candidates }
     }
 
     /** 音质码比较：flac24bit / 24bit 视为同一档。 */
@@ -661,7 +690,7 @@ class LxSourceRepository(
                 ?: song.audioId?.takeIf { it.isNotBlank() }
                 ?: song.id.toString()
             if (songmid.isNotBlank() && songmid != "0") {
-                return LxMusicInfo(
+                val direct = LxMusicInfo(
                     source = platform.code,
                     songmid = songmid,
                     name = song.name,
@@ -672,6 +701,30 @@ class LxSourceRepository(
                     coverUrl = song.coverUrl,
                     extras = platformExtras(platform, songmid, song)
                 )
+                // 酷狗每个音质对应独立 32 位文件 hash；SongItem 只带一个 platformHash，
+                // 请求高音质时向定位器补一份按档 hash 表，否则 withQuality() 无从切换。
+                if (platform == LxPlatform.KG && quality != LxQuality.Q128 && locator != null) {
+                    val located = withTimeoutOrNull(3_000) {
+                        runCatching {
+                            locator.locate(
+                                platform = platform,
+                                keyword = listOf(song.name.trim(), song.artist.trim())
+                                    .filter { it.isNotBlank() }.joinToString(" "),
+                                types = listOf(quality),
+                                quality = quality
+                            )
+                        }.getOrNull()
+                    }
+                    if (located != null &&
+                        located.name.equals(song.name.trim(), ignoreCase = true) &&
+                        located.qualityHashes.containsKey(quality)
+                    ) {
+                        return located.copy(
+                            extras = located.extras + platformExtras(platform, located.songmid, song)
+                        )
+                    }
+                }
+                return direct
             }
         }
         val keyword = song.name.trim()

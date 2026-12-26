@@ -201,7 +201,7 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         assertTrue(facadeSource.contains("forceFreshTransfer: Boolean = false"))
         assertTrue(
             executionBody.contains(
-                "if (!forceFreshTransfer) {\n" +
+                "if (!forceFreshTransfer && !bypassCacheForQuality) {\n" +
                     "            val cachedAudio = findFastCachedManagedDownloadForStart(context, song)"
             )
         )

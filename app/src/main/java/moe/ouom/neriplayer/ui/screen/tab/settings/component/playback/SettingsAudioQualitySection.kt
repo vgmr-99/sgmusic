@@ -442,7 +442,9 @@ internal fun QualityOptionsDialog(
     selectedValue: String,
     options: List<Pair<String, String>>,
     onDismiss: () -> Unit,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    disabledValues: Set<String> = emptySet(),
+    disabledHint: String? = null
 ) {
     MiuixSettingsDialog(
         onDismissRequest = onDismiss,
@@ -450,9 +452,12 @@ internal fun QualityOptionsDialog(
         text = {
             Column {
                 options.forEach { (level, label) ->
+                    val enabled = level !in disabledValues
                     MiuixSettingsChoiceRow(
                         title = label,
                         selected = level == selectedValue,
+                        subtitle = if (enabled) null else disabledHint,
+                        enabled = enabled,
                         onClick = { onSelect(level) }
                     )
                 }

@@ -123,6 +123,23 @@ fun readDownloadFollowPlaybackAudioQualityStartupValue(context: Context): Boolea
         .downloadFollowPlaybackAudioQuality
 }
 
+/**
+ * 用户关闭「跟随播放音质」并独立设置了下载音质时，换档重下必须绕过按 songKey 的旧缓存，
+ * 否则无论选哪一档都会直接命中上一次的文件、拿到完全相同的字节数。
+ */
+fun shouldBypassCachedDownloadForQuality(
+    followsPlaybackQuality: Boolean,
+    hasExplicitDownloadQuality: Boolean
+): Boolean = !followsPlaybackQuality && hasExplicitDownloadQuality
+
+fun shouldBypassCachedDownloadForQuality(
+    context: Context,
+    downloadAudioQuality: DownloadAudioQualitySelection?
+): Boolean = shouldBypassCachedDownloadForQuality(
+    followsPlaybackQuality = readDownloadFollowPlaybackAudioQualityStartupValue(context),
+    hasExplicitDownloadQuality = downloadAudioQuality != null
+)
+
 suspend fun setDownloadFollowPlaybackAudioQuality(
     context: Context,
     followsPlaybackQuality: Boolean

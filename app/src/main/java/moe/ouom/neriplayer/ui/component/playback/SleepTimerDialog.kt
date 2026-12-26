@@ -34,13 +34,16 @@ import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as Aler
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
+import ui.feice.mochi.picker.MochiWheelPicker
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.R as AppR
@@ -54,6 +57,16 @@ fun SleepTimerDialog(
         .sleepTimerFinishCurrentOnExpiryFlow
         .collectAsStateWithLifecycle(initialValue = false)
     var sliderValue by remember { mutableFloatStateOf(30f) }
+    val resources = LocalResources.current
+    val minuteStep = 5
+    val minuteOptions = remember { (5..120 step minuteStep).toList() }
+    val minuteItems: ImmutableList<String> = remember(resources) {
+        minuteOptions.map { minutes ->
+            resources.getQuantityString(AppR.plurals.sleep_timer_minutes, minutes, minutes)
+        }.toImmutableList()
+    }
+    val selectedMinuteIndex = ((sliderValue.toInt() / minuteStep) - 1)
+        .coerceIn(0, minuteOptions.lastIndex)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -127,21 +140,13 @@ fun SleepTimerDialog(
                     color = if (NeriDesign.isClean) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
                 )
 
-                Text(
-                            text = pluralStringResource(
-                                AppR.plurals.sleep_timer_minutes,
-                                sliderValue.toInt(),
-                                sliderValue.toInt()
-                            ),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                )
-
-                Slider(
-                    value = sliderValue,
-                    onValueChange = { sliderValue = (it / 5f).toInt() * 5f },
-                    valueRange = 5f..120f,
-                    steps = 22,
+                // 倒计时改成 iOS 风格滚筒：5 分钟一档、松手惯性吸附，选中项居中高亮
+                MochiWheelPicker(
+                    items = minuteItems,
+                    selectedIndex = selectedMinuteIndex,
+                    onSelectedIndexChange = { index ->
+                        minuteOptions.getOrNull(index)?.let { sliderValue = it.toFloat() }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 

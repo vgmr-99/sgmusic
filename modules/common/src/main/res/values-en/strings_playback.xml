@@ -135,4 +135,7 @@
     <string name="nowplaying_switch_platform_not_found">No matching song found on %1$s. Try another platform.</string>
     <string name="nowplaying_switch_platform_failed">Switch failed: %1$s</string>
     <string name="nowplaying_switch_platform_success">Switched to %1$s</string>
+    <string name="nowplaying_buffering_timeout_title">Taking longer to load. Try one of these:</string>
+    <string name="nowplaying_buffering_timeout_quality">Change quality</string>
+    <string name="nowplaying_buffering_timeout_platform">Switch platform</string>
 </resources>

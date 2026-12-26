@@ -382,7 +382,13 @@ internal suspend fun AudioDownloadManager.resolveDownloadSourceForAttempt(
     isBili: Boolean,
     state: DownloadExecutionAttemptState
 ): ResolvedDownloadSource? {
-    return sourceResolveSemaphore.withPermit {
+    state.requestedQuality = when {
+        song.isServerSong() -> null
+        isYouTubeMusic -> downloadAudioQuality.youtubeQuality
+        isBili -> downloadAudioQuality.biliQuality
+        else -> downloadAudioQuality.neteaseQuality
+    }
+    val resolved = sourceResolveSemaphore.withPermit {
         when {
             song.isServerSong() -> AudioDownloadSourceResolver.resolveServer(song)
             isYouTubeMusic -> resolveYouTubeMusic(
@@ -403,6 +409,8 @@ internal suspend fun AudioDownloadManager.resolveDownloadSourceForAttempt(
             )
         }
     }
+    state.resolvedQuality = resolved?.resolvedQuality
+    return resolved
 }
 
 /**
@@ -512,7 +520,9 @@ internal suspend fun AudioDownloadManager.prepareDownloadAttempt(
         attemptId = attemptId,
         operationId = effectiveOperationId,
         bytesRead = resolveWorkingFileBytes(state.tempFile),
-        totalBytes = resolved.contentLength ?: 0L
+        totalBytes = resolved.contentLength ?: 0L,
+        requestedQuality = state.requestedQuality,
+        resolvedQuality = state.resolvedQuality
     )
     if (state.tempFile == null) {
         state.tempFile = ManagedDownloadStorage.findWorkingFileForResume(

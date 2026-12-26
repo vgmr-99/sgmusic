@@ -33,6 +33,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -111,6 +112,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import ui.feice.mochi.effect.content.MochiBlurVisibility
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.platform.comments.resolveCommentSource
@@ -259,6 +261,7 @@ fun NowPlayingScreen(
         isPlaying = isPlaying,
         usbPlaybackPreparing = usbPlaybackPreparing
     )
+    val bufferingTimedOut = rememberBufferingTimeoutState(isPlaybackWaiting)
     val shuffleEnabled by PlayerManager.shuffleModeFlow.collectAsStateWithLifecycle()
     val repeatMode by PlayerManager.repeatModeFlow.collectAsStateWithLifecycle()
     val durationMs by PlayerManager.playbackDurationFlow.collectAsStateWithLifecycle()
@@ -958,7 +961,36 @@ fun NowPlayingScreen(
                             ?.decodedBitmap
                             ?.let { bitmap -> bitmap.toArgbPaletteColor() }
                     ) {
-                    NowPlayingStyleShell(style = nowPlayingStyle) {
+                    NowPlayingStyleShell(
+                        style = nowPlayingStyle,
+                        overlay = {
+                            MochiBlurVisibility(
+                                visible = bufferingTimedOut,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                            ) {
+                                NowPlayingBufferingTimeoutBanner(
+                                    onRetry = {
+                                        screenScope.launch {
+                                            PlayerManager.pause()
+                                            delay(120)
+                                            PlayerManager.play()
+                                        }
+                                    },
+                                    onQualityClick = { showQualitySwitchDialog = true },
+                                    onPlatformClick = {
+                                        if (currentSong != null) {
+                                            platformSwitchError = null
+                                            showPlatformSwitchDialog = true
+                                        }
+                                    },
+                                    showQuality = currentPlaybackAudioInfo?.qualityOptions?.isNotEmpty() == true,
+                                    showPlatform = currentSong != null
+                                )
+                            }
+                        }
+                    ) {
                     lyricsTransition.AnimatedContent(
                         transitionSpec = {
                             // 进歌词页：整页不做淡入，由标题 / 歌词 / 工具栏按编排错峰出现；

@@ -241,3 +241,55 @@ fun LxResult.Err.isLyricUnsupported(): Boolean {
         text.contains("unsupported action") ||
         text.contains("action not")
 }
+
+/** 下载设置里网易云档位的 code，顺序与设置页一致。 */
+val DOWNLOAD_AUDIO_QUALITY_LEVELS: List<String> = listOf(
+    "standard", "higher", "exhigh", "lossless", "hires", "jyeffect", "sky", "jymaster",
+)
+
+/** 下载设置档位 -> LX 音质；与下载解析链路共用同一映射，避免界面判断与真实请求漂移。 */
+fun lxQualityForDownloadLevel(level: String): LxQuality {
+    val code = level.trim().lowercase()
+    LxQuality.entries.firstOrNull { it.code == code }?.let { return it }
+    return when (code) {
+        "standard" -> LxQuality.Q128
+        "higher" -> LxQuality.Q192
+        "exhigh" -> LxQuality.Q320
+        "lossless" -> LxQuality.FLAC
+        "hires", "jyeffect", "sky", "jymaster" -> LxQuality.HIRES
+        else -> LxQuality.Q320
+    }
+}
+
+/**
+ * 当前启用且已就绪的 LX 脚本，覆盖全部 LX 平台声明过的音质 code 并集。
+ *
+ * 下载链路把网易云 / QQ / 酷狗 / 酷我 / 咪咕 / 汽水都交给 LX 解析并共用同一个下载音质设置，
+ * 所以按脚本实际覆盖的平台合并；停用、尚未初始化完成或初始化失败的脚本不计入。
+ */
+fun Iterable<LxSourceItem>.declaredLxQualities(): Set<String> =
+    asSequence()
+        .filter { it.enabled && it.state == LxSourceState.OK && it.info != null }
+        .flatMap { item ->
+            val info = item.info ?: return@flatMap emptySequence()
+            LxPlatform.entries.asSequence()
+                .filter { it != LxPlatform.LOCAL }
+                .flatMap { platform -> info.qualities(platform).asSequence() }
+        }
+        .map { it.trim().lowercase() }
+        .filter { it.isNotEmpty() }
+        .toSet()
+
+/**
+ * 下载设置档位 -> 是否被当前启用 LX 脚本声明支持。
+ *
+ * 返回 null 表示没有可用的启用脚本（未配置或均未就绪），此时不据此禁用档位，
+ * 避免脚本初始化期间把整组选项误灰掉；脚本就绪后 items 变化会触发界面重算。
+ */
+fun downloadQualitySupportMap(items: List<LxSourceItem>): Map<String, Boolean>? {
+    val declared = items.declaredLxQualities()
+    if (declared.isEmpty()) return null
+    return DOWNLOAD_AUDIO_QUALITY_LEVELS.associateWith { level ->
+        lxQualityForDownloadLevel(level).code in declared
+    }
+}

@@ -644,6 +644,8 @@ object AudioDownloadManager {
         val contentLength: Long? = null,
         val durationMs: Long? = null,
         val contentMd5: String? = null,
+        /** 实际通过校验并返回的地址档位（LX 脚本可能降级），用于向用户展示真实音质。 */
+        val resolvedQuality: String? = null,
         /**
          * 来源要求的请求头。
          *
@@ -784,7 +786,9 @@ object AudioDownloadManager {
         var activeWorkingFileName: String? = null,
         var resumeMetadataAvailable: Boolean = true,
         var forceRefreshYouTubeSource: Boolean = false,
-        var avoidYouTubeDirectSource: Boolean = false
+        var avoidYouTubeDirectSource: Boolean = false,
+        var requestedQuality: String? = null,
+        var resolvedQuality: String? = null
     )
 
     internal data class PreparedDownloadAttempt(
@@ -1251,9 +1255,14 @@ object AudioDownloadManager {
         attemptId: Long? = null,
         operationId: String? = null,
         bytesRead: Long = 0L,
-        totalBytes: Long = 0L
+        totalBytes: Long = 0L,
+        requestedQuality: String? = null,
+        resolvedQuality: String? = null
     ) {
-        return this.publishStageProgressImpl(songId, songKey, fileName, stage, attemptId, operationId, bytesRead, totalBytes)
+        return this.publishStageProgressImpl(
+            songId, songKey, fileName, stage, attemptId, operationId, bytesRead, totalBytes,
+            requestedQuality, resolvedQuality
+        )
     }
 
     suspend fun downloadSong(

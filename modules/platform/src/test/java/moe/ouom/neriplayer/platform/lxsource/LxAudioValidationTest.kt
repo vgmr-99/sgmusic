@@ -117,4 +117,78 @@ class LxAudioValidationTest {
         )
         assertTrue(result is LxAudioValidation.Invalid)
     }
+
+    @Test
+    fun `320k request rejects a 128k stream`() {
+        // 180s * 128kbps / 8 = 2,880,000 bytes
+        val result = validateAudioProbe(
+            probe = probe(totalBytes = 2_880_000L),
+            expectedDurationMs = 180_000L,
+            quality = LxQuality.Q320,
+        )
+        assertTrue(result is LxAudioValidation.Invalid)
+        assertTrue((result as LxAudioValidation.Invalid).reason.startsWith("low_bitrate"))
+    }
+
+    @Test
+    fun `320k request accepts a 320k stream`() {
+        // 180s * 320kbps / 8 = 7,200,000 bytes
+        val result = validateAudioProbe(
+            probe = probe(totalBytes = 7_200_000L),
+            expectedDurationMs = 180_000L,
+            quality = LxQuality.Q320,
+        )
+        assertEquals(LxAudioValidation.Valid, result)
+    }
+
+    @Test
+    fun `128k request accepts a 128k stream`() {
+        val result = validateAudioProbe(
+            probe = probe(totalBytes = 2_880_000L),
+            expectedDurationMs = 180_000L,
+            quality = LxQuality.Q128,
+        )
+        assertEquals(LxAudioValidation.Valid, result)
+    }
+
+    @Test
+    fun `lossless request rejects a lossy container even at high bitrate`() {
+        val result = validateAudioProbe(
+            probe = probe(contentType = "audio/mpeg", totalBytes = 20_000_000L),
+            expectedDurationMs = 180_000L,
+            quality = LxQuality.FLAC,
+        )
+        assertTrue(result is LxAudioValidation.Invalid)
+        assertTrue((result as LxAudioValidation.Invalid).reason.startsWith("lossless_container_mismatch"))
+    }
+
+    @Test
+    fun `lossless request accepts a flac container with plausible bitrate`() {
+        val result = validateAudioProbe(
+            probe = probe(contentType = "audio/flac", totalBytes = 20_000_000L),
+            expectedDurationMs = 180_000L,
+            quality = LxQuality.FLAC,
+        )
+        assertEquals(LxAudioValidation.Valid, result)
+    }
+
+    @Test
+    fun `bitrate check does not apply to short clips or unknown length`() {
+        assertEquals(
+            LxAudioValidation.Valid,
+            validateAudioProbe(
+                probe = probe(totalBytes = 101_273L),
+                expectedDurationMs = 20_000L,
+                quality = LxQuality.Q320,
+            )
+        )
+        assertEquals(
+            LxAudioValidation.Valid,
+            validateAudioProbe(
+                probe = probe(contentType = "audio/flac", totalBytes = -1L),
+                expectedDurationMs = 180_000L,
+                quality = LxQuality.FLAC,
+            )
+        )
+    }
 }

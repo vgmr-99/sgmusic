@@ -119,6 +119,7 @@ import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedRes
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistDeleteResultGlobally
 import moe.ouom.neriplayer.ui.component.local.LocalSongDetailsDialog
+import moe.ouom.neriplayer.ui.component.motion.NeriMochiToasts
 import moe.ouom.neriplayer.ui.component.local.LocalSongSyncConfirmDialog
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
@@ -207,43 +208,57 @@ internal fun LocalPlaylistDetailModernContent(
                 val scrollJob = launch {
                     scrollToInsertedSongs(newOrder, preview.movedKeys.toSet())
                 }
+                suspend fun undoInsert() {
+                    scrollJob.cancel()
+                    if (insertInProgress || blockSync || currentContentScope.playlistId != playlistId) {
+                        val message = composeResources.getString(AppR.string.playlist_insert_undo_stale)
+                        if (!NeriMochiToasts.show(title = message)) {
+                            snackbarHostState.showNeriSnackbar(message)
+                        }
+                        return
+                    }
+                    insertInProgress = true
+                    val undo = try {
+                        runLocalPlaylistMutationSafely("undoPlaylistInsert") {
+                            repo.reorderSongs(
+                                playlistId = playlistId,
+                                newOrder = originalOrder,
+                                expectedOrder = newOrder
+                            )
+                        }
+                    } finally {
+                        insertInProgress = false
+                    }
+                    val undoMessage = when {
+                        undo.isFailure -> AppR.string.playlist_insert_undo_failed
+                        undo.getOrNull() != true -> AppR.string.playlist_insert_undo_stale
+                        else -> AppR.string.playlist_insert_undone
+                    }
+                    val message = composeResources.getString(undoMessage)
+                    if (!NeriMochiToasts.show(title = message)) {
+                        snackbarHostState.showNeriSnackbar(message)
+                    }
+                }
+                val insertTitle = composeResources.getString(
+                    AppR.string.playlist_insert_success,
+                    preview.startPosition
+                )
+                val undoLabel = composeResources.getString(CoreCommonR.string.playlist_batch_export_undo)
                 // 每次成功提示都对应独立撤销快照，不能按相同文案去重
+                if (NeriMochiToasts.showUndo(title = insertTitle, actionLabel = undoLabel) {
+                        undoInsert()
+                    }
+                ) {
+                    return@feedback
+                }
                 snackbarHostState.currentSnackbarData?.dismiss()
                 val action = snackbarHostState.showSnackbar(
-                    message = composeResources.getString(
-                        AppR.string.playlist_insert_success,
-                        preview.startPosition
-                    ),
-                    actionLabel = composeResources.getString(CoreCommonR.string.playlist_batch_export_undo),
+                    message = insertTitle,
+                    actionLabel = undoLabel,
                     withDismissAction = true,
                     duration = SnackbarDuration.Long
                 )
-                if (action != SnackbarResult.ActionPerformed) return@feedback
-                scrollJob.cancel()
-                if (insertInProgress || blockSync || currentContentScope.playlistId != playlistId) {
-                    snackbarHostState.showNeriSnackbar(
-                        composeResources.getString(AppR.string.playlist_insert_undo_stale)
-                    )
-                    return@feedback
-                }
-                insertInProgress = true
-                val undo = try {
-                    runLocalPlaylistMutationSafely("undoPlaylistInsert") {
-                        repo.reorderSongs(
-                            playlistId = playlistId,
-                            newOrder = originalOrder,
-                            expectedOrder = newOrder
-                        )
-                    }
-                } finally {
-                    insertInProgress = false
-                }
-                val undoMessage = when {
-                    undo.isFailure -> AppR.string.playlist_insert_undo_failed
-                    undo.getOrNull() != true -> AppR.string.playlist_insert_undo_stale
-                    else -> AppR.string.playlist_insert_undone
-                }
-                snackbarHostState.showNeriSnackbar(composeResources.getString(undoMessage))
+                if (action == SnackbarResult.ActionPerformed) undoInsert()
             }
         }
 

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.download.source
 
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.platform.lxsource.LxQuality
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -123,5 +124,27 @@ class AudioDownloadSourceResolverQualityTest {
             }
         }
         assertTrue(error.previewOnly)
+    }
+
+    @Test
+    fun `fallback mime follows resolved quality rather than requested quality`() {
+        assertEquals(
+            "audio/flac",
+            AudioDownloadSourceResolver.downloadFallbackMimeForResolvedQuality(LxQuality.FLAC)
+        )
+        assertEquals(
+            "audio/flac",
+            AudioDownloadSourceResolver.downloadFallbackMimeForResolvedQuality(LxQuality.HIRES)
+        )
+        assertEquals(
+            "audio/mpeg",
+            AudioDownloadSourceResolver.downloadFallbackMimeForResolvedQuality(LxQuality.Q320)
+        )
+        assertEquals(
+            "audio/mpeg",
+            AudioDownloadSourceResolver.downloadFallbackMimeForResolvedQuality(null)
+        )
+        assertEquals(LxQuality.FLAC, AudioDownloadSourceResolver.lxQualityFor("lossless"))
+        assertEquals(LxQuality.Q320, AudioDownloadSourceResolver.lxQualityFor("exhigh"))
     }
 }

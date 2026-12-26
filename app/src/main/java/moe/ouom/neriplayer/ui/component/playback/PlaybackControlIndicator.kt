@@ -1,11 +1,6 @@
 package moe.ouom.neriplayer.ui.component.playback
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
@@ -15,7 +10,6 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,8 +17,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -32,9 +28,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.ui.component.motion.rememberNeriSpring
 import moe.ouom.neriplayer.ui.theme.NeriMotion
+import moe.ouom.neriplayer.ui.component.motion.NeriMorphIcon
 
-private const val PLAYBACK_WAITING_VISUAL_DELAY_MS = 1_000L
+// 超过 400ms 才显示等待圈，避免短缓冲闪烁；同时让卡缓冲更早给出可见反馈
+private const val PLAYBACK_WAITING_VISUAL_DELAY_MS = 450L
 
 internal enum class PlaybackControlVisualState {
     PLAY,
@@ -74,37 +73,39 @@ internal fun PlaybackControlIndicator(
         isAudioRouteMuted = isAudioRouteMuted,
         restoreVolumeContentDescription = restoreVolumeContentDescription
     )
-
-    AnimatedContent(
-        targetState = visualState,
-        modifier = modifier,
-        label = "playback_control_indicator",
-        transitionSpec = {
-            // 图标 pop：进入用带弹性的 iconPop，退出利落收场，接全局动效规范
-            (scaleIn(NeriMotion.iconPop(), initialScale = 0.6f) + fadeIn(NeriMotion.snappy())) togetherWith
-                (scaleOut(NeriMotion.snappy(), targetScale = 0.8f) + fadeOut(NeriMotion.snappy()))
+    val targetIcon: ImageVector? = when (visualState) {
+        PlaybackControlVisualState.PLAY -> resolvePlayIcon(iconStyle)
+        PlaybackControlVisualState.PAUSE -> resolvePauseIcon(iconStyle)
+        PlaybackControlVisualState.RESTORE_VOLUME -> Icons.AutoMirrored.Outlined.VolumeUp
+        PlaybackControlVisualState.WAITING -> null
+    }
+    // 等待圈出现时保留上一个图标，等回归后从该形状继续做原位变形，不重置 Morph 状态
+    var lastIcon by remember(iconStyle) { mutableStateOf(resolvePlayIcon(iconStyle)) }
+    if (targetIcon != null && targetIcon !== lastIcon) {
+        lastIcon = targetIcon
+    }
+    val iconAlpha = rememberNeriSpring(1f)
+    val motionEnabled = NeriMotion.motionEnabled()
+    LaunchedEffect(visualState, motionEnabled) {
+        val target = if (visualState == PlaybackControlVisualState.WAITING) 0f else 1f
+        if (!motionEnabled) {
+            iconAlpha.snapTo(target)
+        } else {
+            iconAlpha.animateTo(target, NeriMotion.mochiSnappy(durationMillis = 180))
         }
-    ) { state ->
-        when (state) {
-            PlaybackControlVisualState.PLAY -> Icon(
-                imageVector = resolvePlayIcon(iconStyle),
-                contentDescription = resolvedContentDescription,
-                tint = color
-            )
+    }
 
-            PlaybackControlVisualState.PAUSE -> Icon(
-                imageVector = resolvePauseIcon(iconStyle),
-                contentDescription = resolvedContentDescription,
-                tint = color
-            )
-
-            PlaybackControlVisualState.RESTORE_VOLUME -> Icon(
-                imageVector = Icons.AutoMirrored.Outlined.VolumeUp,
-                contentDescription = resolvedContentDescription,
-                tint = color
-            )
-
-            PlaybackControlVisualState.WAITING -> CircularProgressIndicator(
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        NeriMorphIcon(
+            icon = targetIcon ?: lastIcon,
+            tint = color,
+            size = progressIndicatorSize,
+            modifier = Modifier
+                .graphicsLayer { alpha = iconAlpha.value }
+                .semantics { this.contentDescription = resolvedContentDescription }
+        )
+        if (visualState == PlaybackControlVisualState.WAITING) {
+            CircularProgressIndicator(
                 modifier = Modifier
                     .size(progressIndicatorSize)
                     .semantics {
@@ -144,7 +145,7 @@ internal fun rememberDelayedPlaybackWaiting(
             return@LaunchedEffect
         }
 
-        // 短缓冲先别闪等待圈，超过 1 秒再显示会更稳
+        // 短缓冲先别闪等待圈，超过 400ms 再显示会更稳
         showWaiting = false
         delay(delayMillis.milliseconds)
         showWaiting = true

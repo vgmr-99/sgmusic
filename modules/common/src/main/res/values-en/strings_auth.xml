@@ -60,7 +60,8 @@
     <string name="settings_lx_import_file">Import script from file</string>
     <string name="settings_lx_import_url">Import from URL</string>
     <string name="settings_lx_import_url_title">Import script from URL</string>
-    <string name="settings_lx_import_url_desc">Paste the online address of a source script; it will be downloaded and can then be enabled below.</string>
+    <string name="settings_lx_import_url_desc">Paste a script URL, or a whole list of links (for example "Name: https://...", one per line). Every link will be downloaded and imported in order, then enabled below.</string>
+    <string name="settings_lx_import_batch_done">Imported %1$d scripts</string>
     <string name="settings_lx_import_url_label">Script URL</string>
     <string name="settings_lx_import_url_confirm">Download and import</string>
     <string name="settings_lx_imported">Script imported and initialized</string>

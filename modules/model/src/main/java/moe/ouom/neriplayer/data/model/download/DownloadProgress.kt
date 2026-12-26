@@ -28,7 +28,11 @@ data class DownloadProgress(
     /** 已完成 flush 和 fsync 的前缀，只有这部分可以写入恢复检查点 */
     val durableBytesRead: Long? = null,
     /** 同一进程内的发布顺序，防止补偿快照覆盖较新的增量事件 */
-    val publicationSequence: Long = 0L
+    val publicationSequence: Long = 0L,
+    /** 用户/设置请求的音质档位（如 lossless / exhigh） */
+    val requestedQuality: String? = null,
+    /** LX 实际解析并通过校验的档位（如 320k）；与请求档不同即发生了降级 */
+    val resolvedQuality: String? = null
 ) {
     val percentage: Int
         get() = when {

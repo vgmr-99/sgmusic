@@ -66,6 +66,7 @@ import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTermina
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
+import moe.ouom.neriplayer.data.settings.download.shouldBypassCachedDownloadForQuality
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 
 
@@ -542,7 +543,12 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
                 artifactClaim is ManagedDownloadArtifactClaim.RepairRequired ||
                     (artifactClaim as? ManagedDownloadArtifactClaim.Acquired)
                         ?.preservesExistingReference == true
-            val forceFreshTransfer = prepared.requiresFreshTransfer ||
+            val bypassCacheForQuality = shouldBypassCachedDownloadForQuality(
+                appContext,
+                downloadAudioQuality
+            )
+            val forceFreshTransfer = bypassCacheForQuality ||
+                prepared.requiresFreshTransfer ||
                 (artifactClaim as? ManagedDownloadArtifactClaim.Acquired)
                     ?.preservesExistingReference == true
             if (cleanupBeforeStart && !preserveArtifactForRepair) {
@@ -566,7 +572,7 @@ internal suspend fun GlobalDownloadManager.startDownloadConfirmed(
             ) {
                 error("failed to persist prepared download staging")
             }
-            if (shouldSkipDownload(appContext, song)) {
+            if (!bypassCacheForQuality && shouldSkipDownload(appContext, song)) {
                 acquiredLeaseId?.let { leaseId ->
                     releaseDownloadArtifactClaim(appContext, song, leaseId)
                 }

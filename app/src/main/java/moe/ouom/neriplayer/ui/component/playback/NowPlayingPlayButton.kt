@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.component.playback
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -8,11 +9,22 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.ui.component.motion.neriIconPopSpring
+import moe.ouom.neriplayer.ui.component.motion.rememberNeriSpring
 import moe.ouom.neriplayer.ui.haptic.HapticFilledIconButton
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 /**
  * 播放键容器规格。
@@ -20,6 +32,8 @@ import moe.ouom.neriplayer.ui.haptic.HapticFilledIconButton
  * 三款播放键样式的差异全部集中在这里：容器形状、底色、图标颜色与图标放大倍率。
  * 调用方只负责把业务状态（播放中 / 等待 / 静音）传进来。
  */
+private const val PressedScale = 0.94f
+
 internal data class NowPlayingPlayButtonSpec(
     val shape: NowPlayingButtonShape,
     val iconStyle: NowPlayingIconStyle,
@@ -119,13 +133,51 @@ internal fun NowPlayingPlayButton(
     } else {
         Modifier
     }
+    // 按压形变：Mochi 可打断弹簧，80ms 预压到 0.94，松手带上一帧速度回弹；不改布局边界
+    val motionEnabled = NeriMotion.motionEnabled()
+    val pressSpring = rememberNeriSpring(1f)
+    var pressed by remember { mutableStateOf(false) }
+    LaunchedEffect(pressed, motionEnabled, enabled) {
+        if (!motionEnabled || !enabled) {
+            pressSpring.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (pressed) {
+            pressSpring.animateTo(
+                targetValue = PressedScale,
+                animationSpec = tween(durationMillis = 80, easing = NeriMotion.EmphasizedDecelerate)
+            )
+        } else if (pressSpring.value != 1f) {
+            pressSpring.animateTo(targetValue = 1f, animationSpec = neriIconPopSpring())
+        }
+    }
 
     HapticFilledIconButton(
         onClick = onClick,
         enabled = enabled,
         shape = CircleShape,
         colors = colors,
-        modifier = modifier.then(borderModifier)
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressSpring.value
+                scaleY = pressSpring.value
+            }
+            .then(borderModifier)
+            .pointerInput(enabled, motionEnabled) {
+                if (!motionEnabled || !enabled) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitPointerEvent(PointerEventPass.Initial)
+                        if (down.changes.none { it.pressed }) continue
+                        pressed = true
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.all { !it.pressed }) break
+                        }
+                        pressed = false
+                    }
+                }
+            }
     ) {
         PlaybackControlIndicator(
             isPlaying = isPlaying,

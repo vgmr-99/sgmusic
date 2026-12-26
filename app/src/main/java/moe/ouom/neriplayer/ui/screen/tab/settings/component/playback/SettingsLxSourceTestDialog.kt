@@ -457,6 +457,8 @@ private fun lxProbeCellLabel(probe: LxQualityProbe?): String {
 
 /**
  * 在线导入脚本对话框：粘贴脚本链接即可接上音源。
+ * 输入框支持多行：可直接粘贴整段 TXT（`星海：https://...` 这种带名称前缀、一行一条），
+ * 也支持 Markdown 链接；导入时会自动提取其中的全部 http(s) 链接。
  */
 @Composable
 internal fun LxScriptUrlImportDialog(
@@ -480,8 +482,10 @@ internal fun LxScriptUrlImportDialog(
                     value = url,
                     onValueChange = { url = it },
                     label = { Text(stringResource(CoreCommonR.string.settings_lx_import_url_label)) },
-                    placeholder = { Text("https://.../source.js") },
-                    singleLine = true,
+                    placeholder = { Text("星海：https://.../source.js\n星尘：https://.../source.js") },
+                    singleLine = false,
+                    minLines = 3,
+                    maxLines = 6,
                     enabled = !loading
                 )
                 if (loading) {

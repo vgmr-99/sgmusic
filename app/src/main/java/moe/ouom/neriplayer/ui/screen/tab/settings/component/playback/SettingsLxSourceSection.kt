@@ -381,32 +381,48 @@ internal fun SettingsLxSourceSection(
             LxScriptUrlImportDialog(
                 loading = importing,
                 errorMessage = urlImportError,
-                onImport = { url ->
+                onImport = { input ->
                     if (importing) return@LxScriptUrlImportDialog
                     importing = true
                     urlImportError = null
                     AppContainer.launchBackgroundIo {
-                        val result = runCatching {
-                            LxScriptImporter.importFromUrl(
+                        val outcome = runCatching {
+                            LxScriptImporter.importFromUrls(
                                 repository = lxRepository,
-                                url = url,
+                                input = input,
                                 http = AppContainer.lxScriptHttpClient
                             )
                         }
                         importing = false
-                        result.exceptionOrNull()?.let { error ->
+                        outcome.exceptionOrNull()?.let { error ->
                             urlImportError = error.message ?: error.toString()
                             return@launchBackgroundIo
                         }
-                        val imported = result.getOrNull() ?: return@launchBackgroundIo
-                        if (imported.succeeded) {
-                            showUrlImport = false
+                        val results = outcome.getOrNull().orEmpty()
+                        val importedCount = results.count { it.succeeded }
+                        val failed = results.filterNot { it.succeeded }
+                        if (importedCount > 0) {
                             AppFeedback.showToast(
                                 context,
-                                resources.getString(CoreCommonR.string.settings_lx_imported)
+                                resources.getString(
+                                    CoreCommonR.string.settings_lx_import_batch_done,
+                                    importedCount
+                                )
                             )
+                        }
+                        if (failed.isEmpty()) {
+                            showUrlImport = false
                         } else {
-                            urlImportError = imported.errorMessage
+                            // 逐条列出失败链接，成功的已入库；改完文本后可只保留失败项重试
+                            urlImportError = failed.joinToString("\n") { item ->
+                                val label = LxScriptImporter.scriptNameFromUrl(item.url)
+                                    .takeUnless { it == "lx-source.js" }
+                                    ?: item.url
+                                val reason = item.error
+                                    ?: item.result?.errorMessage
+                                    ?: "脚本初始化失败"
+                                "$label：$reason"
+                            }
                         }
                     }
                 },

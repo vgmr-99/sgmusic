@@ -37,7 +37,9 @@ import org.json.JSONObject
 data class LxMusicUrl(
     val url: String,
     val headers: Map<String, String> = emptyMap(),
-    val supportedQualities: List<String> = emptyList()
+    val supportedQualities: List<String> = emptyList(),
+    /** 实际通过校验并返回的地址档位；用于向用户展示降级，避免「请求无损、实得 128k」静默发生。 */
+    val resolvedQuality: String? = null
 )
 
 /**

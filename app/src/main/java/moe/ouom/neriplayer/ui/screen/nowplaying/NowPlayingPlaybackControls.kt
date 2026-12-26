@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -70,10 +71,14 @@ import moe.ouom.neriplayer.ui.component.playback.rememberDelayedPlaybackWaiting
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetDragBlocker
 import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
+import kotlinx.coroutines.delay
+import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
+import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.ui.screen.playback.resolveLyricPreviewTimeMs
 import moe.ouom.neriplayer.ui.screen.playback.shouldReleaseLyricSeekPreview
 import moe.ouom.neriplayer.util.format.formatDuration
+import ui.feice.mochi.effect.content.MochiBlurText
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -363,11 +368,13 @@ private fun NowPlayingProgressInfoCell(
     onQualityClick: () -> Unit
 ) {
     NowPlayingProgressInfoSeparator(index)
-    Text(
+    // 切歌 / 切音质时平台、音质、编码文案原位模糊替换，布局尺寸平滑过渡不顶动封面
+    MochiBlurText(
         text = segment.label,
-        style = MaterialTheme.typography.labelSmall,
+        modifier = Modifier.progressInfoSegmentModifier(segment.clickable, neriRoundedShape(6.dp), onQualityClick),
         color = progressInfoColor(segment.highlighted, highlightedContentColor),
-        modifier = Modifier.progressInfoSegmentModifier(segment.clickable, neriRoundedShape(6.dp), onQualityClick)
+        style = MaterialTheme.typography.labelSmall,
+        maxLines = 1
     )
 }
 
@@ -750,4 +757,99 @@ private fun NowPlayingSeekSlider(
         playbackSessionKey = songKey,
         shape = progressShape
     )
+}
+
+internal const val NOW_PLAYING_BUFFERING_TIMEOUT_MS = 8_000L
+
+/** 纯判定：仅当缓冲连续超过超时阈值时才转为常驻可操作提示。 */
+internal fun shouldShowBufferingTimeout(
+    isPlaybackWaiting: Boolean,
+    elapsedMillis: Long,
+    timeoutMillis: Long = NOW_PLAYING_BUFFERING_TIMEOUT_MS
+): Boolean = isPlaybackWaiting && elapsedMillis >= timeoutMillis
+
+/** 缓冲超时状态：短缓冲不打扰，持续卡住时给出可操作的常驻提示。 */
+@Composable
+internal fun rememberBufferingTimeoutState(
+    isPlaybackWaiting: Boolean,
+    timeoutMillis: Long = NOW_PLAYING_BUFFERING_TIMEOUT_MS
+): Boolean {
+    var timedOut by remember { mutableStateOf(false) }
+    LaunchedEffect(isPlaybackWaiting, timeoutMillis) {
+        if (!isPlaybackWaiting) {
+            timedOut = false
+            return@LaunchedEffect
+        }
+        delay(timeoutMillis.milliseconds)
+        timedOut = true
+    }
+    return timedOut
+}
+
+/** 常驻缓冲超时提示：重试 / 换音质 / 换平台，触控目标不小于 48dp。 */
+@Composable
+internal fun NowPlayingBufferingTimeoutBanner(
+    onRetry: () -> Unit,
+    onQualityClick: () -> Unit,
+    onPlatformClick: () -> Unit,
+    showQuality: Boolean,
+    showPlatform: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = NeriDesign.tokens.cardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = stringResource(CoreCommonR.string.nowplaying_buffering_timeout_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BufferingTimeoutAction(
+                    label = stringResource(CoreCommonR.string.server_retry),
+                    onClick = onRetry
+                )
+                if (showQuality) {
+                    BufferingTimeoutAction(
+                        label = stringResource(CoreCommonR.string.nowplaying_buffering_timeout_quality),
+                        onClick = onQualityClick
+                    )
+                }
+                if (showPlatform) {
+                    BufferingTimeoutAction(
+                        label = stringResource(CoreCommonR.string.nowplaying_buffering_timeout_platform),
+                        onClick = onPlatformClick
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BufferingTimeoutAction(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(neriRoundedShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1
+        )
+    }
 }

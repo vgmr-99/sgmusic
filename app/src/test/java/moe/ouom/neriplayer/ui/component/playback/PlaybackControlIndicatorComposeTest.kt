@@ -58,11 +58,12 @@ class PlaybackControlIndicatorComposeTest {
         setIndicator()
 
         isWaiting = true
-        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(300L)
         composeRule.onNodeWithContentDescription("Play").assertExists()
         composeRule.onNode(waitingSpinner).assertDoesNotExist()
 
-        composeRule.mainClock.advanceTimeBy(1_500L)
+        composeRule.mainClock.advanceTimeBy(300L)
         composeRule.onNode(waitingSpinner).assertExists()
 
         isWaiting = false

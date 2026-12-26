@@ -636,13 +636,13 @@ internal fun SettingsScreen(
                                     onPickBackgroundImage = {
                                         pickBackgroundImage()
                                     },
-                                    onClearBackgroundImage = {
+                                    onResetBackgroundImage = {
                                         scope.launch {
                                             BackgroundImageStorage.deleteManagedBackground(
                                                 context = context,
                                                 uriString = appearanceState.visualBackground.backgroundImageUri
                                             )
-                                            appearanceActions.onBackgroundImageChange(null)
+                                            appearanceActions.onResetBackgroundImage()
                                         }
                                     },
                                     pendingBackgroundImageBlur = backgroundImageDraft.blur,

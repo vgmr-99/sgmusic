@@ -247,4 +247,35 @@ class LxSourceRepositoryResolveTest {
 
         assertTrue("cancellation should reach the in-flight script request", cancelled)
     }
+
+    @Test
+    fun `scripts declaring requested quality are prioritized over lower quality scripts`() = runTest {
+        val noop: suspend (LxMusicInfo, LxPlatform, LxQuality, Long) -> LxResult<LxMusicUrl> =
+            { _, _, _, _ -> LxResult.Err("noop", "unused") }
+        val repo = buildRepository(listOf(fake(noop)), acceptAll)
+        val http = LxHttpClient(OkHttpClient())
+        val lowInfo = sourceInfo()
+        val flacInfo = LxSourceInfo(
+            sources = mapOf("wy" to listOf("128k", "320k", "flac")),
+            sourceActions = mapOf("wy" to listOf("musicurl")),
+            hasRequestHandler = true
+        )
+        val candidates = listOf(
+            item("low").copy(info = lowInfo) to FakeLxRuntime(http, "", lowInfo, noop),
+            item("flac").copy(info = flacInfo) to FakeLxRuntime(http, "", flacInfo, noop)
+        )
+
+        val prioritized = repo.preferRequestedQualityScripts(
+            candidates, LxPlatform.WY, LxQuality.FLAC
+        )
+        assertEquals(listOf("flac"), prioritized.map { it.first.id })
+
+        // 没有任何脚本声明支持 hires 时退回全部候选，由向下降级链处理
+        assertEquals(
+            2,
+            repo.preferRequestedQualityScripts(
+                candidates, LxPlatform.WY, LxQuality.HIRES
+            ).size
+        )
+    }
 }

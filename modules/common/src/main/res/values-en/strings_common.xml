@@ -36,6 +36,8 @@
     <string name="action_copy_song_name">Copy Song Name</string>
     <string name="action_copy_artist">Copy Artist</string>
     <string name="action_copy_song_info">Copy Song Info</string>
+    <string name="action_copy_link">Copy Link</string>
+    <string name="action_system_share">Share to Other Apps</string>
     <string name="action_details">Details</string>
     <string name="action_confirm_clear">Confirm Clear</string>
     <string name="action_unfavorite">Unfavorite</string>

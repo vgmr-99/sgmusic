@@ -59,6 +59,7 @@ import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
+import moe.ouom.neriplayer.data.settings.download.shouldBypassCachedDownloadForQuality
 import moe.ouom.neriplayer.common.time.elapsedMillisSince
 
 
@@ -1316,7 +1317,11 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSongAdmitted(
             session.enqueue(song, attemptId, preparedArtifact.operationId)
             return
         }
-        if (shouldSkipDownload(session.context, song)) {
+        val bypassCacheForQuality = shouldBypassCachedDownloadForQuality(
+            session.context,
+            session.scheduleMetadataBySongKey[songKey]?.downloadAudioQuality
+        )
+        if (!bypassCacheForQuality && shouldSkipDownload(session.context, song)) {
             session.skippedLocalSongs++
             preparedArtifact.acquiredLeaseId?.let { leaseId ->
                 releaseDownloadArtifactClaim(session.context, song, leaseId)
@@ -1348,9 +1353,10 @@ internal suspend fun GlobalDownloadManager.prepareBatchDownloadSongAdmitted(
             NPLogger.d(TAG, "批量下载跳过本地歌曲: song=${song.name}, songKey=$songKey")
             return
         }
-        val forceFreshTransfer = (
-            preparedArtifact.artifactClaim as? ManagedDownloadArtifactClaim.Acquired
-            )?.preservesExistingReference == true
+        val forceFreshTransfer = bypassCacheForQuality ||
+            (
+                preparedArtifact.artifactClaim as? ManagedDownloadArtifactClaim.Acquired
+                )?.preservesExistingReference == true
         val fastCachedSong = if (forceFreshTransfer) {
             null
         } else {

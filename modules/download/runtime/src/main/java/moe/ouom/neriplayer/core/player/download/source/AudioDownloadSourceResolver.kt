@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.lxsource.LxPlatform
 import moe.ouom.neriplayer.platform.lxsource.LxQuality
 import moe.ouom.neriplayer.platform.lxsource.LxResult
+import moe.ouom.neriplayer.platform.lxsource.lxQualityForDownloadLevel
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
@@ -61,19 +62,17 @@ internal object AudioDownloadSourceResolver {
         return lxPlatform == LxPlatform.WY
     }
 
-    /** 下载音质偏好 -> LX 音质档位；仓库内部还会按脚本声明的档位继续向下兼容。 */
-    internal fun lxQualityFor(preferredQuality: String): LxQuality {
-        val code = preferredQuality.trim().lowercase()
-        LxQuality.entries.firstOrNull { it.code == code }?.let { return it }
-        return when (code) {
-            "standard" -> LxQuality.Q128
-            "higher" -> LxQuality.Q192
-            "exhigh" -> LxQuality.Q320
-            "lossless" -> LxQuality.FLAC
-            "hires", "jyeffect", "sky", "jymaster" -> LxQuality.HIRES
-            else -> LxQuality.Q320
+    /** 按实际命中档位推断兜底 MIME，避免请求无损却降级到有损时落盘成 .flac。 */
+    internal fun downloadFallbackMimeForResolvedQuality(resolvedQuality: LxQuality?): String =
+        when (resolvedQuality) {
+            LxQuality.FLAC, LxQuality.FLAC24, LxQuality.HIRES,
+            LxQuality.ATMOS, LxQuality.MASTER -> "audio/flac"
+            else -> "audio/mpeg"
         }
-    }
+
+    /** 下载音质偏好 -> LX 音质档位；仓库内部还会按脚本声明的档位继续向下兼容。 */
+    internal fun lxQualityFor(preferredQuality: String): LxQuality =
+        lxQualityForDownloadLevel(preferredQuality)
 
     /**
      * 用 LX 自定义源解析下载地址。
@@ -99,25 +98,37 @@ internal object AudioDownloadSourceResolver {
                         NPLogger.w(TAG, "LX 返回空地址: song=${song.name}, platform=${platform.code}")
                         null
                     } else {
-                        val fallbackMime = when (quality) {
-                            LxQuality.FLAC, LxQuality.FLAC24 -> "audio/flac"
-                            else -> "audio/mpeg"
+                        val resolvedCode = result.value.resolvedQuality
+                        val resolvedQuality = resolvedCode?.let { code ->
+                            LxQuality.entries.firstOrNull { it.code == code }
                         }
+                        // 按实际命中档位推断 mime，不能按请求档位猜：
+                        // 请求无损却降级到 128k 时，若仍写 .flac 会让用户误以为下到了无损。
+                        val fallbackMime = downloadFallbackMimeForResolvedQuality(resolvedQuality)
                         // 只认能映射出扩展名的 mime：URL 猜出来的类型如果映射不出扩展名，
-                        // 落盘会变成没有后缀的文件，这里退回按音质档位推断。
+                        // 落盘会变成没有后缀的文件，这里退回按实际档位推断。
                         val mimeType = guessMimeFromUrl(url)
                             ?.takeIf { mimeToExt(it) != null }
                             ?: fallbackMime
+                        if (resolvedCode != null && resolvedCode != quality.code) {
+                            NPLogger.w(
+                                TAG,
+                                "LX 下载音质降级: song=${song.name}, platform=${platform.code}, " +
+                                    "requested=${quality.code}, resolved=$resolvedCode"
+                            )
+                        }
                         NPLogger.w(
                             TAG,
                             "LX 下载音源命中: song=${song.name}, platform=${platform.code}, " +
-                                "quality=${quality.code}, headers=${result.value.headers.keys}"
+                                "requested=${quality.code}, resolved=${resolvedCode ?: quality.code}, " +
+                                "headers=${result.value.headers.keys}"
                         )
                         AudioDownloadManager.ResolvedDownloadSource(
                             url = url,
                             mimeType = mimeType,
                             fileExtensionHint = extFromUrl(url) ?: mimeToExt(mimeType),
                             durationMs = song.durationMs.takeIf { it > 0L },
+                            resolvedQuality = resolvedCode,
                             headers = result.value.headers
                         )
                     }

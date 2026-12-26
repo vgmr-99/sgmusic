@@ -537,7 +537,7 @@ private fun toolbarDockSupportingContent(showExplanation: Boolean): (@Composable
 internal fun SettingsPersonalizationBackgroundCard(
     backgroundImageUri: String?,
     onPickBackgroundImage: () -> Unit,
-    onClearBackgroundImage: () -> Unit,
+    onResetBackgroundImage: () -> Unit,
     pendingBackgroundImageBlur: Float,
     onPendingBackgroundImageBlurChange: (Float) -> Unit,
     onBackgroundImageBlurCommit: () -> Unit,
@@ -578,12 +578,13 @@ internal fun SettingsPersonalizationBackgroundCard(
             onClick = onPickBackgroundImage
         )
 
+        // 始终提供「恢复默认背景」：清除背景图并还原模糊/透明度与随图自动开启的高级模糊。
+        MiuixSettingsTextButton(onClick = onResetBackgroundImage) {
+            Text(stringResource(CoreCommonR.string.background_restore_default))
+        }
+
         LazyAnimatedVisibility(visible = backgroundImageUri != null) {
             Column {
-                MiuixSettingsTextButton(onClick = onClearBackgroundImage) {
-                    Text(stringResource(CoreCommonR.string.background_clear))
-                }
-
                 AutoSettingsListItem(
                     setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.BACKGROUND_IMAGE_BLUR),
                     showDefaultIcon = false,

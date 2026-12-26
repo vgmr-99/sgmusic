@@ -75,6 +75,53 @@ class AppAppearanceBackgroundImageActionsTest {
         assertAppearance(repository, image.toString(), advanced = true, enhanced = true)
     }
 
+    @Test
+    @Config(sdk = [33, 35])
+    fun restoringDefaultBackgroundClearsImageBlurAndAutoEnabledBlurPreferences() = runBlocking {
+        repository.setBackgroundImageUri(null)
+        repository.setBackgroundImageBlur(12f)
+        repository.setBackgroundImageAlpha(0.9f)
+        repository.setAdvancedBlurEnabled(false)
+        repository.setEnhancedAdvancedBlurEnabled(false)
+        changeBackground(repository, Uri.parse("content://neriplayer.test/background/selected"))
+
+        val previews = mutableListOf<Float>()
+        resetBackground(repository, previews)
+
+        assertEquals("the background image URI must be cleared", null, repository.backgroundImageUriFlow.first())
+        assertEquals("the blur must fall back to the default", 0f, repository.backgroundImageBlurFlow.first())
+        assertEquals("the opacity must fall back to the default", 0.3f, repository.backgroundImageAlphaFlow.first())
+        assertEquals(
+            "the advanced blur auto-enabled by picking an image must be turned off",
+            false,
+            repository.advancedBlurEnabledFlow.first()
+        )
+        assertEquals(
+            "the enhanced blur auto-enabled by picking an image must be turned off",
+            false,
+            repository.enhancedAdvancedBlurEnabledFlow.first()
+        )
+        assertEquals(listOf(0.3f), previews)
+    }
+
+    @Test
+    @Config(sdk = [28, 32])
+    fun restoringDefaultBackgroundAlsoResetsPreferencesBelowApi33() = runBlocking {
+        repository.setBackgroundImageUri("content://neriplayer.test/background/original")
+        repository.setBackgroundImageBlur(8f)
+        repository.setBackgroundImageAlpha(0.7f)
+        repository.setAdvancedBlurEnabled(true)
+        repository.setEnhancedAdvancedBlurEnabled(true)
+
+        resetBackground(repository)
+
+        assertEquals(null, repository.backgroundImageUriFlow.first())
+        assertEquals(0f, repository.backgroundImageBlurFlow.first())
+        assertEquals(0.3f, repository.backgroundImageAlphaFlow.first())
+        assertEquals(false, repository.advancedBlurEnabledFlow.first())
+        assertEquals(false, repository.enhancedAdvancedBlurEnabledFlow.first())
+    }
+
     private suspend fun assertClearingPreservesBlurPreference(enhanced: Boolean) {
         for (advanced in listOf(false, true)) {
             repository.setBackgroundImageUri("content://neriplayer.test/background/original")
@@ -92,6 +139,18 @@ class AppAppearanceBackgroundImageActionsTest {
         withTimeout(10_000L) {
             coroutineScope {
                 AppAppearanceSettingsActions(repository, this) {}.onBackgroundImageChange(image)
+            }
+        }
+    }
+
+    private suspend fun resetBackground(
+        repository: SettingsRepository,
+        previews: MutableList<Float> = mutableListOf()
+    ) {
+        withTimeout(10_000L) {
+            coroutineScope {
+                AppAppearanceSettingsActions(repository, this) { previews += it }
+                    .onResetBackgroundImage()
             }
         }
     }

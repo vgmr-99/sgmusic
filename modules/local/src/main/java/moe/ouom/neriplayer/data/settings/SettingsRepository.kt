@@ -135,6 +135,12 @@ private val LYRICS_CONTROL_SIZE =
 private val XIAOMI_SUPER_ISLAND_SETTINGS =
     stringPreferencesKey("xiaomi_super_island_settings")
 
+/** 恢复默认背景时回退到的背景模糊度。 */
+const val DEFAULT_BACKGROUND_IMAGE_BLUR = 0f
+
+/** 恢复默认背景时回退到的背景透明度。 */
+const val DEFAULT_BACKGROUND_IMAGE_ALPHA = 0.3f
+
 class SettingsRepository(private val context: Context) {
     private val autoSettingsRepository = AutoSettingsRepository(context)
     private val autoSettingSpecRepository = AutoSettingSpecRepository(context)
@@ -1369,6 +1375,18 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setBackgroundImageAlpha(alpha: Float) {
         autoSettingsRepository.setBackgroundImageAlpha(alpha)
+    }
+
+    /**
+     * 恢复默认背景：清除自定义背景图、重置模糊度与透明度，并关闭选图时自动开启的高级模糊，
+     * 让界面回到没有自定义背景时的默认样式。
+     */
+    suspend fun restoreDefaultBackground() {
+        setBackgroundImageUri(null)
+        setBackgroundImageBlur(DEFAULT_BACKGROUND_IMAGE_BLUR)
+        setBackgroundImageAlpha(DEFAULT_BACKGROUND_IMAGE_ALPHA)
+        setAdvancedBlurEnabled(false)
+        setEnhancedAdvancedBlurEnabled(false)
     }
 
     suspend fun setMaxCacheSizeBytes(bytes: Long) {

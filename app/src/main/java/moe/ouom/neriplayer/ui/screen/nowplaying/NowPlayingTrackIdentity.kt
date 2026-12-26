@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.nowplaying
 
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import ui.feice.mochi.effect.content.MochiBlurCrossfade
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -175,17 +176,23 @@ private fun NowPlayingTrackTitle(
     onSwitchPlatform: (() -> Unit)?
 ) {
     BoxWithConstraints(contentAlignment = Alignment.Center) {
-        NowPlayingSongTitle(
-            text = displayName.orEmpty(),
-            marqueeEnabled = marqueeEnabled,
-            style = titleStyle,
-            color = titleColor,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .widthIn(max = maxWidth)
-                .clip(RoundedCornerShape(8.dp))
-                .combinedClickable(onClick = onTitleClick, onLongClick = owner::openNameMenu)
-        )
+        MochiBlurCrossfade(
+            targetState = displayName.orEmpty(),
+            modifier = Modifier.widthIn(max = maxWidth),
+            contentAlignment = Alignment.Center
+        ) { title ->
+            NowPlayingSongTitle(
+                text = title,
+                marqueeEnabled = marqueeEnabled,
+                style = titleStyle,
+                color = titleColor,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .widthIn(max = maxWidth)
+                    .clip(RoundedCornerShape(8.dp))
+                    .combinedClickable(onClick = onTitleClick, onLongClick = owner::openNameMenu)
+            )
+        }
         DropdownMenu(
             expanded = owner.showNameMenu,
             onDismissRequest = owner::closeNameMenu

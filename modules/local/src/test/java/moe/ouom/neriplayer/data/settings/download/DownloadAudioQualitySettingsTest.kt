@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.data.settings.download
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
@@ -98,5 +100,13 @@ class DownloadAudioQualitySettingsTest {
         assertEquals(DEFAULT_DOWNLOAD_NETEASE_AUDIO_QUALITY, selection.neteaseQuality)
         assertEquals(DEFAULT_DOWNLOAD_YOUTUBE_AUDIO_QUALITY, selection.youtubeQuality)
         assertEquals(DEFAULT_DOWNLOAD_BILI_AUDIO_QUALITY, selection.biliQuality)
+    }
+
+    @Test
+    fun `explicit download quality bypasses same song cached file`() {
+        assertTrue(shouldBypassCachedDownloadForQuality(false, true))
+        assertFalse(shouldBypassCachedDownloadForQuality(true, true))
+        assertFalse(shouldBypassCachedDownloadForQuality(false, false))
+        assertFalse(shouldBypassCachedDownloadForQuality(true, false))
     }
 }

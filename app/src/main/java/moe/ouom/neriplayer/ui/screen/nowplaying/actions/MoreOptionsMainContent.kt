@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.ltw.validation.format
 
+import android.content.ClipData
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import moe.ouom.neriplayer.ui.theme.ContinuousRoundedCornerShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,12 +34,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Share
@@ -65,6 +69,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
@@ -72,6 +79,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -110,7 +119,13 @@ import moe.ouom.neriplayer.ui.viewmodel.album.isNeteaseAlbumNavigationSource
 import moe.ouom.neriplayer.ui.viewmodel.album.neteaseAlbumDisplayName
 import moe.ouom.neriplayer.ui.viewmodel.album.resolveNeteaseAlbum
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
+import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
+import ui.feice.mochi.basic.MochiShareAction
+import ui.feice.mochi.basic.MochiSharePreview
+import ui.feice.mochi.basic.MochiShareSheet
+import ui.feice.mochi.basic.rememberMochiSheetState
+import moe.ouom.neriplayer.ui.component.motion.NeriMochiToasts
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -139,8 +154,7 @@ internal fun MoreOptionsMainContent(
     onOpenEncyclopedia: () -> Unit,
     onShowSongDetails: () -> Unit,
     onShowQualitySwitch: () -> Unit,
-    onEnterAlbum: (AlbumSummary) -> Unit,
-    onDismissSheet: (() -> Unit) -> Unit
+    onEnterAlbum: (AlbumSummary) -> Unit
 ) {
     val scrollState = rememberScrollState()
     Column(
@@ -195,8 +209,7 @@ internal fun MoreOptionsMainContent(
             ShareSongAction(
                 song = originalSong,
                 queue = queue,
-                snackbarHostState = snackbarHostState,
-                onDismissSheet = onDismissSheet
+                snackbarHostState = snackbarHostState
             )
             PlaybackStatsAction(originalSong)
             MoreOptionsItem(
@@ -490,51 +503,123 @@ private fun NeteaseAlbumAction(
 private fun ShareSongAction(
     song: SongItem,
     queue: List<SongItem>,
-    snackbarHostState: SnackbarHostState,
-    onDismissSheet: (() -> Unit) -> Unit
+    snackbarHostState: SnackbarHostState
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
+    val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
+    val shareSheetState = rememberMochiSheetState()
+    val coverUrl = rememberSongDisplayCoverUrl(song)
+    val isLocal = song.isLocalSong()
+    val songInfoText = "${song.displayName()} - ${song.displayArtist()}"
+    val shareUrl = if (isLocal) null else buildRemoteSongShareUrl(song, queue)
+    val shareText = if (isLocal) {
+        songInfoText
+    } else if (shareUrl.isNullOrBlank()) {
+        songInfoText
+    } else {
+        composeResources.getString(
+            CoreCommonR.string.nowplaying_share_song,
+            song.displayName(),
+            song.displayArtist(),
+            shareUrl,
+        )
+    }
+    val copiedMessage = composeResources.getString(CoreCommonR.string.toast_copied)
+
+    fun copyText(label: String, text: String) {
+        coroutineScope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, text)))
+            if (!NeriMochiToasts.show(title = copiedMessage)) {
+                snackbarHostState.showNeriSnackbar(copiedMessage)
+            }
+        }
+    }
+
+    fun shareToOtherApps() {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            putExtra(Intent.EXTRA_TEXT, shareText)
+            type = "text/plain"
+        }
+        context.startActivityOrShowUnavailable(Intent.createChooser(sendIntent, null))
+    }
+
+    val shareActions = if (isLocal) {
+        persistentListOf(
+            MochiShareAction(
+                id = "share_file",
+                label = stringResource(CoreCommonR.string.action_share),
+                icon = { tint -> Icon(Icons.Outlined.Share, contentDescription = null, tint = tint) },
+                onClick = {
+                    coroutineScope.launch {
+                        val shared = runCatching {
+                            LocalMediaSupport.shareSongFile(context, song)
+                        }.getOrDefault(false)
+                        if (!shared) {
+                            snackbarHostState.showNeriSnackbar(
+                                composeResources.getString(CoreCommonR.string.local_song_share_failed)
+                            )
+                        }
+                    }
+                }
+            ),
+            MochiShareAction(
+                id = "copy_info",
+                label = stringResource(CoreCommonR.string.action_copy_song_info),
+                icon = { tint -> Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = tint) },
+                onClick = { copyText("song", songInfoText) }
+            )
+        )
+    } else {
+        persistentListOf(
+            MochiShareAction(
+                id = "copy_link",
+                label = stringResource(CoreCommonR.string.action_copy_link),
+                icon = { tint -> Icon(Icons.Outlined.Link, contentDescription = null, tint = tint) },
+                onClick = { copyText("share_url", shareUrl?.takeIf { it.isNotBlank() } ?: shareText) }
+            ),
+            MochiShareAction(
+                id = "system_share",
+                label = stringResource(CoreCommonR.string.action_system_share),
+                icon = { tint -> Icon(Icons.Outlined.Share, contentDescription = null, tint = tint) },
+                onClick = { shareToOtherApps() }
+            ),
+            MochiShareAction(
+                id = "copy_info",
+                label = stringResource(CoreCommonR.string.action_copy_song_info),
+                icon = { tint -> Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = tint) },
+                onClick = { copyText("song", songInfoText) }
+            )
+        )
+    }
+
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.action_share),
         icon = Icons.Outlined.Share,
         hue = MoreHueBlue,
-        onClick = share@{
-            if (song.isLocalSong()) {
-                coroutineScope.launch {
-                    val shared = runCatching {
-                        LocalMediaSupport.shareSongFile(context, song)
-                    }.getOrDefault(false)
-                    if (shared) {
-                        onDismissSheet {}
-                    } else {
-                        snackbarHostState.showNeriSnackbar(
-                            composeResources.getString(CoreCommonR.string.local_song_share_failed)
-                        )
-                    }
-                }
-                return@share
-            }
+        onClick = { shareSheetState.show() }
+    )
 
-            val shareUrl = buildRemoteSongShareUrl(song, queue)
-            val shareText = if (shareUrl.isNullOrBlank()) {
-                "${song.displayName()} - ${song.displayArtist()}"
+    MochiShareSheet(
+        state = shareSheetState,
+        preview = MochiSharePreview(
+            title = song.displayName(),
+            subtitle = song.displayArtist(),
+            thumbnail = if (coverUrl.isNullOrBlank()) {
+                null
             } else {
-                composeResources.getString(
-                    CoreCommonR.string.nowplaying_share_song,
-                    song.displayName(),
-                    song.displayArtist(),
-                    shareUrl,
-                )
+                {
+                    AsyncImage(
+                        model = coverUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                putExtra(Intent.EXTRA_TEXT, shareText)
-                type = "text/plain"
-            }
-            val shareIntent = Intent.createChooser(sendIntent, null)
-            onDismissSheet { context.startActivityOrShowUnavailable(shareIntent) }
-        }
+        ),
+        actions = shareActions
     )
 }
 

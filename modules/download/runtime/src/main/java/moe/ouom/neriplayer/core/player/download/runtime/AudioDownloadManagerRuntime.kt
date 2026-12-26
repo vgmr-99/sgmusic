@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.platform.youtube.media.isYouTubeMusicSong
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.settings.download.resolveDownloadAudioQualitySelection
+import moe.ouom.neriplayer.data.settings.download.shouldBypassCachedDownloadForQuality
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
@@ -569,7 +570,20 @@ internal suspend fun AudioDownloadManager.executeDownloadSong(
             return null
         }
 
-        if (!forceFreshTransfer) {
+        val resolvedDownloadAudioQuality = downloadAudioQuality
+            ?.let { quality ->
+                DownloadAudioQualitySelection.normalized(
+                    neteaseQuality = quality.neteaseQuality,
+                    youtubeQuality = quality.youtubeQuality,
+                    biliQuality = quality.biliQuality
+                )
+            }
+            ?: resolveDownloadAudioQualitySelection(context)
+        val bypassCacheForQuality = shouldBypassCachedDownloadForQuality(
+            context,
+            resolvedDownloadAudioQuality
+        )
+        if (!forceFreshTransfer && !bypassCacheForQuality) {
             val cachedAudio = findFastCachedManagedDownloadForStart(context, song)
             if (cachedAudio != null) {
                 NPLogger.d(
@@ -586,15 +600,6 @@ internal suspend fun AudioDownloadManager.executeDownloadSong(
             }
         }
 
-        val resolvedDownloadAudioQuality = downloadAudioQuality
-            ?.let { quality ->
-                DownloadAudioQualitySelection.normalized(
-                    neteaseQuality = quality.neteaseQuality,
-                    youtubeQuality = quality.youtubeQuality,
-                    biliQuality = quality.biliQuality
-                )
-            }
-            ?: resolveDownloadAudioQualitySelection(context)
         val isYouTubeMusic = isYouTubeMusicSong(song)
         val isBili = AudioDownloadSourceResolver.isBiliSource(song)
         // 阶段契约由尝试层按 stage = "source_resolved" 和

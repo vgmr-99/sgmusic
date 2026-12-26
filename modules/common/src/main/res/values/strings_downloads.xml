@@ -103,4 +103,8 @@
     <string name="download_execution_notification_current_unknown">正在下载：%s</string>
     <string name="download_progress_with_percentage" formatted="false">下载进度: %1$d/%2$d · %3$d%%</string>
     <string name="download_overall_progress">总体进度: %d%%</string>
+    <string name="download_quality_downgraded">音质已降级为 %1$s（请求：%2$s）</string>
+    <string name="download_actual_quality">实际音质：%1$s</string>
+    <string name="download_quality_option_unsupported">当前 LX 音源未声明</string>
+    <string name="download_quality_selected_unsupported">当前 LX 音源未声明该档位，下载时会自动降级</string>
 </resources>

@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.download.network.MAX_DOWNLOAD_PARALLELISM
 import moe.ouom.neriplayer.data.model.settings.download.MAX_SMART_DOWNLOAD_MAX_COUNT
@@ -82,6 +83,7 @@ import moe.ouom.neriplayer.data.settings.download.readDownloadFollowPlaybackAudi
 import moe.ouom.neriplayer.data.settings.download.setDownloadFollowPlaybackAudioQuality
 import moe.ouom.neriplayer.data.settings.download.updateDownloadFollowPlaybackAudioQualityStartupValue
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
+import moe.ouom.neriplayer.platform.lxsource.downloadQualitySupportMap
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
@@ -381,6 +383,18 @@ private fun DownloadAudioQualitySettings(
     }.collectAsState(initial = biliSetting.defaultValue)
     var dialogPlatform by remember { mutableStateOf<DownloadAudioQualityPlatform?>(null) }
 
+    // 网易云 / QQ / 酷狗 / 酷我 / 咪咕 / 汽水的下载都走 LX 音源并共用「网易云下载音质」这一项：
+    // 按当前启用且就绪的脚本声明档位动态灰显拿不到的档位，界面不再承诺无法兑现的音质。
+    val lxRepository = remember { AppContainer.lxSourceRepository }
+    val lxItems by lxRepository.items.collectAsStateWithLifecycle()
+    val qualitySupport = remember(lxItems) { downloadQualitySupportMap(lxItems) }
+    val unsupportedQualityLevels: Set<String> = remember(qualitySupport) {
+        qualitySupport?.filterValues { supported -> !supported }?.keys.orEmpty()
+    }
+    val normalizedNeteaseQuality = normalizeDownloadNeteaseAudioQuality(neteaseQuality)
+    val unsupportedOptionHint = stringResource(CoreCommonR.string.download_quality_option_unsupported)
+    val selectedUnsupportedHint = stringResource(CoreCommonR.string.download_quality_selected_unsupported)
+
     if (!followsPlaybackQuality) {
         Column(modifier = Modifier.testTag(DOWNLOAD_QUALITY_PLATFORM_OPTIONS_TEST_TAG)) {
             Text(
@@ -392,9 +406,9 @@ private fun DownloadAudioQualitySettings(
 
             DownloadAudioQualityListItem(
                 setting = neteaseSetting,
-                value = normalizeDownloadNeteaseAudioQuality(neteaseQuality),
+                value = normalizedNeteaseQuality,
                 valueLabel = stringResource(
-                    when (normalizeDownloadNeteaseAudioQuality(neteaseQuality)) {
+                    when (normalizedNeteaseQuality) {
                         "standard" -> CoreCommonR.string.quality_standard
                         "higher" -> CoreCommonR.string.quality_high
                         "exhigh" -> CoreCommonR.string.quality_very_high
@@ -405,6 +419,9 @@ private fun DownloadAudioQualitySettings(
                         else -> CoreCommonR.string.settings_audio_quality_jymaster
                     }
                 ),
+                warning = selectedUnsupportedHint.takeIf {
+                    normalizedNeteaseQuality in unsupportedQualityLevels
+                },
                 onClick = { dialogPlatform = DownloadAudioQualityPlatform.NETEASE },
                 highlightTargetId = highlightTargetId,
                 highlightPulse = highlightPulse,
@@ -454,7 +471,7 @@ private fun DownloadAudioQualitySettings(
             DownloadAudioQualityPlatform.NETEASE -> {
                 QualityOptionsDialog(
                     title = stringResource(CoreCommonR.string.settings_download_netease_audio_quality),
-                    selectedValue = normalizeDownloadNeteaseAudioQuality(neteaseQuality),
+                    selectedValue = normalizedNeteaseQuality,
                     options = listOf(
                         "standard" to stringResource(CoreCommonR.string.quality_standard),
                         "higher" to stringResource(CoreCommonR.string.quality_high),
@@ -465,6 +482,8 @@ private fun DownloadAudioQualitySettings(
                         "sky" to stringResource(CoreCommonR.string.quality_surround),
                         "jymaster" to stringResource(CoreCommonR.string.settings_audio_quality_jymaster)
                     ),
+                    disabledValues = unsupportedQualityLevels,
+                    disabledHint = unsupportedOptionHint,
                     onDismiss = { dialogPlatform = null },
                     onSelect = { value ->
                         dialogPlatform = null
@@ -522,12 +541,20 @@ private fun DownloadAudioQualityListItem(
     onClick: () -> Unit,
     highlightTargetId: String?,
     highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    onHighlightFinished: (() -> Unit)?,
+    warning: String? = null
 ) {
     AutoSettingSpecListItem(
         setting = setting,
         supportingContent = {
             Text(stringResource(CoreCommonR.string.common_label_value_format, valueLabel, value))
+            if (warning != null) {
+                Text(
+                    text = warning,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         },
         onClick = onClick,
         highlightTargetId = highlightTargetId,

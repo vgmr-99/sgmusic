@@ -60,7 +60,8 @@
     <string name="settings_lx_import_file">从文件导入脚本</string>
     <string name="settings_lx_import_url">导入链接脚本</string>
     <string name="settings_lx_import_url_title">导入链接脚本</string>
-    <string name="settings_lx_import_url_desc">粘贴音源脚本的在线地址，下载后即可在下方启用。</string>
+    <string name="settings_lx_import_url_desc">粘贴脚本链接，或直接粘贴整段 TXT（支持「星海：https://...」这种带名称前缀、一行一条），多个链接会依次下载导入，完成后即可在下方启用。</string>
+    <string name="settings_lx_import_batch_done">已导入 %1$d 个脚本</string>
     <string name="settings_lx_import_url_label">脚本链接</string>
     <string name="settings_lx_import_url_confirm">下载并导入</string>
     <string name="settings_lx_imported">脚本已导入并初始化</string>

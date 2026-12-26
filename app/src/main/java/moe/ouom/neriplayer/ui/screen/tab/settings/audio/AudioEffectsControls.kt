@@ -48,8 +48,8 @@ import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.data.model.playback.effects.SpeakerOptimizerSettings
 import moe.ouom.neriplayer.data.model.playback.effects.updateProfileFor
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
+import ui.feice.mochi.basic.MochiSlider
 import moe.ouom.neriplayer.R as AppR
 
 /** 所有音效修改都按当前输出设备写入对应配置，并由播放器统一防抖保存 */
@@ -255,15 +255,17 @@ internal fun AudioEffectsSliderRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        MiuixSettingsSlider(
+        // Mochi 滑块自带 G2 胶囊轨道、果冻拇指与越界橡皮筋；步进吸附仍按原有 step 规则收敛
+        MochiSlider(
             value = shown.coerceIn(valueRange),
             onValueChange = { raw ->
                 val next = if (step > 0f) snapToStep(raw, step) else raw
                 dragging = next
                 if (!commitOnRelease) onValueChange(next)
             },
-            valueRange = valueRange,
+            modifier = Modifier.fillMaxWidth(),
             enabled = active,
+            valueRange = valueRange,
             onValueChangeFinished = {
                 val released = dragging
                 if (commitOnRelease) {
