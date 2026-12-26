@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloade
 import moe.ouom.neriplayer.core.download.storage.recovery.ManagedDownloadPendingAudioWriteNames
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
 import moe.ouom.neriplayer.data.local.media.NearbyLyricReferences
 import moe.ouom.neriplayer.data.local.media.localMediaUri
@@ -117,6 +118,12 @@ fun <T> Result<T>.getOrRethrowCancellation(
             null
         }
     )
+}
+
+/** API 30+ 用 IS_TRASHED 列判定, 旧系统或列缺失时退回回收站改名判定 */
+fun isTrashedMediaStoreRow(displayName: String?, isTrashedFlag: Int?): Boolean {
+    return (isTrashedFlag ?: 0) != 0 ||
+        LocalSongSupport.isTrashedDocumentName(displayName)
 }
 
 fun shouldKeepMediaStoreAudioRow(
@@ -604,6 +611,7 @@ internal val MEDIA_STORE_SIDECAR_PRIORITY_EXTENSIONS = setOf(
 )
 
 internal fun isAudioDocumentChild(child: QueriedFolderChild): Boolean {
+    if (LocalSongSupport.isTrashedDocumentName(child.displayName)) return false
     if (child.mimeType.startsWith("audio/", ignoreCase = true)) return true
     return child.displayName.substringAfterLast('.', "")
         .lowercase(Locale.ROOT) in LOCAL_AUDIO_FILE_EXTENSIONS
@@ -625,6 +633,7 @@ fun boundMediaStoreSidecarChildrenForCache(
 
     fun isSidecar(child: QueriedFolderChild): Boolean {
         return !child.isDirectory &&
+            !LocalSongSupport.isTrashedDocumentName(child.displayName) &&
             child.displayName.substringAfterLast('.', "")
                 .lowercase(Locale.ROOT) in MEDIA_STORE_SIDECAR_PRIORITY_EXTENSIONS
     }
@@ -778,6 +787,7 @@ internal class MediaStoreSidecarResolver(
     ): Map<String, String> {
         return children.asSequence()
             .filterNot(QueriedFolderChild::isDirectory)
+            .filterNot { child -> LocalSongSupport.isTrashedDocumentName(child.displayName) }
             .filter { child ->
                 child.displayName.substringAfterLast('.', "")
                     .lowercase(Locale.ROOT) in MEDIA_STORE_SIDECAR_PRIORITY_EXTENSIONS
@@ -843,6 +853,7 @@ internal class MediaStoreSidecarResolver(
         val best = HashMap<String, Pair<Int, String>>()
         children.asSequence()
             .filterNot(QueriedFolderChild::isDirectory)
+            .filterNot { child -> LocalSongSupport.isTrashedDocumentName(child.displayName) }
             .take(MEDIA_STORE_SIDECAR_INDEX_MAX_ENTRIES)
             .forEach { child ->
                 val audioName = ManagedDownloadTreeNaming.metadataAudioName(child.displayName)
@@ -910,6 +921,7 @@ internal class MediaStoreSidecarResolver(
                             ?: continue
                         val childName = cursor.getString(nameIndex)
                             ?.takeIf(String::isNotBlank)
+                            ?.takeUnless(LocalSongSupport::isTrashedDocumentName)
                             ?: continue
                         val mimeType = cursor.getString(mimeIndex).orEmpty()
                         val isDirectory = mimeType ==

@@ -396,6 +396,7 @@ internal fun validateCoverReference(
 ): CoverReferenceValidation {
     // 专辑图片可能来自另一首歌，可读取也不能证明它属于当前音频
     if (isMediaStoreCoverReference(reference)) return CoverReferenceValidation.INVALID
+    if (LocalSongSupport.isTrashedLocalReference(reference)) return CoverReferenceValidation.INVALID
     val uri = runCatching { reference.trim().toUri() }.getOrNull()
         ?: return CoverReferenceValidation.INVALID
     return validateCoverReference(context, uri)

@@ -76,20 +76,51 @@ object AppUpdateInstaller {
     }
 
     /**
-     * 查询记录中的下载任务状态。
-     * @return null 表示没有任务或查询失败；STATUS_* 常量见 [DownloadManager]。
+     * 一次下载任务查询的结果：状态 + 真实字节数。
+     *
+     * @property status STATUS_* 常量，见 [DownloadManager]
+     * @property bytesDownloaded 已下载字节数（COLUMN_BYTES_DOWNLOADED_SO_FAR）
+     * @property totalBytes 总字节数（COLUMN_TOTAL_SIZE_BYTES）；系统未知时为 -1
      */
-    fun queryStatus(context: Context): Int? {
+    data class DownloadQuery(
+        val status: Int,
+        val bytesDownloaded: Long,
+        val totalBytes: Long,
+    )
+
+    /**
+     * 查询记录中的下载任务状态与真实下载进度。
+     * @return null 表示没有任务或查询失败。
+     */
+    fun queryDownload(context: Context): DownloadQuery? {
         val id = lastDownloadId
         if (id < 0) return null
         return runCatching {
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             dm.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
                 if (!cursor.moveToFirst()) return null
-                cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                DownloadQuery(
+                    status = cursor.getInt(
+                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                    ),
+                    bytesDownloaded = cursor.getLong(
+                        cursor.getColumnIndexOrThrow(
+                            DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR
+                        )
+                    ).coerceAtLeast(0L),
+                    totalBytes = cursor.getLong(
+                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                    ),
+                )
             }
         }.getOrNull()
     }
+
+    /**
+     * 查询记录中的下载任务状态。
+     * @return null 表示没有任务或查询失败；STATUS_* 常量见 [DownloadManager]。
+     */
+    fun queryStatus(context: Context): Int? = queryDownload(context)?.status
 
     /** 拿已完成的下载文件位置（DownloadManager 实际落盘处）。 */
     fun downloadedUri(context: Context): Uri? {

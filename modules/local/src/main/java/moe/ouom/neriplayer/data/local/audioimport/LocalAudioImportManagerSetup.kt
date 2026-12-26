@@ -39,6 +39,7 @@ import java.util.Locale
 import kotlinx.coroutines.currentCoroutineContext
 
 internal fun LocalAudioImportManager.isLocalSidecarIndexCandidate(name: String): Boolean {
+    if (LocalSongSupport.isTrashedDocumentName(name)) return false
     val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
     return extension in lyricExtensions ||
         extension in imageExtensions ||
@@ -219,7 +220,23 @@ fun LocalAudioImportManager.mergeFolderScanResults(
     mediaStoreResult: LocalAudioImportResult?,
     safResult: LocalAudioImportResult
 ): LocalAudioImportResult {
-    if (mediaStoreResult == null) return safResult
+    // 任一扫描路径漏过的回收站条目都在合并处兜底剔除, 不能进入预览或歌单
+    fun clean(result: LocalAudioImportResult): LocalAudioImportResult =
+        if (result.songs.any(LocalSongSupport::isTrashedLocalSong)) {
+            result.copy(songs = result.songs.filterNot(LocalSongSupport::isTrashedLocalSong))
+        } else {
+            result
+        }
+    val cleanSafResult = clean(safResult)
+    if (mediaStoreResult == null) return cleanSafResult
+    val cleanMediaStoreResult = clean(mediaStoreResult)
+    return mergeCleanFolderScanResults(cleanMediaStoreResult, cleanSafResult)
+}
+
+private fun LocalAudioImportManager.mergeCleanFolderScanResults(
+    mediaStoreResult: LocalAudioImportResult,
+    safResult: LocalAudioImportResult
+): LocalAudioImportResult {
     val mergedSongs = mediaStoreResult.songs.toMutableList()
     val mediaIndicesByKey = linkedMapOf<String, MutableSet<Int>>()
     mediaStoreResult.songs.forEachIndexed { index, song ->
@@ -406,6 +423,7 @@ internal suspend fun LocalAudioImportManager.completeScannedSongs(
     visitedDirectories: Int,
     knownSidecarReferences: Map<String, LocalKnownSidecarReferences?> = emptyMap()
 ): CompletedScanSongs {
+    val songs = songs.filterNot(LocalSongSupport::isTrashedLocalSong)
     if (songs.isEmpty()) {
         return CompletedScanSongs(
             songs = emptyList(),
@@ -710,23 +728,28 @@ internal suspend fun LocalAudioImportManager.scanExternalStorageFolderWithMediaS
     // 交给 DocumentsContract 遍历来确认准确范围
     if (scope.relativePath.isBlank()) return null
     val audioUri = MediaStore.Audio.Media.getContentUri(scope.volumeName)
-    val projection = arrayOf(
-        MediaStore.Audio.Media._ID,
-        MediaStore.Audio.Media.TITLE,
-        MediaStore.Audio.Media.ARTIST,
-        MediaStore.Audio.Media.ALBUM,
-        MediaStore.Audio.Media.ALBUM_ID,
-        MediaStore.Audio.Media.DURATION,
-        MediaStore.MediaColumns.DISPLAY_NAME,
-        MediaStore.MediaColumns.RELATIVE_PATH,
-        MediaStore.MediaColumns.DATE_ADDED,
-        MediaStore.MediaColumns.DATE_MODIFIED,
-        "_data"
-    )
-    val selection = if (scope.relativePath.isBlank()) {
-        null
+    val includeIsTrashed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    val projection = buildList {
+        add(MediaStore.Audio.Media._ID)
+        add(MediaStore.Audio.Media.TITLE)
+        add(MediaStore.Audio.Media.ARTIST)
+        add(MediaStore.Audio.Media.ALBUM)
+        add(MediaStore.Audio.Media.ALBUM_ID)
+        add(MediaStore.Audio.Media.DURATION)
+        add(MediaStore.MediaColumns.DISPLAY_NAME)
+        add(MediaStore.MediaColumns.RELATIVE_PATH)
+        add(MediaStore.MediaColumns.DATE_ADDED)
+        add(MediaStore.MediaColumns.DATE_MODIFIED)
+        if (includeIsTrashed) {
+            add(MediaStore.MediaColumns.IS_TRASHED)
+        }
+        add("_data")
+    }.toTypedArray()
+    val relativePathSelection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? ESCAPE '\\'"
+    val selection = if (includeIsTrashed) {
+        "$relativePathSelection AND ${MediaStore.MediaColumns.IS_TRASHED}=0"
     } else {
-        "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? ESCAPE '\\'"
+        relativePathSelection
     }
     val selectionArgs = scope.relativePath
         .takeIf(String::isNotBlank)
@@ -771,6 +794,11 @@ internal suspend fun LocalAudioImportManager.scanExternalStorageFolderWithMediaS
             val relativePathIndex = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
             val dateAddedIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
             val dateModifiedIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+            val isTrashedIndex = if (includeIsTrashed) {
+                cursor.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED)
+            } else {
+                -1
+            }
             val dataPathIndex = cursor.getColumnIndex("_data")
             val unknownArtistLabel = context.getString(CoreCommonR.string.music_unknown_artist)
             val songs = ArrayList<SongItem>(totalCount.coerceAtLeast(0))
@@ -814,6 +842,11 @@ internal suspend fun LocalAudioImportManager.scanExternalStorageFolderWithMediaS
                 if (!isMediaStoreRowInFolderScope(
                         rowRelativePath = rowRelativePath,
                         selectedRelativePath = scope.relativePath
+                    ) || isTrashedMediaStoreRow(
+                        displayName = displayName,
+                        isTrashedFlag = isTrashedIndex
+                            .takeIf { it >= 0 && !cursor.isNull(it) }
+                            ?.let(cursor::getInt)
                     )
                 ) {
                     skippedStaleRows++

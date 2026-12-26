@@ -109,11 +109,71 @@ object LocalSongSupport {
             ?: song.mediaUri
     }
 
+    // Android 媒体回收站把文件改名为 .trashed-<时间戳>-<原名> 后仍留在原目录,
+    // SAF/MediaStore 扫描会把它当普通音频; 这类条目已失效, 不能参与去重或补全
+    private val TRASHED_DOCUMENT_NAME_PATTERN = Regex("""^\.trashed-\d+-(.+)$""", RegexOption.IGNORE_CASE)
+
+    fun isTrashedDocumentName(name: String?): Boolean {
+        val fileName = name?.trim()?.substringAfterLast('/')?.substringAfterLast('\\') ?: return false
+        return TRASHED_DOCUMENT_NAME_PATTERN.matches(fileName)
+    }
+
+    /** 回收站改名前的原文件名, 非回收站命名返回 null */
+    fun trashedOriginalFileName(name: String?): String? {
+        val fileName = name?.trim()?.substringAfterLast('/')?.substringAfterLast('\\') ?: return null
+        return TRASHED_DOCUMENT_NAME_PATTERN.matchEntire(fileName)?.groupValues?.get(1)
+            ?.takeIf(String::isNotBlank)
+    }
+
+    fun isTrashedLocalReference(reference: String?): Boolean {
+        val raw = reference?.trim()?.takeIf(String::isNotBlank) ?: return false
+        // SAF document id 把路径分隔符编码为 %2F, 先解码再取末段文件名
+        val decoded = percentDecodeReference(raw.substringBefore('?').substringBefore('#'))
+        return isTrashedDocumentName(decoded.substringAfterLast(':'))
+    }
+
+    /**
+     * 条目的本地引用指向回收站文件即为失效条目; 另有可直接寻址的真实路径时不算失效
+     * MediaStore 的 content URI 不带文件名, 只能靠 localFileName 判断, 不能当作真实引用
+     */
+    fun isTrashedLocalSong(song: SongItem): Boolean {
+        val references = listOf(song.localFilePath, song.mediaUri, song.explicitLocalSourceReference)
+        val hasTrashedReference = isTrashedDocumentName(song.localFileName) ||
+            references.any(::isTrashedLocalReference)
+        if (!hasTrashedReference) return false
+        return references.none { reference ->
+            val raw = reference?.trim().orEmpty()
+            (raw.startsWith("/") || raw.startsWith("file:", ignoreCase = true)) &&
+                !isTrashedLocalReference(raw)
+        }
+    }
+
+    private fun percentDecodeReference(value: String): String {
+        if ('%' !in value) return value
+        val bytes = java.io.ByteArrayOutputStream(value.length)
+        var index = 0
+        while (index < value.length) {
+            val hex = if (value[index] == '%' && index + 2 < value.length) {
+                value.substring(index + 1, index + 3).toIntOrNull(16)
+            } else {
+                null
+            }
+            if (hex != null) {
+                bytes.write(hex)
+                index += 3
+            } else {
+                bytes.write(value[index].toString().toByteArray(Charsets.UTF_8))
+                index++
+            }
+        }
+        return bytes.toString(Charsets.UTF_8.name())
+    }
+
     fun localDuplicateKeys(
         song: SongItem,
         includeMetadataFallback: Boolean = false
     ): Set<String> {
-        if (!isLocalSong(song, null)) {
+        if (!isLocalSong(song, null) || isTrashedLocalSong(song)) {
             return emptySet()
         }
 
@@ -140,6 +200,73 @@ object LocalSongSupport {
             return false
         }
         return localDuplicateKeys(second, includeMetadataFallback).any(firstKeys::contains)
+    }
+
+    /**
+     * 失效回收站条目与重新扫描到的真实文件之间的匹配键: 引用本身必然不同,
+     * 只能靠 audioId/sourceStableKey、还原出的原文件名+时长、标题歌手+时长认亲
+     */
+    internal fun trashedRepairMatchKeys(song: SongItem): Set<String> = buildSet {
+        localAudioId(song)?.let { add("audio:$it") }
+        song.sourceStableKey.trimmedOrNull()?.let { add("source:$it") }
+        if (song.durationMs > 0L) {
+            val fileName = trashedOriginalFileName(localFileName(song)) ?: localFileName(song)
+            fileName?.let(::metadataToken)?.let { add("file:$it|${song.durationMs}") }
+            metadataKey(song)?.let { add("meta:$it|${song.durationMs}") }
+        }
+    }
+
+    /** 把失效条目的引用换成扫描到的真实文件, 保留成员时间与用户字段; 不匹配返回 null */
+    fun repairTrashedLocalSong(deadSong: SongItem, scannedSong: SongItem): SongItem? {
+        if (!isTrashedLocalSong(deadSong) || isTrashedLocalSong(scannedSong)) return null
+        if (!isLocalSong(scannedSong, null)) return null
+        val deadKeys = trashedRepairMatchKeys(deadSong)
+        if (deadKeys.isEmpty() || trashedRepairMatchKeys(scannedSong).none(deadKeys::contains)) {
+            return null
+        }
+        return deadSong.copy(
+            id = scannedSong.id,
+            mediaUri = scannedSong.mediaUri,
+            localFileName = scannedSong.localFileName,
+            localFilePath = scannedSong.localFilePath,
+            channelId = scannedSong.channelId ?: deadSong.channelId,
+            audioId = scannedSong.audioId ?: deadSong.audioId,
+            sourceStableKey = scannedSong.sourceStableKey ?: deadSong.sourceStableKey,
+            explicitLocalSourceReference = validExplicitLocalSourceReference(scannedSong),
+            coverUrl = deadSong.coverUrl ?: scannedSong.coverUrl,
+            originalCoverUrl = deadSong.originalCoverUrl ?: scannedSong.originalCoverUrl,
+            matchedLyric = deadSong.matchedLyric ?: scannedSong.matchedLyric,
+            matchedTranslatedLyric = deadSong.matchedTranslatedLyric
+                ?: scannedSong.matchedTranslatedLyric,
+            matchedRomanizedLyric = deadSong.matchedRomanizedLyric
+                ?: scannedSong.matchedRomanizedLyric,
+            originalLyric = deadSong.originalLyric ?: scannedSong.originalLyric,
+            originalTranslatedLyric = deadSong.originalTranslatedLyric
+                ?: scannedSong.originalTranslatedLyric,
+            originalRomanizedLyric = deadSong.originalRomanizedLyric
+                ?: scannedSong.originalRomanizedLyric
+        )
+    }
+
+    /** 导入时先修复已有失效条目, 修复后的条目随即通过正常去重挡住重复添加 */
+    fun repairTrashedLocalEntries(
+        existingSongs: List<SongItem>,
+        scannedSongs: List<SongItem>
+    ): List<SongItem> {
+        if (existingSongs.none(::isTrashedLocalSong)) return existingSongs
+        val scannedByKey = HashMap<String, SongItem>()
+        scannedSongs.filterNot(::isTrashedLocalSong).forEach { scanned ->
+            trashedRepairMatchKeys(scanned).forEach { key -> scannedByKey.putIfAbsent(key, scanned) }
+        }
+        if (scannedByKey.isEmpty()) return existingSongs
+        val claimedScanned = HashSet<SongItem>()
+        return existingSongs.map { existing ->
+            if (!isTrashedLocalSong(existing)) return@map existing
+            val match = trashedRepairMatchKeys(existing)
+                .firstNotNullOfOrNull(scannedByKey::get)
+                ?.takeIf { claimedScanned.add(it) }
+            match?.let { repairTrashedLocalSong(existing, it) } ?: existing
+        }
     }
 
     private fun isLikelyLegacyLocalSong(song: SongItem, context: Context?): Boolean {

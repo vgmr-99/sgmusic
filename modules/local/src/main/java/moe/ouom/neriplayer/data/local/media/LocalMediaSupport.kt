@@ -81,6 +81,7 @@ object LocalMediaSupport {
     internal fun retainEmbeddedSongCovers(context: Context, song: SongItem): SongItem =
         EmbeddedCoverCacheUsage.retainSong(context, song)
 
+    internal val EMPTY_TRASHED_LYRICS = LocalLyricsScanMetadata(null, null, null)
     internal const val TAG = "LocalMediaSupport"
     internal const val CONSECUTIVE_EMPTY_REFRESH_CACHE_LIMIT = 512
     internal val localLyricsPerfLogCount = AtomicInteger()
@@ -306,6 +307,8 @@ object LocalMediaSupport {
 
 
     fun inspect(context: Context, song: SongItem): LocalMediaDetails? {
+        // 回收站失效引用不做封面/歌词补全, 避免反复刷 Missing file
+        if (LocalSongSupport.isTrashedLocalSong(song)) return null
         return this.inspectImpl(context, song)
     }
 
@@ -315,6 +318,7 @@ object LocalMediaSupport {
         song: SongItem,
         resolveCoverFallback: Boolean = true
     ): LocalMediaDetails? {
+        if (LocalSongSupport.isTrashedLocalSong(song)) return null
         return this.inspectMetadataOnlyImpl(context, song, resolveCoverFallback)
     }
 
@@ -792,6 +796,7 @@ object LocalMediaSupport {
         song: SongItem,
         includeStoredFallback: Boolean = true
     ): LocalLyricsScanMetadata {
+        if (LocalSongSupport.isTrashedLocalSong(song)) return EMPTY_TRASHED_LYRICS
         return this.inspectLyricsFastImpl(song, includeStoredFallback)
     }
 
@@ -804,6 +809,7 @@ object LocalMediaSupport {
         knownSidecarReferences: LocalKnownSidecarReferences? = null,
         forceRefresh: Boolean = false
     ): LocalLyricsScanMetadata {
+        if (LocalSongSupport.isTrashedLocalSong(song)) return EMPTY_TRASHED_LYRICS
         return this.inspectLyricsFastImpl(context, song, includeStoredFallback, includeEmbeddedFallback, knownSidecarReferences, forceRefresh)
     }
 
@@ -816,6 +822,7 @@ object LocalMediaSupport {
         context: Context,
         song: SongItem
     ): LocalLyricsScanMetadata? {
+        if (LocalSongSupport.isTrashedLocalSong(song)) return null
         return this.inspectEmbeddedLyricsImpl(context, song)
     }
 
@@ -971,6 +978,7 @@ object LocalMediaSupport {
 
 
     fun resolveCoverUri(context: Context, song: SongItem): String? {
+        if (LocalSongSupport.isTrashedLocalSong(song)) return null
         return this.resolveCoverUriImpl(context, song)
     }
 
@@ -988,6 +996,7 @@ object LocalMediaSupport {
      * 只查找本地 Covers 或同目录封面，不打开音频解析内嵌图片
      */
     fun resolveNearbyCoverUri(context: Context, song: SongItem): String? {
+        if (LocalSongSupport.isTrashedLocalSong(song)) return null
         return this.resolveNearbyCoverUriImpl(context, song)
     }
 
@@ -998,6 +1007,7 @@ object LocalMediaSupport {
      * MediaStore 条目仅复用自身已经提取的内嵌图片，不使用共享专辑封面
      */
     fun peekMediaStoreAlbumArtUri(context: Context, song: SongItem): String? {
+        if (LocalSongSupport.isTrashedLocalSong(song)) return null
         val source = song.localMediaUri() ?: return null
         return peekMediaStoreAlbumArtUri(context, source)
     }
@@ -1016,6 +1026,7 @@ object LocalMediaSupport {
      * 列表恢复时只检查已经生成的缩略图, 避免重新打开音频并解析内嵌图片
      */
     fun peekCachedEmbeddedCoverUri(context: Context, song: SongItem): String? {
+        if (LocalSongSupport.isTrashedLocalSong(song)) return null
         return embeddedCoverCacheLookupKeys(song)
             .asSequence()
             .flatMap { key -> sequenceOf(key, "$key#taglib") }
@@ -1033,6 +1044,7 @@ object LocalMediaSupport {
 
 
     fun resolveCoverUri(context: Context, uri: Uri): String? {
+        if (LocalSongSupport.isTrashedLocalReference(uri.toString())) return null
         return this.resolveCoverUriImpl(context, uri)
     }
 
@@ -1113,6 +1125,7 @@ object LocalMediaSupport {
         song: SongItem,
         metadataReference: String? = null
     ): LocalMetadataSidecar? {
+        if (LocalSongSupport.isTrashedLocalSong(song)) return null
         return this.readLocalMetadataSidecarFastImpl(context, song, metadataReference)
     }
 
