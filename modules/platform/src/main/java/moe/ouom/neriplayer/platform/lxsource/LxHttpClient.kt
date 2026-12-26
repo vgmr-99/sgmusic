@@ -29,14 +29,19 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import kotlin.text.Charsets.UTF_8
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.coroutines.resume
 
 /**
  * 宿主代发的 HTTP（LX 音源脚本的 `lx.request` / `cerumusic.request` 走这里）。
@@ -81,6 +86,21 @@ class LxHttpClient(
         client
     }
 
+    /**
+     * 轻量探测音频直链：不下载正文，只读响应头判断可达性与总长度。
+     *
+     * 酷我某些镜像会把别的短片段（例如 6 秒提示音）当成整首歌返回，
+     * 单看 URL 无法识别，只能通过 Content-Range/Content-Length 与歌曲时长比对。
+     */
+    data class AudioProbe(
+        val reachable: Boolean,
+        val statusCode: Int = 0,
+        val contentType: String? = null,
+        /** 资源总字节数；服务器没给（chunked / 无 Content-Range）时为 -1 */
+        val totalBytes: Long = -1L,
+        val error: String? = null,
+    )
+
     suspend fun request(
         method: String,
         url: String,
@@ -91,6 +111,9 @@ class LxHttpClient(
         form: Map<String, String>? = null,
         followRedirects: Boolean = true,
         maxRedirects: Int = 5,
+        /** 真正的 OkHttp Call 建立后回调，供调用方在请求被取代/取消时主动 abort */
+        onCallCreated: ((Call) -> Unit)? = null,
+        onCallFinished: ((Call) -> Unit)? = null,
     ): Result = withContext(Dispatchers.IO) {
         val verb = method.trim().uppercase().ifEmpty { "GET" }
         val builder = Request.Builder().url(url)
@@ -121,8 +144,14 @@ class LxHttpClient(
             effectiveClient
         }
 
+        val call = try {
+            callClient.newCall(builder.build())
+        } catch (e: Exception) {
+            return@withContext Result(statusCode = 0, error = e.message ?: "network_error")
+        }
+        onCallCreated?.invoke(call)
         try {
-            callClient.newCall(builder.build()).execute().use { resp ->
+            call.execute().use { resp ->
                 val bytes = resp.body.bytes()
                 Result(
                     statusCode = resp.code,
@@ -137,11 +166,91 @@ class LxHttpClient(
                 e.message?.contains("timeout", ignoreCase = true) == true
             Result(
                 statusCode = 0,
-                error = e.message ?: "network_error",
+                error = if (call.isCanceled()) "RequestCancelled" else (e.message ?: "network_error"),
                 isTimeout = timeout,
             )
         } catch (e: Exception) {
             Result(statusCode = 0, error = e.message ?: "network_error")
+        } finally {
+            onCallFinished?.invoke(call)
+        }
+    }
+
+    /**
+     * 只读响应头探测音频直链。使用 `Range: bytes=0-1023` 避免服务器直接把整首歌推下来；
+     * 成功拿到响应头后立刻关闭连接（不读取正文）。
+     */
+    suspend fun probeAudio(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Long = DEFAULT_AUDIO_PROBE_TIMEOUT_MS,
+    ): AudioProbe {
+        val builder = try {
+            Request.Builder().url(url).get()
+        } catch (e: Exception) {
+            return AudioProbe(reachable = false, error = e.message ?: "invalid_url")
+        }
+        headers.forEach { (k, v) ->
+            if (!k.equals("Range", ignoreCase = true)) builder.header(k, v)
+        }
+        // 探测固定只取头部 1KB，避免服务器把整首歌推下来
+        builder.header("Range", "bytes=0-1023")
+        if (!hasHeader(headers, "User-Agent")) builder.header("User-Agent", DEFAULT_USER_AGENT)
+
+        val callClient = try {
+            effectiveClient.newBuilder()
+                .callTimeout(timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS), TimeUnit.MILLISECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .build()
+        } catch (_: Exception) {
+            effectiveClient
+        }
+        val call = try {
+            callClient.newCall(builder.build())
+        } catch (e: Exception) {
+            return AudioProbe(reachable = false, error = e.message ?: "invalid_url")
+        }
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { runCatching { call.cancel() } }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: java.io.IOException) {
+                    if (!cont.isActive) return
+                    cont.resume(
+                        AudioProbe(
+                            reachable = false,
+                            error = if (call.isCanceled()) "probe_cancelled" else (e.message ?: "network_error"),
+                        )
+                    )
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val probe = try {
+                        response.use { resp ->
+                            val code = resp.code
+                            val totalBytes = when {
+                                code == 206 -> resp.header("Content-Range")
+                                    ?.substringAfterLast('/', "")
+                                    ?.trim()
+                                    ?.toLongOrNull()
+                                    ?: -1L
+                                code in 200..299 -> resp.header("Content-Length")?.trim()?.toLongOrNull() ?: -1L
+                                else -> -1L
+                            }
+                            AudioProbe(
+                                reachable = code in 200..299 || code == 416,
+                                statusCode = code,
+                                contentType = resp.header("Content-Type"),
+                                totalBytes = totalBytes,
+                                error = if (code in 200..299 || code == 416) null else "http_$code",
+                            )
+                        }
+                    } catch (e: Exception) {
+                        AudioProbe(reachable = false, error = e.message ?: "network_error")
+                    }
+                    if (cont.isActive) cont.resume(probe)
+                }
+            })
         }
     }
 
@@ -180,6 +289,7 @@ class LxHttpClient(
 
     companion object {
         private const val DEFAULT_TIMEOUT_MS = 20_000L
+        private const val DEFAULT_AUDIO_PROBE_TIMEOUT_MS = 4_000L
         private const val MIN_TIMEOUT_MS = 1_000L
         private const val MAX_TIMEOUT_MS = 120_000L
         private const val DEFAULT_USER_AGENT =
@@ -209,4 +319,96 @@ class LxHttpClient(
             base
         }
     }
+}
+
+/**
+ * LX 返回的播放地址校验结果。
+ *
+ * 针对社区音源（尤其酷我镜像）会把试听/提示音片段甚至别的歌曲 URL 当整首返回：
+ * 这类 URL 本身 HTTP 200、也能播几秒，只有探测长度/类型才能识破。
+ */
+internal sealed interface LxAudioValidation {
+    data object Valid : LxAudioValidation
+    data class Invalid(val reason: String) : LxAudioValidation
+}
+
+internal fun interface LxAudioValidator {
+    suspend fun validate(
+        url: String,
+        headers: Map<String, String>,
+        expectedDurationMs: Long,
+        quality: LxQuality,
+    ): LxAudioValidation
+}
+
+/**
+ * 通过 Range 探测响应头校验 LX 返回的音频地址。
+ *
+ * 校验原则（尽量只拒绝确定有问题的地址，避免误杀正常音源）：
+ * - 非 2xx（416 视为服务器拒绝 Range、但不代表资源不存在）或网络不可达 -> 拒绝
+ * - 返回 HTML/JSON/XML 等明显不是音频的内容 -> 拒绝
+ * - 已知总长度时，用 64kbps 作为最低合理码率估算「最长可能时长」；
+ *   若连歌曲声明时长的一半都不到，说明拿到的是短片段/错误资源 -> 拒绝
+ * - 极小的文件（<16KB）不可能是长于 15 秒的完整歌曲 -> 拒绝
+ */
+internal class LxProbeAudioValidator(
+    private val http: LxHttpClient,
+) : LxAudioValidator {
+    override suspend fun validate(
+        url: String,
+        headers: Map<String, String>,
+        expectedDurationMs: Long,
+        quality: LxQuality,
+    ): LxAudioValidation {
+        val probe = http.probeAudio(url = url, headers = headers)
+        return validateAudioProbe(probe, expectedDurationMs)
+    }
+}
+
+internal fun validateAudioProbe(
+    probe: LxHttpClient.AudioProbe,
+    expectedDurationMs: Long,
+): LxAudioValidation {
+    if (!probe.reachable) {
+        return LxAudioValidation.Invalid(
+            "unreachable:${probe.error ?: probe.statusCode}"
+        )
+    }
+    val code = probe.statusCode
+    if (code !in 200..299 && code != 416) {
+        return LxAudioValidation.Invalid("http_$code")
+    }
+    val contentType = probe.contentType
+        ?.substringBefore(';')
+        ?.trim()
+        ?.lowercase()
+        .orEmpty()
+    if (
+        contentType.startsWith("text/") ||
+        contentType.contains("json") ||
+        contentType.contains("xml") ||
+        contentType.contains("html")
+    ) {
+        return LxAudioValidation.Invalid("content_type:$contentType")
+    }
+    val totalBytes = probe.totalBytes
+    if (totalBytes >= 0L) {
+        if (totalBytes == 0L) return LxAudioValidation.Invalid("empty_body")
+        if (expectedDurationMs >= 15_000L && totalBytes < 16_384L) {
+            return LxAudioValidation.Invalid(
+                "tiny_audio:bytes=$totalBytes,expectedMs=$expectedDurationMs"
+            )
+        }
+        if (expectedDurationMs >= 30_000L) {
+            // 64kbps = 8000 bytes/s => 最长可播时长(ms) = totalBytes / 8
+            val maxPlausibleMs = totalBytes / 8L
+            if (maxPlausibleMs * 2L < expectedDurationMs) {
+                return LxAudioValidation.Invalid(
+                    "too_short:bytes=$totalBytes,maxPlausibleMs=$maxPlausibleMs," +
+                        "expectedMs=$expectedDurationMs"
+                )
+            }
+        }
+    }
+    return LxAudioValidation.Valid
 }

@@ -23,16 +23,26 @@ package moe.ouom.neriplayer.platform.lxsource
 import com.whl.quickjs.android.QuickJSLoader
 import com.whl.quickjs.wrapper.JSCallFunction
 import com.whl.quickjs.wrapper.QuickJSContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import okhttp3.Call
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -55,7 +65,7 @@ import java.util.concurrent.atomic.AtomicReference
  * 这里保留原有策略：每次 evaluate 用 try/catch 隔离异常，超时靠宿主轮询 deadline +
  * LxSourceTester 的 withTimeoutOrNull 丢弃卡死实例；绝不留下「必崩」的调用。
  */
-class LxRuntime(
+open class LxRuntime(
     private val http: LxHttpClient,
     private val preloadJs: String,
 ) : AutoCloseable {
@@ -64,6 +74,19 @@ class LxRuntime(
         private set
 
     private val ctxRef = AtomicReference<QuickJSContext?>(null)
+
+    /**
+     * 取流请求代次：新请求 / 取消会使旧代次失效。
+     *
+     * QuickJS 无法从宿主中断正在执行的 JS，但旧脚本链下一次调原生 HTTP 时会被短路，
+     * 同时正在进行的 OkHttp Call 会被 cancel，避免陈旧预取长时间占住单线程 jsDispatcher。
+     */
+    private val requestEpoch = AtomicLong(0L)
+
+    @Volatile
+    private var activeEpoch = 0L
+
+    private val activeHttpCalls = ConcurrentHashMap<Call, Long>()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val executor = Executors.newSingleThreadExecutor { r ->
@@ -192,7 +215,7 @@ class LxRuntime(
         null
     }
 
-    suspend fun init(scriptText: String, scriptInfo: CurrentScriptInfo): LxResult<LxSourceInfo> =
+    open suspend fun init(scriptText: String, scriptInfo: CurrentScriptInfo): LxResult<LxSourceInfo> =
         withContext(jsDispatcher) {
             try {
                 val ctx = createContext()
@@ -408,81 +431,177 @@ class LxRuntime(
     /** 查询取流预算是否激活（供自检 / 测试）。 */
     fun isBudgetActive(): Boolean = budgetDeadlineMillis > 0L
 
-    suspend fun requestMusicUrl(
+    /** 开启新一代取流请求，并取消所有旧代次仍在进行的 HTTP Call。 */
+    internal fun beginRequestEpoch(): Long {
+        val epoch = requestEpoch.incrementAndGet()
+        cancelHttpCallsExcept(epoch)
+        return epoch
+    }
+
+    internal fun isRequestStale(epoch: Long): Boolean =
+        epoch == 0L || requestEpoch.get() != epoch
+
+    /** 仅当 [epoch] 仍是当前代次时取消它；过期请求的取消不能误伤后续新请求。 */
+    internal fun cancelRequest(epoch: Long) {
+        if (requestEpoch.compareAndSet(epoch, epoch + 1L)) {
+            cancelHttpCallsExcept(epoch + 1L)
+        }
+    }
+
+    /** 主动取消当前正在执行的取流请求（切歌 / 停止 / 预取被取代时调用）。 */
+    fun cancelActiveRequest() {
+        val epoch = requestEpoch.incrementAndGet()
+        cancelHttpCallsExcept(epoch)
+    }
+
+    private fun cancelHttpCallsExcept(epoch: Long) {
+        val iterator = activeHttpCalls.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.value != epoch) {
+                iterator.remove()
+                runCatching { entry.key.cancel() }
+            }
+        }
+    }
+
+    /**
+     * 在单线程 jsDispatcher 上执行一段 JS 调用并绑定取消监听：
+     * - [preemptBeforeDispatch] = true：入队前就开启新代次，立即短路/取消仍在跑的旧取流；
+     * - false：真正轮到执行时才开启新代次（用于 search / lyric / pic，避免排队期间误伤正在执行的取流）。
+     * 调用方取消/超时会立刻取消该代次的 OkHttp Call，并让仍在执行的脚本链在下一次 HTTP 桥短路。
+     */
+    private suspend fun <T> runWithEpoch(
+        preemptBeforeDispatch: Boolean,
+        block: suspend (epoch: Long) -> T,
+    ): T {
+        val initialEpoch = if (preemptBeforeDispatch) beginRequestEpoch() else 0L
+        val epochRef = AtomicLong(initialEpoch)
+        return coroutineScope {
+            val cancelWatcher = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    val epoch = epochRef.get()
+                    if (epoch != 0L) cancelRequest(epoch)
+                }
+            }
+            try {
+                withContext(jsDispatcher) {
+                    val epoch = if (preemptBeforeDispatch) {
+                        initialEpoch
+                    } else {
+                        val fresh = requestEpoch.incrementAndGet()
+                        epochRef.set(fresh)
+                        cancelHttpCallsExcept(fresh)
+                        fresh
+                    }
+                    activeEpoch = epoch
+                    try {
+                        block(epoch)
+                    } finally {
+                        if (activeEpoch == epoch) {
+                            budgetDeadlineMillis = 0L
+                            activeEpoch = 0L
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                val epoch = epochRef.get()
+                if (epoch != 0L) cancelRequest(epoch)
+                throw e
+            } finally {
+                cancelWatcher.cancel()
+            }
+        }
+    }
+
+    open suspend fun requestMusicUrl(
         musicInfo: LxMusicInfo,
         platform: LxPlatform,
         quality: LxQuality,
         timeoutMs: Long = 20_000,
-    ): LxResult<LxMusicUrl> = withContext(jsDispatcher) {
-        val ctx = ctxRef.get() ?: return@withContext LxResult.Err("no_ctx", "runtime not inited")
+    ): LxResult<LxMusicUrl> = runWithEpoch(preemptBeforeDispatch = true) { epoch ->
+        val ctx = ctxRef.get() ?: return@runWithEpoch LxResult.Err("no_ctx", "runtime not inited")
         try {
+            if (isRequestStale(epoch)) {
+                return@runWithEpoch LxResult.Err("cancelled", "musicUrl request superseded")
+            }
             budgetDeadlineMillis = System.currentTimeMillis() + timeoutMs
             // 既没注册 request handler、脚本自己也没导出 musicUrl：直接报出来，
             // 不然用户只看到一句「超时」，根本不知道脚本压根没接上取流
             if (!hasUsableHandler(ctx)) {
-                return@withContext LxResult.Err("no_handler", "LX 音源未注册 request 事件")
+                return@runWithEpoch LxResult.Err("no_handler", "LX 音源未注册 request 事件")
             }
-            val info = JSONObject()
-                .put("type", quality.code)
-                .put("musicInfo", musicInfo.toJson())
-            val payload = JSONObject()
-                .put("action", "musicUrl")
-                .put("source", platform.code)
-                .put("info", info)
-                .toString()
+                    val info = JSONObject()
+                        .put("type", quality.code)
+                        .put("musicInfo", musicInfo.toJson())
+                    val payload = JSONObject()
+                        .put("action", "musicUrl")
+                        .put("source", platform.code)
+                        .put("info", info)
+                        .toString()
 
-            val call = """
-                globalThis.__lx_req = JSON.parse(${jsStringLiteral(payload)});
-                globalThis.__lx_lastMusicUrl = null;
-                globalThis.__lx_musicUrlDone = false;
-                (function () {
-                  var ex = globalThis.module && globalThis.module.exports;
-                  var fn = (ex && typeof ex.musicUrl === 'function') ? ex.musicUrl : null;
-                  var p;
-                  if (!fn) {
-                    p = Promise.reject(new Error('musicUrl not exported'));
-                  } else {
-                    try {
-                      p = fn(${jsStringLiteral(platform.code)}, JSON.parse(${jsStringLiteral(musicInfo.toJson().toString())}), ${jsStringLiteral(quality.code)});
-                    } catch (e) { p = Promise.reject(e); }
-                  }
-                  Promise.resolve(p).then(function (v) {
-                    try {
-                      globalThis.__lx_lastMusicUrl = globalThis.__lxNormalizeMusicUrlResult(v, globalThis.__lx_req);
-                    } catch (e) {
-                      // 归一化失败不直接判死：原始返回值交给 Kotlin 侧的宽松解析兜底
-                      globalThis.__lx_lastMusicUrl = {
-                        __lxRaw: v,
-                        __lxError: String((e && e.message) || e)
-                      };
+                    val call = """
+                        globalThis.__lx_req = JSON.parse(${jsStringLiteral(payload)});
+                        globalThis.__lx_lastMusicUrl = null;
+                        globalThis.__lx_musicUrlDone = false;
+                        (function () {
+                          var ex = globalThis.module && globalThis.module.exports;
+                          var fn = (ex && typeof ex.musicUrl === 'function') ? ex.musicUrl : null;
+                          var p;
+                          if (!fn) {
+                            p = Promise.reject(new Error('musicUrl not exported'));
+                          } else {
+                            try {
+                              p = fn(${jsStringLiteral(platform.code)}, JSON.parse(${jsStringLiteral(musicInfo.toJson().toString())}), ${jsStringLiteral(quality.code)});
+                            } catch (e) { p = Promise.reject(e); }
+                          }
+                          Promise.resolve(p).then(function (v) {
+                            try {
+                              globalThis.__lx_lastMusicUrl = globalThis.__lxNormalizeMusicUrlResult(v, globalThis.__lx_req);
+                            } catch (e) {
+                              // 归一化失败不直接判死：原始返回值交给 Kotlin 侧的宽松解析兜底
+                              globalThis.__lx_lastMusicUrl = {
+                                __lxRaw: v,
+                                __lxError: String((e && e.message) || e)
+                              };
+                            }
+                            globalThis.__lx_musicUrlDone = true;
+                          }, function (e) {
+                            globalThis.__lx_lastMusicUrl = { error: String((e && (e.message || e)) || e) };
+                            globalThis.__lx_musicUrlDone = true;
+                          });
+                        })();
+                    """.trimIndent()
+                    ctx.evaluate(call)
+
+                    val pump = "if (globalThis.__lx_tickTimers) globalThis.__lx_tickTimers();"
+                    val readSlot = "JSON.stringify(globalThis.__lx_lastMusicUrl === undefined ? null : globalThis.__lx_lastMusicUrl)"
+                    val deadline = System.currentTimeMillis() + timeoutMs
+                    var last = ""
+                    while (System.currentTimeMillis() < deadline) {
+                        if (isRequestStale(epoch)) {
+                            return@runWithEpoch LxResult.Err("cancelled", "musicUrl request superseded")
+                        }
+                        currentCoroutineContext().ensureActive()
+                        evalString(ctx, pump)
+                        val v = evalString(ctx, readSlot)
+                        if (v != null) last = v
+                        // 槽被写过（成功或 error）就收工，别白等满超时
+                        val done = evalString(ctx, "globalThis.__lx_musicUrlDone ? '1' : '0'")
+                        if (done == "1" || (last.isNotEmpty() && last != "{}" && last != "null")) break
+                        pumpSleep(80)
                     }
-                    globalThis.__lx_musicUrlDone = true;
-                  }, function (e) {
-                    globalThis.__lx_lastMusicUrl = { error: String((e && (e.message || e)) || e) };
-                    globalThis.__lx_musicUrlDone = true;
-                  });
-                })();
-            """.trimIndent()
-            ctx.evaluate(call)
-
-            val pump = "if (globalThis.__lx_tickTimers) globalThis.__lx_tickTimers();"
-            val readSlot = "JSON.stringify(globalThis.__lx_lastMusicUrl === undefined ? null : globalThis.__lx_lastMusicUrl)"
-            val deadline = System.currentTimeMillis() + timeoutMs
-            var last = ""
-            while (System.currentTimeMillis() < deadline) {
-                evalString(ctx, pump)
-                val v = evalString(ctx, readSlot)
-                if (v != null) last = v
-                // 槽被写过（成功或 error）就收工，别白等满超时
-                val done = evalString(ctx, "globalThis.__lx_musicUrlDone ? '1' : '0'")
-                if (done == "1" || (last.isNotEmpty() && last != "{}" && last != "null")) break
-                pumpSleep(80)
-            }
-            parseMusicUrlResult(last)
+                    if (isRequestStale(epoch)) {
+                        LxResult.Err("cancelled", "musicUrl request superseded")
+                    } else {
+                        parseMusicUrlResult(last)
+                    }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             LxResult.Err("request_fail", (e.message ?: e.toString()))
-        } finally {
-            budgetDeadlineMillis = 0L
         }
     }
 
@@ -611,7 +730,7 @@ class LxRuntime(
      * 这是「能不能取流」的第一条件（另一个条件是发过 inited），
      * 自检报告用它帮用户定位「脚本没被识别 / 脚本没接上取流」。
      */
-    suspend fun hasRequestHandler(): Boolean = withContext(jsDispatcher) {
+    open suspend fun hasRequestHandler(): Boolean = withContext(jsDispatcher) {
         val ctx = ctxRef.get() ?: return@withContext false
         evalString(
             ctx,
@@ -625,13 +744,13 @@ class LxRuntime(
      * 音源接口自检用它逐个探测 search/musicUrl/lyric/pic，
      * 结果统一从 __lx_lastResults[action] 取。
      */
-    suspend fun request(
+    open suspend fun request(
         action: String,
         source: LxPlatform,
         info: JSONObject,
         timeoutMs: Long = 12_000,
-    ): LxResult<String> = withContext(jsDispatcher) {
-        val ctx = ctxRef.get() ?: return@withContext LxResult.Err("no_ctx", "runtime not inited")
+    ): LxResult<String> = runWithEpoch(preemptBeforeDispatch = false) { epoch ->
+        val ctx = ctxRef.get() ?: return@runWithEpoch LxResult.Err("no_ctx", "runtime not inited")
         try {
             budgetDeadlineMillis = System.currentTimeMillis() + timeoutMs
             val payload = JSONObject()
@@ -650,31 +769,38 @@ class LxRuntime(
             val deadline = System.currentTimeMillis() + timeoutMs
             var last = ""
             while (System.currentTimeMillis() < deadline) {
+                if (isRequestStale(epoch)) {
+                    return@runWithEpoch LxResult.Err("cancelled", "$action request superseded")
+                }
+                currentCoroutineContext().ensureActive()
                 evalString(ctx, pump)
                 val v = evalString(ctx, "JSON.stringify(globalThis.__lx_lastResults || {})")
                 if (v != null) last = v
                 if (last.isNotEmpty() && last != "{}") break
                 pumpSleep(80)
             }
+            if (isRequestStale(epoch)) {
+                return@runWithEpoch LxResult.Err("cancelled", "$action request superseded")
+            }
             if (last.isEmpty() || last == "{}") {
-                return@withContext LxResult.Err("timeout", "$action timeout or empty")
+                return@runWithEpoch LxResult.Err("timeout", "$action timeout or empty")
             }
             val payloadJson = JSONObject(last)
             if (!payloadJson.has(action)) {
-                return@withContext LxResult.Err("no_result", "$action 没有返回结果")
+                return@runWithEpoch LxResult.Err("no_result", "$action 没有返回结果")
             }
             val value = payloadJson.opt(action)
             if (value == null || value === JSONObject.NULL) {
-                return@withContext LxResult.Err("no_result", "$action 没有返回内容")
+                return@runWithEpoch LxResult.Err("no_result", "$action 没有返回内容")
             }
             if (value is JSONObject && value.has("error")) {
-                return@withContext LxResult.Err("script_error", value.optString("error"))
+                return@runWithEpoch LxResult.Err("script_error", value.optString("error"))
             }
             LxResult.Ok(value.toString())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             LxResult.Err("request_fail", (e.message ?: e.toString()))
-        } finally {
-            budgetDeadlineMillis = 0L
         }
     }
 
@@ -690,7 +816,7 @@ class LxRuntime(
      * 而取流慢会直接卡住播放。三个 action 各等 [timeoutMs]，
      * 最坏 18 秒；脚本明确回「不支持该 action」时会立刻返回，不会耗满。
      */
-    suspend fun requestLyric(
+    open suspend fun requestLyric(
         platform: LxPlatform,
         musicInfo: LxMusicInfo,
         timeoutMs: Long = LYRIC_ACTION_TIMEOUT_MS,
@@ -732,7 +858,7 @@ class LxRuntime(
      *
      * 对齐 Mint-Music 的 `getPic`：action 依次尝试 musicPic → pic。
      */
-    suspend fun requestPic(
+    open suspend fun requestPic(
         platform: LxPlatform,
         musicInfo: LxMusicInfo,
         timeoutMs: Long = 12_000,
@@ -759,42 +885,45 @@ class LxRuntime(
      * mobile 契约：action "search" + info.searchParam{keyword,page,typePage}。
      * desktop/CeruMusic 契约见 [searchDesktop]，由 LxSourceRepository 依次尝试两种。
      */
-    suspend fun search(
+    open suspend fun search(
         platform: LxPlatform,
         keyword: String,
         timeoutMs: Long = 12_000,
-    ): LxResult<List<LxIdMatcher.Candidate>> = withContext(jsDispatcher) {
-        val ctx = ctxRef.get() ?: return@withContext LxResult.Err("no_ctx", "runtime not inited")
+    ): LxResult<List<LxIdMatcher.Candidate>> = runWithEpoch(preemptBeforeDispatch = false) { epoch ->
+        val ctx = ctxRef.get() ?: return@runWithEpoch LxResult.Err("no_ctx", "runtime not inited")
+        budgetDeadlineMillis = System.currentTimeMillis() + timeoutMs
         val info = JSONObject()
             .put("searchParam", JSONObject()
                 .put("keyword", keyword)
                 .put("page", 1)
                 .put("typePage", 1))
-        searchOnce(ctx, "search", info, platform.code, timeoutMs)
+        searchOnce(ctx, "search", info, platform.code, timeoutMs, epoch)
     }
 
     /** desktop/CeruMusic 契约：action "musicSearch" + info{keyword,page,limit,pagesize}。 */
-    suspend fun searchDesktop(
+    open suspend fun searchDesktop(
         platform: LxPlatform,
         keyword: String,
         timeoutMs: Long = 12_000,
-    ): LxResult<List<LxIdMatcher.Candidate>> = withContext(jsDispatcher) {
-        val ctx = ctxRef.get() ?: return@withContext LxResult.Err("no_ctx", "runtime not inited")
+    ): LxResult<List<LxIdMatcher.Candidate>> = runWithEpoch(preemptBeforeDispatch = false) { epoch ->
+        val ctx = ctxRef.get() ?: return@runWithEpoch LxResult.Err("no_ctx", "runtime not inited")
+        budgetDeadlineMillis = System.currentTimeMillis() + timeoutMs
         val info = JSONObject()
             .put("keyword", keyword)
             .put("page", 1)
             .put("limit", 30)
             .put("pagesize", 30)
             .put("typePage", 1)
-        searchOnce(ctx, "musicSearch", info, platform.code, timeoutMs)
+        searchOnce(ctx, "musicSearch", info, platform.code, timeoutMs, epoch)
     }
 
-    private fun searchOnce(
+    private suspend fun searchOnce(
         ctx: QuickJSContext,
         action: String,
         info: JSONObject,
         sourceCode: String,
         timeoutMs: Long,
+        epoch: Long,
     ): LxResult<List<LxIdMatcher.Candidate>> {
         return try {
             // desktop/CeruMusic 脚本只导出 musicUrl、不注册 lx.on('request')，
@@ -820,11 +949,18 @@ class LxRuntime(
             val deadline = System.currentTimeMillis() + timeoutMs
             var last = ""
             while (System.currentTimeMillis() < deadline) {
+                if (isRequestStale(epoch)) {
+                    return LxResult.Err("cancelled", "$action request superseded")
+                }
+                currentCoroutineContext().ensureActive()
                 evalString(ctx, pump)
                 val v = evalString(ctx, "JSON.stringify(globalThis.__lx_search_result || {})")
                 if (v != null) last = v
                 if (last.isNotEmpty() && last != "{}") break
                 pumpSleep(100)
+            }
+            if (isRequestStale(epoch)) {
+                return LxResult.Err("cancelled", "$action request superseded")
             }
             if (last.isEmpty() || last == "{}") {
                 return LxResult.Err("timeout", "$action timeout or empty")
@@ -834,6 +970,8 @@ class LxRuntime(
                 return LxResult.Err("script_error", errorMessage)
             }
             LxResult.Ok(parseSearchCandidates(last, sourceCode))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             LxResult.Err("search_fail", (e.message ?: e.toString()))
         }
@@ -1199,49 +1337,69 @@ class LxRuntime(
                 val maxRedirects = opt?.optInt("maxRedirects", 5) ?: 5
                 // 取流预算：单请求超时被裁剪到剩余预算，预算耗尽直接短路返回超时，
                 // 不再发请求（多后端轮询音源最坏 2~3 分钟的「一直加载」由此根治）
+                // 同时检查请求代次：被新请求/取消取代的陈旧脚本链立刻短路，
+                // 并 cancel 正在进行的 OkHttp Call，尽快释放单线程 jsDispatcher。
+                val currentEpoch = activeEpoch
+                val staleRequest = currentEpoch != 0L && isRequestStale(currentEpoch)
                 val effectiveTimeout = resolveBudgetedTimeout(
                     scriptTimeoutMs = timeoutMs,
                     budgetDeadline = budgetDeadlineMillis,
                     now = System.currentTimeMillis(),
                 )
-                val responseJson = if (effectiveTimeout < 0L) {
-                    JSONObject().apply {
-                        put("statusCode", 0)
-                        put("headers", JSONObject())
-                        put("body", "")
-                        put("bodyBase64", "")
-                        put("bytes", 0)
-                        put("error", "BudgetExhausted")
-                        put("isTimeout", true)
-                    }
-                } else {
-                    val r = http.request(
-                        method = method,
-                        url = url,
-                        headers = headers,
-                        body = bodyText,
-                        timeoutMs = effectiveTimeout,
-                        form = form,
-                        followRedirects = followRedirects,
-                        maxRedirects = maxRedirects,
-                    )
-                    JSONObject().apply {
-                        put("statusCode", r.statusCode)
-                        put("headers", JSONObject(r.headers))
-                        put("body", r.body ?: "")
-                        put("bodyBase64", r.bodyBase64 ?: "")
-                        put("bytes", r.bodySize)
-                        put("error", r.error ?: "")
-                        put("isTimeout", r.isTimeout)
+                fun shortCircuit(error: String): String = JSONObject().apply {
+                    put("statusCode", 0)
+                    put("headers", JSONObject())
+                    put("body", "")
+                    put("bodyBase64", "")
+                    put("bytes", 0)
+                    put("error", error)
+                    put("isTimeout", true)
+                }.toString()
+                val responseJson = when {
+                    staleRequest -> shortCircuit("RequestCancelled")
+                    effectiveTimeout < 0L -> shortCircuit("BudgetExhausted")
+                    else -> {
+                        val r = http.request(
+                            method = method,
+                            url = url,
+                            headers = headers,
+                            body = bodyText,
+                            timeoutMs = effectiveTimeout,
+                            form = form,
+                            followRedirects = followRedirects,
+                            maxRedirects = maxRedirects,
+                            onCallCreated = { call ->
+                                if (currentEpoch != 0L) {
+                                    activeHttpCalls[call] = currentEpoch
+                                    if (isRequestStale(currentEpoch)) {
+                                        activeHttpCalls.remove(call)
+                                        runCatching { call.cancel() }
+                                    }
+                                }
+                            },
+                            onCallFinished = { call ->
+                                if (currentEpoch != 0L) activeHttpCalls.remove(call)
+                            },
+                        )
+                        JSONObject().apply {
+                            put("statusCode", r.statusCode)
+                            put("headers", JSONObject(r.headers))
+                            put("body", r.body ?: "")
+                            put("bodyBase64", r.bodyBase64 ?: "")
+                            put("bytes", r.bodySize)
+                            put("error", r.error ?: "")
+                            put("isTimeout", r.isTimeout)
+                        }.toString()
                     }
                 }
-                responseJson.toString()
+                responseJson
             }
         })
         ctx.getGlobalObject().setProperty("__lx_native_http", httpObj)
     }
 
     override fun close() {
+        cancelActiveRequest()
         try { ctxRef.get()?.destroy() } catch (_: Exception) {}
         runCatching { executor.shutdown() }
     }
