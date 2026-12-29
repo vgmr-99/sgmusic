@@ -21,6 +21,7 @@ package moe.ouom.neriplayer.platform.lxsource
  */
 
 import java.io.IOException
+import java.net.UnknownHostException
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
@@ -32,8 +33,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.Dns
+import okhttp3.Interceptor
 import okhttp3.Callback
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -61,9 +65,25 @@ import kotlin.coroutines.resume
  */
 class LxHttpClient(
     private val client: OkHttpClient,
-    /** 是否放行自签/过期证书（对齐 Mint 的 badCertificateCallback）。 */
+    /**
+     * 是否放行自签/过期证书（对齐 Mint 的 badCertificateCallback）。
+     * 批次 C1 后只对 [LxNetworkGuard] 白名单内的平台域名生效；
+     * 白名单外的自定义服务器一律严格校验，防脚本借 TLS 放宽做中间人。
+     */
     private val allowInsecureTls: Boolean = true,
 ) {
+
+    private val allowlistedRateGuard = LxRequestRateGuard(
+        maxPerMinute = LxRequestRateGuard.ALLOWLISTED_MAX_PER_MINUTE,
+        maxConcurrent = LxRequestRateGuard.MAX_CONCURRENT
+    )
+    private val externalRateGuard = LxRequestRateGuard(
+        maxPerMinute = LxRequestRateGuard.EXTERNAL_MAX_PER_MINUTE,
+        maxConcurrent = LxRequestRateGuard.MAX_CONCURRENT
+    )
+
+    private fun rateGuardFor(host: String): LxRequestRateGuard =
+        if (LxNetworkGuard.isAllowlistedHost(host)) allowlistedRateGuard else externalRateGuard
 
     data class Result(
         val statusCode: Int,
@@ -79,12 +99,20 @@ class LxHttpClient(
         val isTimeout: Boolean = false,
     )
 
-    /** 实际使用的 client：需要忽略 TLS 时在 base 上派生一份（共享连接池）。 */
-    private val effectiveClient: OkHttpClient = if (allowInsecureTls) {
-        buildLenientClient(client)
+    /**
+     * 实际使用的 client（共享连接池）：严格版给白名单外域名，
+     * 放宽 TLS 版只给白名单平台域名。两者都带私网 DNS 过滤与重定向复检。
+     */
+    private val strictClient: OkHttpClient = buildGuardedClient(client)
+    private val lenientClient: OkHttpClient = if (allowInsecureTls) {
+        buildGuardedClient(buildLenientClient(client))
     } else {
-        client
+        strictClient
     }
+
+    private fun clientFor(host: String): OkHttpClient =
+        if (allowInsecureTls && LxNetworkGuard.isAllowlistedHost(host)) lenientClient
+        else strictClient
 
     /**
      * 轻量探测音频直链：不下载正文，只读响应头判断可达性与总长度。
@@ -115,6 +143,35 @@ class LxHttpClient(
         onCallCreated: ((Call) -> Unit)? = null,
         onCallFinished: ((Call) -> Unit)? = null,
     ): Result = withContext(Dispatchers.IO) {
+        LxNetworkGuard.validateUrl(url)?.let { blocked ->
+            return@withContext Result(statusCode = 0, error = blocked)
+        }
+        val host = url.trim().toHttpUrlOrNull()?.host.orEmpty()
+        val rateGuard = rateGuardFor(host)
+        if (!rateGuard.tryAcquire()) {
+            return@withContext Result(statusCode = 0, error = "blocked_rate_limited")
+        }
+        try {
+            requestGuarded(method, url, headers, body, timeoutMs, form,
+                followRedirects, maxRedirects, onCallCreated, onCallFinished, host)
+        } finally {
+            rateGuard.release()
+        }
+    }
+
+    private suspend fun requestGuarded(
+        method: String,
+        url: String,
+        headers: Map<String, String>,
+        body: Any?,
+        timeoutMs: Long,
+        form: Map<String, String>?,
+        followRedirects: Boolean,
+        maxRedirects: Int,
+        onCallCreated: ((Call) -> Unit)?,
+        onCallFinished: ((Call) -> Unit)?,
+        host: String,
+    ): Result = withContext(Dispatchers.IO) {
         val verb = method.trim().uppercase().ifEmpty { "GET" }
         val builder = Request.Builder().url(url)
         headers.forEach { (k, v) -> builder.header(k, v) }
@@ -123,6 +180,11 @@ class LxHttpClient(
         }
 
         val requestBody = buildBody(verb, headers, body, form)
+        if (requestBody != null &&
+            requestBody.contentLength() > LxNetworkGuard.MAX_REQUEST_BODY_BYTES
+        ) {
+            return@withContext Result(statusCode = 0, error = "blocked_request_too_large")
+        }
         when (verb) {
             "GET" -> builder.get()
             "HEAD" -> builder.head()
@@ -134,14 +196,18 @@ class LxHttpClient(
             else -> builder.method(verb, requestBody ?: emptyJsonBody())
         }
 
+        val baseClient = clientFor(host)
         val callClient = try {
-            effectiveClient.newBuilder()
+            baseClient.newBuilder()
                 .callTimeout(timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS), TimeUnit.MILLISECONDS)
+                .connectTimeout(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .readTimeout(timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS), TimeUnit.MILLISECONDS)
+                .writeTimeout(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .followRedirects(followRedirects)
                 .followSslRedirects(followRedirects)
                 .build()
         } catch (_: Exception) {
-            effectiveClient
+            baseClient
         }
 
         val call = try {
@@ -152,7 +218,7 @@ class LxHttpClient(
         onCallCreated?.invoke(call)
         try {
             call.execute().use { resp ->
-                val bytes = resp.body.bytes()
+                val bytes = readBounded(resp.body)
                 Result(
                     statusCode = resp.code,
                     headers = resp.headers.toMultimap().mapValues { it.value.firstOrNull().orEmpty() },
@@ -185,6 +251,9 @@ class LxHttpClient(
         headers: Map<String, String> = emptyMap(),
         timeoutMs: Long = DEFAULT_AUDIO_PROBE_TIMEOUT_MS,
     ): AudioProbe {
+        LxNetworkGuard.validateUrl(url)?.let { blocked ->
+            return AudioProbe(reachable = false, error = blocked)
+        }
         val builder = try {
             Request.Builder().url(url).get()
         } catch (e: Exception) {
@@ -197,14 +266,17 @@ class LxHttpClient(
         builder.header("Range", "bytes=0-1023")
         if (!hasHeader(headers, "User-Agent")) builder.header("User-Agent", DEFAULT_USER_AGENT)
 
+        val probeHost = url.trim().toHttpUrlOrNull()?.host.orEmpty()
+        val probeBaseClient = clientFor(probeHost)
         val callClient = try {
-            effectiveClient.newBuilder()
+            probeBaseClient.newBuilder()
                 .callTimeout(timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS), TimeUnit.MILLISECONDS)
+                .connectTimeout(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .build()
         } catch (_: Exception) {
-            effectiveClient
+            probeBaseClient
         }
         val call = try {
             callClient.newCall(builder.build())
@@ -281,6 +353,22 @@ class LxHttpClient(
         return text.toRequestBody(mediaType)
     }
 
+    /** 有界读取响应正文：超上限直接截断报错，防脚本拉大文件耗流量/内存。 */
+    private fun readBounded(body: okhttp3.ResponseBody): ByteArray {
+        val source = body.source()
+        val buffer = okio.Buffer()
+        var total = 0L
+        while (true) {
+            val read = source.read(buffer, READ_CHUNK_BYTES)
+            if (read == -1L) break
+            total += read
+            if (total > LxNetworkGuard.MAX_RESPONSE_BYTES) {
+                throw IOException("blocked_response_too_large")
+            }
+        }
+        return buffer.readByteArray()
+    }
+
     private fun emptyJsonBody() =
         "{}".toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())
 
@@ -290,8 +378,37 @@ class LxHttpClient(
     companion object {
         private const val DEFAULT_TIMEOUT_MS = 20_000L
         private const val DEFAULT_AUDIO_PROBE_TIMEOUT_MS = 4_000L
-        private const val MIN_TIMEOUT_MS = 1_000L
-        private const val MAX_TIMEOUT_MS = 120_000L
+        private const val MIN_TIMEOUT_MS = LxNetworkGuard.MIN_TIMEOUT_MS
+        private const val MAX_TIMEOUT_MS = LxNetworkGuard.MAX_TIMEOUT_MS
+        private const val CONNECT_TIMEOUT_MS = 10_000L
+        private const val READ_CHUNK_BYTES = 64L * 1024L
+
+        /**
+         * 给 client 套上沙箱：DNS 结果过滤私网地址（防 rebinding），
+         * network interceptor 对重定向的每一跳复检 host（防 302 跳内网）。
+         */
+        private fun buildGuardedClient(base: OkHttpClient): OkHttpClient = try {
+            base.newBuilder()
+                .dns(Dns { hostname ->
+                    LxNetworkGuard.validateHost(hostname)?.let {
+                        throw UnknownHostException(it)
+                    }
+                    val addresses = Dns.SYSTEM.lookup(hostname)
+                    if (addresses.any { !LxNetworkGuard.isPublicAddress(it) }) {
+                        throw UnknownHostException("blocked_private_host")
+                    }
+                    addresses
+                })
+                .addNetworkInterceptor(Interceptor { chain ->
+                    LxNetworkGuard.validateHost(chain.request().url.host)?.let {
+                        throw IOException(it)
+                    }
+                    chain.proceed(chain.request())
+                })
+                .build()
+        } catch (_: Exception) {
+            base
+        }
         private const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) Timbre/LxSource"
 
