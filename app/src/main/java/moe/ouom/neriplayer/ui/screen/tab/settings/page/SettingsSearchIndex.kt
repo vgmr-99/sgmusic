@@ -250,7 +250,11 @@ internal fun settingsSearchScrollAnchor(
             itemIndex = 1 + backupCardIndex(targetId)
         )
         SettingsPage.Personalization -> SettingsSearchScrollAnchor(
-            itemIndex = 1 + personalizationCardIndex(targetId).coerceIn(0, 1)
+            itemIndex = if (targetId == "manual:launcher_icon") {
+                3
+            } else {
+                1 + personalizationCardIndex(targetId).coerceIn(0, 1)
+            }
         )
         else -> SettingsSearchScrollAnchor(itemIndex = 1)
     }
@@ -588,6 +592,25 @@ internal fun manualSettingsSearchEntries(resources: Resources): List<SettingsSea
             descriptionRes = CoreCommonR.string.settings_theme_color_desc,
             id = "theme_seed_color",
             aliases = listOf("accent", "seed", "custom color", "zhutise", "yanse")
+        ),
+        entry(
+            page = SettingsPage.Personalization,
+            titleRes = CoreCommonR.string.settings_launcher_icon,
+            descriptionRes = CoreCommonR.string.settings_launcher_icon_desc,
+            id = "launcher_icon",
+            aliases = listOf(
+                "换图标",
+                "启动图标",
+                "桌面图标",
+                "应用图标",
+                "图标颜色",
+                "launcher icon",
+                "app icon",
+                "icon color",
+                "huantubiao",
+                "tubiao"
+            ),
+            order = SettingsPage.Personalization.ordinal * 100 + 20
         ),
         entry(
             page = SettingsPage.NowPlaying,

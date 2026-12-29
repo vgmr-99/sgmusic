@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher_icon_cream">#FFFFF1DE</color>
+    <color name="launcher_icon_lemon">#FFFFE9A8</color>
+    <color name="launcher_icon_mint">#FFCDEED6</color>
+    <color name="launcher_icon_sky">#FFCDE6FF</color>
+    <color name="launcher_icon_lavender">#FFE3DCFF</color>
+    <color name="launcher_icon_pink">#FFFFDCE8</color>
+    <color name="launcher_icon_peach">#FFFFD9C4</color>
+    <color name="launcher_icon_sage">#FFDCE8D4</color>
+</resources>

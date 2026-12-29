@@ -416,4 +416,17 @@
     <string name="platform_kugou">Kugou Music</string>
     <string name="platform_kuwo">Kuwo Music</string>
     <string name="platform_qishui">Qishui Music</string>
+    <string name="settings_launcher_icon">Launcher icon</string>
+    <string name="settings_launcher_icon_desc">Choose the background color of the app icon on your home screen</string>
+    <string name="settings_launcher_icon_delay_hint">The home screen icon may take seconds to minutes to update; some launchers need a restart or re-adding the icon</string>
+    <string name="settings_launcher_icon_apply_failed">Failed to switch the icon, please try again later</string>
+    <string name="settings_launcher_icon_default">Default</string>
+    <string name="settings_launcher_icon_cream">Cream</string>
+    <string name="settings_launcher_icon_lemon">Lemon</string>
+    <string name="settings_launcher_icon_mint">Mint</string>
+    <string name="settings_launcher_icon_sky">Sky</string>
+    <string name="settings_launcher_icon_lavender">Lavender</string>
+    <string name="settings_launcher_icon_pink">Pink</string>
+    <string name="settings_launcher_icon_peach">Peach</string>
+    <string name="settings_launcher_icon_sage">Sage</string>
 </resources>

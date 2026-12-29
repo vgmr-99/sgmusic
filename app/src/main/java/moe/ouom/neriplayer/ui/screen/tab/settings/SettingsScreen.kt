@@ -113,6 +113,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.audio.AudioEffectsSettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.EnforceNowPlayingBackgroundExclusion
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.NowPlayingBackgroundExclusionPort
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsLyricsAppearanceContent
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsLauncherIconCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationBackgroundCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationControlsCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHomeCard
@@ -608,6 +609,13 @@ internal fun SettingsScreen(
                                     homeStartAvailable = homeStartAvailable,
                                     state = otherState.homeCards,
                                     actions = homeActions,
+                                    highlightTargetId = settingsHighlightTargetId,
+                                    highlightPulse = settingsHighlightPulse,
+                                    onHighlightFinished = onSettingsHighlightFinished
+                                )
+                            }
+                            item(key = "${selectedPage.name}:card:2") {
+                                SettingsLauncherIconCard(
                                     highlightTargetId = settingsHighlightTargetId,
                                     highlightPulse = settingsHighlightPulse,
                                     onHighlightFinished = onSettingsHighlightFinished
