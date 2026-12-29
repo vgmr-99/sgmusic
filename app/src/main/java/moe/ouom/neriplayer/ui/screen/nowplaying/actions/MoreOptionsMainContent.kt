@@ -120,6 +120,7 @@ import moe.ouom.neriplayer.ui.viewmodel.album.resolveNeteaseAlbum
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.ui.share.shareSongShareCard
+import moe.ouom.neriplayer.ui.share.shareSongShareVideo
 import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
 import ui.feice.mochi.basic.MochiShareAction
 import ui.feice.mochi.basic.MochiSharePreview
@@ -536,6 +537,21 @@ private fun ShareSongAction(
         }
     }
 
+    fun shareVideoToOtherApps() {
+        coroutineScope.launch {
+            shareSongShareVideo(
+                context = context,
+                song = song,
+                coverUrl = coverUrl,
+                shareUrl = shareUrl
+            ).onFailure {
+                snackbarHostState.showNeriSnackbar(
+                    composeResources.getString(CoreCommonR.string.song_share_card_failed)
+                )
+            }
+        }
+    }
+
     fun shareToOtherApps() {
         coroutineScope.launch {
             shareSongShareCard(
@@ -571,6 +587,12 @@ private fun ShareSongAction(
                 }
             ),
             MochiShareAction(
+                id = "share_video",
+                label = stringResource(CoreCommonR.string.action_share_video),
+                icon = { tint -> Icon(Icons.Outlined.Share, contentDescription = null, tint = tint) },
+                onClick = { shareVideoToOtherApps() }
+            ),
+            MochiShareAction(
                 id = "copy_info",
                 label = stringResource(CoreCommonR.string.action_copy_song_info),
                 icon = { tint -> Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = tint) },
@@ -590,6 +612,12 @@ private fun ShareSongAction(
                 label = stringResource(CoreCommonR.string.action_system_share),
                 icon = { tint -> Icon(Icons.Outlined.Share, contentDescription = null, tint = tint) },
                 onClick = { shareToOtherApps() }
+            ),
+            MochiShareAction(
+                id = "share_video",
+                label = stringResource(CoreCommonR.string.action_share_video),
+                icon = { tint -> Icon(Icons.Outlined.Share, contentDescription = null, tint = tint) },
+                onClick = { shareVideoToOtherApps() }
             ),
             MochiShareAction(
                 id = "copy_info",
