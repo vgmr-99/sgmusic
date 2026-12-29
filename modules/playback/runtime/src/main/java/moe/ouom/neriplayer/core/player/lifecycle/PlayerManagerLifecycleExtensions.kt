@@ -88,6 +88,7 @@ import moe.ouom.neriplayer.core.player.playback.playbackFailureRecoveryOwner
 import moe.ouom.neriplayer.core.player.playback.clearAudioRouteMuteSuppression
 import moe.ouom.neriplayer.core.player.playback.playImpl
 import moe.ouom.neriplayer.core.player.playback.startProgressUpdates
+import moe.ouom.neriplayer.core.player.playback.SilenceSkipRuntimeState
 import moe.ouom.neriplayer.core.player.playback.suppressPlaybackForAudioRouteLoss
 import moe.ouom.neriplayer.core.player.playlist.PlayerFavoritesController
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
@@ -445,6 +446,7 @@ private fun PlayerManager.applyInitialPlaybackPreferences(
     playbackFadeInEnabled = initialPlaybackPreferences.playbackFadeIn
     playbackCrossfadeNextEnabled =
         initialPlaybackPreferences.playbackCrossfadeNext
+    SilenceSkipRuntimeState.enabled = initialPlaybackPreferences.playbackSilenceSkip
     playbackFadeInDurationMs =
         initialPlaybackPreferences.playbackFadeInDurationMs
     playbackFadeOutDurationMs =
@@ -1420,6 +1422,11 @@ private fun PlayerManager.observePlaybackSettings() {
     ioScope.launch {
         settingsRepo.playbackCrossfadeNextFlow.collect { enabled ->
             playbackCrossfadeNextEnabled = enabled
+        }
+    }
+    ioScope.launch {
+        settingsRepo.playbackSilenceSkipFlow.collect { enabled ->
+            SilenceSkipRuntimeState.enabled = enabled
         }
     }
     ioScope.launch {
