@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.lyrics.offset.MIN_LYRIC_DEFAULT_OFFSET_MS
 import moe.ouom.neriplayer.data.settings.lyrics.MAX_LYRIC_FONT_SCALE
 import moe.ouom.neriplayer.data.settings.lyrics.MIN_LYRIC_FONT_SCALE
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LyricBehaviorSheetState
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LyricCalibrationSheetState
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LyricFontSizeSheetState
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LyricTranslationToggleCopy
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.booleanToggleClick
@@ -122,5 +123,33 @@ class NowPlayingLyricSettingsSheetTest {
             { calls += "dismiss" }
         )()
         assertEquals(listOf("lyric:1.3", "translation:1.2", "dismiss"), calls)
+    }
+
+    @Test
+    fun `calibration state samples taps estimates and clears`() {
+        val state = LyricCalibrationSheetState()
+        val lines = listOf(6_000L, 10_000L, 14_000L)
+        assertFalse(state.canEstimate)
+        // 远离任何行首的点按不采样
+        assertFalse(state.recordTap(lines, tapPositionMs = 60_000L, effectiveOffsetMs = 1_000L))
+        assertEquals(0, state.sampleCount)
+        assertTrue(state.recordTap(lines, tapPositionMs = 4_700L, effectiveOffsetMs = 1_000L))
+        assertTrue(state.recordTap(lines, tapPositionMs = 8_700L, effectiveOffsetMs = 1_000L))
+        assertFalse(state.canEstimate)
+        assertTrue(state.recordTap(lines, tapPositionMs = 12_700L, effectiveOffsetMs = 1_000L))
+        assertTrue(state.canEstimate)
+        assertEquals(300L, state.estimate(currentUserOffsetMs = 0L, effectiveOffsetMs = 1_000L))
+        state.clear()
+        assertEquals(0, state.sampleCount)
+        assertEquals(null, state.estimate(currentUserOffsetMs = 0L, effectiveOffsetMs = 1_000L))
+    }
+
+    @Test
+    fun `applying an offset clamps to the manual range`() {
+        val state = LyricBehaviorSheetState(0L)
+        state.applyOffset(MAX_LYRIC_DEFAULT_OFFSET_MS + 1_000L)
+        assertEquals(MAX_LYRIC_DEFAULT_OFFSET_MS, state.currentOffset)
+        state.applyOffset(MIN_LYRIC_DEFAULT_OFFSET_MS - 1_000L)
+        assertEquals(MIN_LYRIC_DEFAULT_OFFSET_MS, state.currentOffset)
     }
 }

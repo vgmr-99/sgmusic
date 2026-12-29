@@ -2,7 +2,9 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -41,6 +44,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_AMLL_TTML_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_BILI_CC_SUBTITLE_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_CLOUD_MUSIC_LYRIC_OFFSET_MS
@@ -50,6 +54,10 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_QQ_MUSIC_LYRIC_OFF
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.lyrics.offset.LYRIC_DEFAULT_OFFSET_STEP_MS
 import moe.ouom.neriplayer.lyrics.offset.MAX_LYRIC_DEFAULT_OFFSET_MS
+import moe.ouom.neriplayer.lyrics.offset.LyricCalibrationSample
+import moe.ouom.neriplayer.lyrics.offset.MIN_LYRIC_CALIBRATION_SAMPLES
+import moe.ouom.neriplayer.lyrics.offset.estimateCalibratedUserLyricOffsetMs
+import moe.ouom.neriplayer.lyrics.offset.nearestCalibrationLineStartMs
 import moe.ouom.neriplayer.lyrics.offset.resolveEffectiveLyricOffsetMs
 import moe.ouom.neriplayer.data.settings.lyrics.MAX_LYRIC_FONT_SCALE
 import moe.ouom.neriplayer.lyrics.offset.MIN_LYRIC_DEFAULT_OFFSET_MS
@@ -184,6 +192,34 @@ internal class LyricBehaviorSheetState(initialOffset: Long) {
     fun setSliderValue(value: Float) {
         currentOffset = snapLyricOffset(value)
     }
+
+    fun applyOffset(value: Long) {
+        currentOffset = value.coerceIn(MIN_LYRIC_DEFAULT_OFFSET_MS, MAX_LYRIC_DEFAULT_OFFSET_MS)
+    }
+}
+
+/** 点按校准采样状态；样本只存内存，估计值经既有每首歌偏移通道持久化。 */
+internal class LyricCalibrationSheetState {
+    var samples by mutableStateOf<List<LyricCalibrationSample>>(emptyList())
+        private set
+
+    val sampleCount: Int get() = samples.size
+    val canEstimate: Boolean get() = samples.size >= MIN_LYRIC_CALIBRATION_SAMPLES
+
+    /** 记录一次点按；找不到邻近行首时返回 false 且不采样。 */
+    fun recordTap(lineStartsMs: List<Long>, tapPositionMs: Long, effectiveOffsetMs: Long): Boolean {
+        val lineStart = nearestCalibrationLineStartMs(lineStartsMs, tapPositionMs, effectiveOffsetMs)
+            ?: return false
+        samples = samples + LyricCalibrationSample(tapPositionMs, lineStart)
+        return true
+    }
+
+    fun estimate(currentUserOffsetMs: Long, effectiveOffsetMs: Long): Long? =
+        estimateCalibratedUserLyricOffsetMs(samples, currentUserOffsetMs, effectiveOffsetMs)
+
+    fun clear() {
+        samples = emptyList()
+    }
 }
 
 internal class LyricBehaviorActionOwner(
@@ -247,16 +283,36 @@ fun LyricBehaviorSheet(
     song: SongItem,
     hasTranslationLyrics: Boolean = true,
     hasPhoneticLyrics: Boolean,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    lyrics: List<LyricEntry> = emptyList()
 ) {
-    val offsetState = remember { LyricBehaviorSheetState(song.userLyricOffsetMs) }
-    LyricTranslationSettingLayer(song, offsetState, hasTranslationLyrics, hasPhoneticLyrics, onDismiss)
+    val offsetState = remember(song.stableKeyForCalibration()) {
+        LyricBehaviorSheetState(song.userLyricOffsetMs)
+    }
+    val calibrationState = remember(song.stableKeyForCalibration()) { LyricCalibrationSheetState() }
+    // 校准需要含平台默认值的有效偏移；指定歌词源时与播放页的解析可能差一个默认值，
+    // 采样中位数仍以当前显示为准，应用后可继续手动微调。
+    val effectiveOffsetMs = rememberNowPlayingLyricOffset(
+        repository = AppContainer.settingsRepo,
+        song = song.copy(userLyricOffsetMs = offsetState.currentOffset),
+        preferredSource = null,
+        isBiliCcSubtitleLyrics = PlayerManager.isBiliCcSubtitleLyricsActive(song)
+    )
+    LyricTranslationSettingLayer(
+        song, offsetState, calibrationState, lyrics, effectiveOffsetMs,
+        hasTranslationLyrics, hasPhoneticLyrics, onDismiss
+    )
 }
+
+private fun SongItem.stableKeyForCalibration(): String = "$id|$channelId|$audioId|$platformHash"
 
 @Composable
 private fun LyricTranslationSettingLayer(
     song: SongItem,
     offsetState: LyricBehaviorSheetState,
+    calibrationState: LyricCalibrationSheetState,
+    lyrics: List<LyricEntry>,
+    effectiveOffsetMs: Long,
     hasTranslationLyrics: Boolean,
     hasPhoneticLyrics: Boolean,
     onDismiss: () -> Unit
@@ -266,6 +322,9 @@ private fun LyricTranslationSettingLayer(
     LyricPhoneticSettingLayer(
         song,
         offsetState,
+        calibrationState,
+        lyrics,
+        effectiveOffsetMs,
         hasTranslationLyrics,
         hasPhoneticLyrics,
         showLyricTranslation,
@@ -277,6 +336,9 @@ private fun LyricTranslationSettingLayer(
 private fun LyricPhoneticSettingLayer(
     song: SongItem,
     offsetState: LyricBehaviorSheetState,
+    calibrationState: LyricCalibrationSheetState,
+    lyrics: List<LyricEntry>,
+    effectiveOffsetMs: Long,
     hasTranslationLyrics: Boolean,
     hasPhoneticLyrics: Boolean,
     showLyricTranslation: Boolean,
@@ -289,6 +351,9 @@ private fun LyricPhoneticSettingLayer(
     LyricBehaviorActionLayer(
         song,
         offsetState,
+        calibrationState,
+        lyrics,
+        effectiveOffsetMs,
         hasTranslationLyrics,
         hasPhoneticLyrics,
         showLyricTranslation,
@@ -301,6 +366,9 @@ private fun LyricPhoneticSettingLayer(
 private fun LyricBehaviorActionLayer(
     song: SongItem,
     offsetState: LyricBehaviorSheetState,
+    calibrationState: LyricCalibrationSheetState,
+    lyrics: List<LyricEntry>,
+    effectiveOffsetMs: Long,
     hasTranslationLyrics: Boolean,
     hasPhoneticLyrics: Boolean,
     showLyricTranslation: Boolean,
@@ -318,6 +386,9 @@ private fun LyricBehaviorActionLayer(
 
     LyricBehaviorContent(
         offsetState = offsetState,
+        calibrationState = calibrationState,
+        lyrics = lyrics,
+        effectiveOffsetMs = effectiveOffsetMs,
         hasTranslationLyrics = hasTranslationLyrics,
         hasPhoneticLyrics = hasPhoneticLyrics,
         showLyricTranslation = showLyricTranslation,
@@ -333,6 +404,9 @@ private fun LyricBehaviorActionLayer(
 @Composable
 internal fun LyricBehaviorContent(
     offsetState: LyricBehaviorSheetState,
+    calibrationState: LyricCalibrationSheetState = LyricCalibrationSheetState(),
+    lyrics: List<LyricEntry> = emptyList(),
+    effectiveOffsetMs: Long = 0L,
     hasTranslationLyrics: Boolean,
     hasPhoneticLyrics: Boolean,
     showLyricTranslation: Boolean,
@@ -377,6 +451,13 @@ internal fun LyricBehaviorContent(
         }
         LyricOffsetControls(
             state = offsetState,
+            onCommit = onOffsetCommit
+        )
+        LyricCalibrationControls(
+            calibrationState = calibrationState,
+            offsetState = offsetState,
+            lyrics = lyrics,
+            effectiveOffsetMs = effectiveOffsetMs,
             onCommit = onOffsetCommit
         )
         Spacer(Modifier.height(16.dp))
@@ -469,6 +550,58 @@ private fun LyricOffsetControls(state: LyricBehaviorSheetState, onCommit: () -> 
         valueRange = range.min.toFloat()..range.max.toFloat(),
         steps = range.steps
     )
+}
+
+@Composable
+private fun LyricCalibrationControls(
+    calibrationState: LyricCalibrationSheetState,
+    offsetState: LyricBehaviorSheetState,
+    lyrics: List<LyricEntry>,
+    effectiveOffsetMs: Long,
+    onCommit: () -> Unit
+) {
+    if (lyrics.isEmpty()) return
+    Spacer(Modifier.height(12.dp))
+    Text(
+        stringResource(CoreCommonR.string.lyrics_offset_calibration_title),
+        style = MaterialTheme.typography.titleSmall
+    )
+    Text(
+        stringResource(
+            CoreCommonR.string.lyrics_offset_calibration_hint,
+            calibrationState.sampleCount,
+            MIN_LYRIC_CALIBRATION_SAMPLES
+        ),
+        style = MaterialTheme.typography.bodySmall
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HapticTextButton(onClick = {
+            calibrationState.recordTap(
+                lineStartsMs = lyrics.map { it.startTimeMs },
+                tapPositionMs = PlayerManager.playbackPositionFlow.value,
+                effectiveOffsetMs = effectiveOffsetMs
+            )
+        }) {
+            Text(stringResource(CoreCommonR.string.lyrics_offset_calibration_tap))
+        }
+        HapticTextButton(
+            onClick = {
+                calibrationState.estimate(offsetState.currentOffset, effectiveOffsetMs)?.let { estimated ->
+                    offsetState.applyOffset(estimated)
+                    calibrationState.clear()
+                    onCommit()
+                }
+            },
+            enabled = calibrationState.canEstimate
+        ) {
+            Text(stringResource(CoreCommonR.string.lyrics_offset_calibration_apply))
+        }
+        if (calibrationState.sampleCount > 0) {
+            HapticTextButton(onClick = calibrationState::clear) {
+                Text(stringResource(CoreCommonR.string.lyrics_offset_calibration_clear))
+            }
+        }
+    }
 }
 
 @Composable

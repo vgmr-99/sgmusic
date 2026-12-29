@@ -83,4 +83,9 @@
     <string name="lyrics_match_source_lrclib">LRCLIB</string>
     <string name="lyrics_match_word_timed">逐词</string>
     <string name="lyrics_match_source_youtube_music">YouTube Music</string>
+    <string name="lyrics_offset_calibration_title">自动校准（点按采样）</string>
+    <string name="lyrics_offset_calibration_hint">播放中在每一行刚开唱时点按下方按钮，至少 %2$d 次后应用估计值（已采样 %1$d 次）。结果按当前歌曲保存，仍可用上方滑杆手动微调。</string>
+    <string name="lyrics_offset_calibration_tap">这一行刚开唱</string>
+    <string name="lyrics_offset_calibration_apply">应用估计值</string>
+    <string name="lyrics_offset_calibration_clear">清除采样</string>
 </resources>

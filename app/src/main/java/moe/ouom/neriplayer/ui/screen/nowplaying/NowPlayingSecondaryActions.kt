@@ -668,7 +668,7 @@ private fun MoreOptionsPages(
     MoreOptionsBiliCcSubtitlePage(targetState, actualSong, owner, biliClient)
     MoreOptionsSearchPage(targetState, viewModel, actualSong, offlineMode, owner)
     MoreOptionsLyricBehaviorPage(
-        targetState, originalSong, hasTranslationLyrics, hasPhoneticLyrics, owner
+        targetState, originalSong, displayedLyrics, hasTranslationLyrics, hasPhoneticLyrics, owner
     )
     MoreOptionsFontSizePage(
         targetState, currentLyricFontScale, currentTranslationFontScale,
@@ -979,17 +979,19 @@ private fun MoreOptionsSearchContent(
 private fun MoreOptionsLyricBehaviorPage(
     targetState: MoreOptionsPage,
     originalSong: SongItem,
+    displayedLyrics: List<LyricEntry>,
     hasTranslationLyrics: Boolean,
     hasPhoneticLyrics: Boolean,
     owner: MoreOptionsSheetOwner
 ) {
     if (targetState != MoreOptionsPage.LYRIC_BEHAVIOR) return
-    MoreOptionsLyricBehaviorContent(originalSong, hasTranslationLyrics, hasPhoneticLyrics, owner)
+    MoreOptionsLyricBehaviorContent(originalSong, displayedLyrics, hasTranslationLyrics, hasPhoneticLyrics, owner)
 }
 
 @Composable
 private fun MoreOptionsLyricBehaviorContent(
     originalSong: SongItem,
+    displayedLyrics: List<LyricEntry>,
     hasTranslationLyrics: Boolean,
     hasPhoneticLyrics: Boolean,
     owner: MoreOptionsSheetOwner
@@ -998,7 +1000,8 @@ private fun MoreOptionsLyricBehaviorContent(
         song = originalSong,
         hasTranslationLyrics = hasTranslationLyrics,
         hasPhoneticLyrics = hasPhoneticLyrics,
-        onDismiss = owner.onBack
+        onDismiss = owner.onBack,
+        lyrics = displayedLyrics
     )
 }
 

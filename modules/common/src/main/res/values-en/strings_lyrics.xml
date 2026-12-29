@@ -83,4 +83,9 @@
     <string name="lyrics_match_source_lrclib">LRCLIB</string>
     <string name="lyrics_match_word_timed">Word-timed</string>
     <string name="lyrics_match_source_youtube_music">YouTube Music</string>
+    <string name="lyrics_offset_calibration_title">Auto-calibrate (tap sampling)</string>
+    <string name="lyrics_offset_calibration_hint">While playing, tap the button the moment each line starts singing. Apply the estimate after at least %2$d taps (%1$d sampled). Saved for this song; fine-tune with the slider above.</string>
+    <string name="lyrics_offset_calibration_tap">This line just started</string>
+    <string name="lyrics_offset_calibration_apply">Apply estimate</string>
+    <string name="lyrics_offset_calibration_clear">Clear samples</string>
 </resources>
