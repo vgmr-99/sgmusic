@@ -100,6 +100,10 @@
     <string name="settings_playback_crossfade_next_desc">Fade between tracks when moving to the next song</string>
     <string name="settings_playback_silence_skip">Skip Silence</string>
     <string name="settings_playback_silence_skip_desc">Shorten long silence at the start, middle and end of tracks; off for live and short tracks</string>
+    <string name="settings_crossmix">Crossmix DJ Transition</string>
+    <string name="settings_crossmix_desc">Start the next track early and truly overlap-mix it with the current outro (sequential playback, prefetched or local tracks)</string>
+    <string name="settings_crossmix_overlap">Overlap Duration</string>
+    <string name="settings_crossmix_overlap_desc">Seconds the two tracks overlap</string>
     <string name="settings_playback_sleep_timer_finish_current_on_expiry">Finish current song when timer expires</string>
     <string name="settings_playback_sleep_timer_finish_current_on_expiry_desc">When enabled, finish the current song before stopping after the countdown ends</string>
     <string name="settings_playback_crossfade_in_duration">Next Track Fade-in Duration</string>

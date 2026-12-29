@@ -1433,6 +1433,21 @@ private fun PlayerManager.observePlaybackSettings() {
         }
     }
     ioScope.launch {
+        settingsRepo.crossmixEnabledFlow.collect { enabled ->
+            moe.ouom.neriplayer.core.player.crossmix.CrossmixRuntimeState.enabled = enabled
+            if (!enabled) {
+                moe.ouom.neriplayer.core.player.crossmix.CrossmixController
+                    .cancel("disabled")
+            }
+        }
+    }
+    ioScope.launch {
+        settingsRepo.crossmixOverlapMsFlow.collect { overlapMs ->
+            moe.ouom.neriplayer.core.player.crossmix.CrossmixRuntimeState.overlapMs =
+                overlapMs
+        }
+    }
+    ioScope.launch {
         settingsRepo.playbackFadeInDurationMsFlow.collect { duration ->
             playbackFadeInDurationMs = duration.coerceAtLeast(0L)
         }

@@ -138,6 +138,12 @@ internal fun SettingsPlaybackSection(
     val biliSponsorBlockEnabled by autoSettingsRepository.biliSponsorBlockEnabledFlow.collectAsState(
         initial = false
     )
+    val crossmixEnabled by autoSettingsRepository.crossmixEnabledFlow.collectAsState(
+        initial = false
+    )
+    val crossmixOverlapMs by autoSettingsRepository.crossmixOverlapMsFlow.collectAsState(
+        initial = 6_000L
+    )
     fun shouldShowCard(index: Int): Boolean = cardIndex == null || cardIndex == index
 
     if (showHeader) {
@@ -538,6 +544,45 @@ internal fun SettingsPlaybackSection(
                     highlightPulse = highlightPulse,
                     onHighlightFinished = onHighlightFinished
                 )
+
+                PlaybackSwitchItem(
+                    setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.CROSSMIX_ENABLED),
+                    checked = crossmixEnabled,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Outlined.GraphicEq,
+                            contentDescription = stringResource(CoreCommonR.string.settings_crossmix),
+                            modifier = Modifier.size(24.dp),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    onToggle = {
+                        scope.launch { autoSettingsRepository.setCrossmixEnabled(!crossmixEnabled) }
+                    },
+                    onCheckedChange = { enabled ->
+                        scope.launch { autoSettingsRepository.setCrossmixEnabled(enabled) }
+                    },
+                    highlightTargetId = highlightTargetId,
+                    highlightPulse = highlightPulse,
+                    onHighlightFinished = onHighlightFinished
+                )
+
+                LazyAnimatedVisibility(visible = crossmixEnabled) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                    ) {
+                        CrossmixOverlapSliderListItem(
+                            overlapMs = crossmixOverlapMs,
+                            onOverlapChange = { overlapMs ->
+                                scope.launch {
+                                    autoSettingsRepository.setCrossmixOverlapMs(overlapMs)
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -677,6 +722,47 @@ private fun PlaybackSwitchItem(
 }
 
 @Composable
+@Composable
+private fun CrossmixOverlapSliderListItem(
+    overlapMs: Long,
+    onOverlapChange: (Long) -> Unit
+) {
+    val overlapSeconds = (overlapMs / 1000f).coerceIn(2f, 12f)
+    var pendingSeconds by remember { mutableFloatStateOf(overlapSeconds) }
+    LaunchedEffect(overlapMs) {
+        if ((pendingSeconds - overlapSeconds).absoluteValue > 0.01f) {
+            pendingSeconds = overlapSeconds
+        }
+    }
+    ListItem(
+        headlineContent = {
+            Text(stringResource(CoreCommonR.string.settings_crossmix_overlap))
+        },
+        supportingContent = {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(
+                        CoreCommonR.string.settings_playback_fade_duration_value,
+                        pendingSeconds
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                MiuixSettingsSlider(
+                    value = pendingSeconds,
+                    onValueChange = { pendingSeconds = it },
+                    onValueChangeFinished = {
+                        onOverlapChange((pendingSeconds * 1000f).roundToLong())
+                    },
+                    valueRange = 2f..12f,
+                    steps = 19
+                )
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    )
+}
+
 private fun DurationSliderListItem(
     title: String,
     durationMs: Long,

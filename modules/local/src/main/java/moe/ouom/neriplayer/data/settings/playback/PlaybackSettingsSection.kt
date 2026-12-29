@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.ksp.annotations.AutoSettingIcon
 import moe.ouom.neriplayer.ksp.annotations.SettingAccessMode
 import moe.ouom.neriplayer.ksp.annotations.SettingUiType
 import moe.ouom.neriplayer.ksp.annotations.SettingValueType
+import moe.ouom.neriplayer.ksp.annotations.autoLongSetting
 import moe.ouom.neriplayer.ksp.annotations.autoSetting
 import moe.ouom.neriplayer.ksp.annotations.autoStringSetting
 import moe.ouom.neriplayer.ksp.annotations.autoSwitchSetting
@@ -67,6 +68,29 @@ abstract class PlaybackSettingsSection protected constructor() {
     val playbackSilenceSkip = autoSetting(
         titleRes = CoreCommonR.string.settings_playback_silence_skip,
         descriptionRes = CoreCommonR.string.settings_playback_silence_skip_desc
+    )
+
+    @AutoSetting(order = 23)
+    val crossmixEnabled = autoSwitchSetting(
+        key = "crossmix_enabled",
+        defaultValue = false,
+        titleRes = CoreCommonR.string.settings_crossmix,
+        descriptionRes = CoreCommonR.string.settings_crossmix_desc,
+        icon = AutoSettingIcon.AutoAwesome
+    )
+
+    @AutoSetting(
+        key = "crossmix_overlap_ms",
+        type = SettingValueType.Long,
+        defaultLong = 6_000L,
+        order = 24,
+        ui = SettingUiType.Custom
+    )
+    val crossmixOverlapMs = autoLongSetting(
+        key = "crossmix_overlap_ms",
+        defaultValue = 6_000L,
+        titleRes = CoreCommonR.string.settings_crossmix_overlap,
+        descriptionRes = CoreCommonR.string.settings_crossmix_overlap_desc
     )
 
     @AutoSetting(

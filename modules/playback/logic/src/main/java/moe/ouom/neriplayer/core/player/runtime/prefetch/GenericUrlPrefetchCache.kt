@@ -52,6 +52,12 @@ class GenericUrlPrefetchCache(
         return false
     }
 
+    /** 不消费地查看预取结果（Crossmix 副播放器提前起歌用，正式切歌仍走 consume）。 */
+    fun peek(key: String, nowMs: Long): SongUrlResult.Success? {
+        val entry = entries[key] ?: return null
+        return entry.result.takeIf { nowMs < entry.expiresAtMs }
+    }
+
     fun consume(key: String, nowMs: Long): SongUrlResult.Success? {
         val entry = entries.remove(key) ?: return null
         return entry.result.takeIf { nowMs < entry.expiresAtMs }

@@ -167,6 +167,7 @@ internal fun AutoSettingInfo.searchTargetId(): String {
         "playback_fade_out_duration_ms" -> "playback_fade_in"
         "playback_crossfade_in_duration_ms",
         "playback_crossfade_out_duration_ms" -> "playback_crossfade_next"
+        "crossmix_overlap_ms" -> "crossmix_enabled"
         "enhanced_advanced_blur_radius_dp" -> "advanced_blur_enabled"
         "advanced_blur_quality" -> "advanced_blur_enabled"
         "liquid_glass_enabled" -> "advanced_blur_enabled"
@@ -291,6 +292,7 @@ private fun playbackCardIndex(targetId: String): Int {
         "setting:preempt_audio_focus" -> 1
         "setting:playback_fade_in" -> 2
         "setting:playback_crossfade_next",
+        "setting:crossmix_enabled",
         "setting:playback_silence_skip" -> 3
         else -> 0
     }
@@ -1161,6 +1163,7 @@ private val SettingSearchAliases = mapOf(
     "playback_fade_in" to listOf("fade", "fade in", "fade out", "danru", "danchu", "drdc"),
     "playback_crossfade_next" to listOf("crossfade", "next fade", "qiege", "xiayishou", "drdc"),
     "playback_silence_skip" to listOf("silence", "skip silence", "jingyin", "tiaoguo jingyin"),
+    "crossmix_enabled" to listOf("crossmix", "dj", "overlap", "hun yin", "guodu", "混音", "过渡"),
     "playback_sleep_timer_finish_current_on_expiry" to listOf("sleep timer", "timer", "dingshi"),
     "playback_fade_in_duration_ms" to listOf("fade duration", "danru shichang"),
     "playback_fade_out_duration_ms" to listOf("fade duration", "danchu shichang"),

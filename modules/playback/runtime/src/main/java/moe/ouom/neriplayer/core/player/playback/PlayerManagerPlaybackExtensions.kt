@@ -1758,6 +1758,8 @@ private fun PlayerManager.publishProgressPosition(positionMs: Long) {
     reportRuntimeProgressIfAdvanced()
     val durationMs = readProgressDuration()
     applySilenceSkipIfNeeded(durationMs); if (applyProgressAutoSkipIfNeeded(positionMs, durationMs)) return
+    moe.ouom.neriplayer.core.player.crossmix.CrossmixController
+        .onProgressTick(positionMs, durationMs)
     updateLyriconProgressIfEnabled(positionMs, durationMs)
     updateExternalBluetoothLyricLine(positionMs)
     maybePersistPlaybackProgress(positionMs)

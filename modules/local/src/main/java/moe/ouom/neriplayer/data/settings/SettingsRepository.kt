@@ -705,6 +705,12 @@ class SettingsRepository(private val context: Context) {
     val playbackSilenceSkipFlow: Flow<Boolean> =
         dataStoreSettingFlow { it[SettingsKeys.PLAYBACK_SILENCE_SKIP] ?: false }
 
+    val crossmixEnabledFlow: Flow<Boolean> =
+        autoSettingsRepository.crossmixEnabledFlow
+
+    val crossmixOverlapMsFlow: Flow<Long> =
+        autoSettingsRepository.crossmixOverlapMsFlow
+
     val sleepTimerFinishCurrentOnExpiryFlow: Flow<Boolean> =
         dataStoreSettingFlow {
             it[SettingsKeys.PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY] ?: false
