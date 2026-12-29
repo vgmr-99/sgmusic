@@ -264,7 +264,8 @@ private fun lyricsCardIndex(targetId: String): Int {
     return when (targetId) {
         "setting:floating_lyrics_enabled" -> 0
         "setting:prefer_word_timed_lyrics",
-        "setting:default_lyric_source" -> 1
+        "setting:default_lyric_source",
+        "setting:lyric_provider_order" -> 1
         "setting:car_bluetooth_lyric_lead_ms",
         "setting:car_ucar_lyrics_enabled",
         "setting:external_bluetooth_lyrics_enabled",

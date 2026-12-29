@@ -134,6 +134,11 @@
     <string name="settings_lyric_source_lrclib_desc">Prefer LRCLIB lyrics; line-level timing only</string>
     <string name="settings_lyric_source_amll_ttml">AMLL TTML</string>
     <string name="settings_lyric_source_amll_ttml_desc">Prefer AMLL TTML lyrics; best word-timing quality</string>
+    <string name="settings_lyric_provider_order">Lyric Source Order</string>
+    <string name="settings_lyric_provider_order_desc">Reorder lyric sources and turn them on or off; disabled sources are skipped. Local and platform lyrics are unaffected</string>
+    <string name="settings_lyric_provider_order_hint">Sources are tried top to bottom. After reordering, a missed default source falls through to the remaining enabled sources in this order.</string>
+    <string name="settings_lyric_provider_move_up">Move %s up</string>
+    <string name="settings_lyric_provider_move_down">Move %s down</string>
     <string name="settings_keep_last_playback_progress">Keep Last Playback Progress</string>
     <string name="settings_keep_last_playback_progress_desc">Remember the current song position after restarting the app</string>
     <string name="settings_remember_long_form_playback_progress">Remember Long Video Progress</string>

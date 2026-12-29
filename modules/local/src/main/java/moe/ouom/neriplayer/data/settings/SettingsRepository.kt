@@ -59,8 +59,10 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STY
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
+import moe.ouom.neriplayer.data.model.settings.lyrics.LyricProviderOrder
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
+import moe.ouom.neriplayer.data.settings.lyrics.LyricProviderOrderPolicy
 import moe.ouom.neriplayer.data.settings.lyrics.LyricSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeFloatingLyricsPosition
 import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeFloatingLyricsMaxWidthDp
@@ -451,6 +453,10 @@ class SettingsRepository(private val context: Context) {
     val defaultLyricSourceFlow: Flow<LyricSourcePreference> =
         settingFlow(AutoSettingsSchema.lyricSource.defaultLyricSource)
             .map(LyricSourcePreferencePolicy::fromStorage)
+
+    val lyricProviderOrderFlow: Flow<LyricProviderOrder> =
+        settingFlow(AutoSettingsSchema.lyricSource.lyricProviderOrder)
+            .map(LyricProviderOrderPolicy::decode)
 
     val biliCcSubtitleLyricsEnabledFlow: Flow<Boolean> =
         settingFlow(AutoSettingsSchema.lyricSource.biliCcSubtitleLyricsEnabled)
@@ -982,6 +988,13 @@ class SettingsRepository(private val context: Context) {
         setSetting(
             setting = AutoSettingsSchema.lyricSource.defaultLyricSource,
             value = source.storageValue
+        )
+    }
+
+    suspend fun setLyricProviderOrder(order: LyricProviderOrder) {
+        setSetting(
+            setting = AutoSettingsSchema.lyricSource.lyricProviderOrder,
+            value = LyricProviderOrderPolicy.encode(order)
         )
     }
 

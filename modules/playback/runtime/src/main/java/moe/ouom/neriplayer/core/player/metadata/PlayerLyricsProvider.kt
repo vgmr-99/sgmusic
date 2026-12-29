@@ -473,7 +473,7 @@ object PlayerLyricsProvider {
             append('|')
             append(song.durationMs)
             append("|sources=")
-            append(automaticYouTubeExternalLyricSourceOrder.joinToString(",") { it.name })
+            append(currentLyricProviderOrder().externalMatchSources().joinToString(",") { it.name })
         }
     }
 
@@ -568,6 +568,8 @@ object PlayerLyricsProvider {
     ): List<LyricEntry> {
         // 时长 / 歌名 / 歌手缺一不可：匹配判定要用它们做一致性校验
         if (song.durationMs <= 0L || song.name.isBlank() || song.artist.isBlank()) return emptyList()
+        val sourceOrder = currentLyricProviderOrder().externalMatchSources()
+        if (sourceOrder.isEmpty()) return emptyList()
         val cacheKey = buildExternalLyricsCacheKey(song)
         externalLyricsCache.get(cacheKey)?.let { cached ->
             NPLogger.d("NERI-PlayerManager", "Using cached external lyrics for '${song.name}'")
@@ -582,14 +584,15 @@ object PlayerLyricsProvider {
             albumName = song.album,
             durationMs = song.durationMs,
             preferWordTimed = preferWordTimedLyrics,
-            sources = automaticExternalLyricSources
+            sources = sourceOrder.toSet()
         )
         val matched = try {
             loadFirstUsableAutomaticExternalLyrics(
                 request = request,
                 expectedDurationMs = song.durationMs,
                 expectedTitle = song.name,
-                expectedArtist = song.artist
+                expectedArtist = song.artist,
+                sourceOrder = sourceOrder
             ) { source ->
                 editableLyricsMatcher.matchHighConfidenceLyricsForSource(request, source)
             }
@@ -620,6 +623,11 @@ object PlayerLyricsProvider {
         append(song.artist.trim())
         append('|')
         append(song.durationMs)
+        append('|')
+        append(
+            currentLyricProviderOrder().externalMatchSources()
+                .joinToString(",") { it.name }
+        )
     }
 
     private fun logNeteaseLyricLoadFailure(operation: String, error: Exception) {
@@ -1248,6 +1256,7 @@ object PlayerLyricsProvider {
             )
             if (embedded.isNotEmpty()) return@withContext embedded
             if (amllLyricsEnabled && preferWordTimedLyrics &&
+                currentLyricProviderOrder().isEnabled(LyricSourcePreference.AmllTtml) &&
                 resolveStoredLyricText(song.matchedLyric, song.originalLyric) == null
             ) {
                 val cachedAmll = amllLyricsCache.get(
@@ -1444,7 +1453,8 @@ object PlayerLyricsProvider {
                     biliCcLyricsLoaded = biliCcLyricsLoaded,
                     preferWordTimedLyrics = preferWordTimedLyrics,
                     platformLyrics = exactLyrics,
-                    amllLyricsEnabled = amllLyricsEnabled
+                    amllLyricsEnabled = amllLyricsEnabled &&
+                        currentLyricProviderOrder().isEnabled(LyricSourcePreference.AmllTtml)
                 )
             ) {
                 amllLyricsCache.remove(PlayerAmllLyricsSource.buildCacheKey(song, requireDurationMatch = false))
@@ -1601,14 +1611,44 @@ object PlayerLyricsProvider {
         preferWordTimed: Boolean
     ): PreferredLyricSourceResult? {
         if (!shouldTryPreferredLyricSource(song, preference)) return null
-        val cacheKey = preferredLyricSourceCacheKey(song, preference, preferWordTimed)
-        return withLyricsCacheReadLock { preferredLyricSourceCache.get(cacheKey) }
+        val chain = currentLyricProviderOrder().preferredChain(preference)
+        return withLyricsCacheReadLock {
+            chain.firstNotNullOfOrNull { source ->
+                preferredLyricSourceCache.get(
+                    preferredLyricSourceCacheKey(song, source, preferWordTimed)
+                )
+            }
+        }
     }
 
     /**
-     * 非本地曲目先尝试用户指定的歌词源，失败后保留原有歌词回退路径
+     * 非本地曲目先尝试用户指定的歌词源，失败后保留原有歌词回退路径。
+     * 用户调整过提供方顺序/开关后，指定源未命中时按配置顺序继续尝试其余已启用源；
+     * 未调整过时只尝试指定源本身，与历史行为一致。
      */
     internal suspend fun tryGetPreferredLyricSourceResult(
+        song: SongItem,
+        preference: LyricSourcePreference,
+        preferWordTimed: Boolean,
+        editableLyricsMatcher: EditableLyricsMatcher,
+        neteaseClient: NeteaseClient,
+        neteaseLyricsCache: LruCache<Long, NeteaseLyricsCacheEntry>
+    ): PreferredLyricSourceResult? {
+        if (!shouldTryPreferredLyricSource(song, preference)) return null
+        val chain = currentLyricProviderOrder().preferredChain(preference)
+        return firstLyricProviderResult(chain) { source ->
+            tryGetSinglePreferredLyricSourceResult(
+                song = song,
+                preference = source,
+                preferWordTimed = preferWordTimed,
+                editableLyricsMatcher = editableLyricsMatcher,
+                neteaseClient = neteaseClient,
+                neteaseLyricsCache = neteaseLyricsCache
+            )
+        }
+    }
+
+    private suspend fun tryGetSinglePreferredLyricSourceResult(
         song: SongItem,
         preference: LyricSourcePreference,
         preferWordTimed: Boolean,
@@ -1752,7 +1792,11 @@ object PlayerLyricsProvider {
                     return@withContext externalLyrics.lyrics
                 }
 
-                val lrcLibResult = try {
+                val lrcLibResult = if (
+                    !currentLyricProviderOrder().isEnabled(LyricSourcePreference.LrcLib)
+                ) {
+                    null
+                } else try {
                     val durationSeconds = song.durationMs / 1_000L
                     lrcLibClient.getLyrics(
                         trackName = song.name,
@@ -1968,6 +2012,8 @@ object PlayerLyricsProvider {
                 )
                 return cachedMatch
             }
+        val sourceOrder = currentLyricProviderOrder().externalMatchSources()
+        if (sourceOrder.isEmpty()) return null
         val request = EditableLyricMatchRequest(
             keyword = listOf(song.name, song.artist)
                 .filter { it.isNotBlank() }
@@ -1977,13 +2023,14 @@ object PlayerLyricsProvider {
             albumName = song.album,
             durationMs = song.durationMs,
             preferWordTimed = preferWordTimedLyrics,
-            sources = automaticYouTubeExternalLyricSources
+            sources = sourceOrder.toSet()
         )
         val resolvedLyrics = loadFirstUsableAutomaticExternalLyrics(
             request = request,
             expectedDurationMs = song.durationMs,
             expectedTitle = song.name,
-            expectedArtist = song.artist
+            expectedArtist = song.artist,
+            sourceOrder = sourceOrder
         ) { source ->
             editableLyricsMatcher.matchHighConfidenceLyricsForSource(request, source)
         }
@@ -2003,9 +2050,10 @@ object PlayerLyricsProvider {
         expectedDurationMs: Long,
         expectedTitle: String,
         expectedArtist: String,
+        sourceOrder: List<EditableLyricMatchSource> = automaticYouTubeExternalLyricSourceOrder,
         sourceLoader: suspend (EditableLyricMatchSource) -> List<RankedEditableLyricMatch>
     ): DurationMatchedExternalLyrics? {
-        for (source in automaticYouTubeExternalLyricSourceOrder) {
+        for (source in sourceOrder) {
             if (source !in request.sources) continue
             val matches = try {
                 sourceLoader(source)
@@ -2178,15 +2226,7 @@ private val automaticYouTubeExternalLyricSourceOrder = listOf(
     EditableLyricMatchSource.LRCLIB
 )
 
-private val automaticYouTubeExternalLyricSources = automaticYouTubeExternalLyricSourceOrder.toSet()
-
-/**
- * 多源高置信匹配用的来源集合。
- *
- * 与 YT Music 的外部歌词同一套顺序（酷狗 → 网易云 → QQ → LrcLib）：
- * 酷狗歌词最全且带逐字，网易云覆盖最广，QQ 补冷门，LrcLib 兜底。
- */
-private val automaticExternalLyricSources = automaticYouTubeExternalLyricSourceOrder.toSet()
+/** 历史默认尝试顺序（酷狗 → 网易云 → QQ → LrcLib），也是提供方顺序的默认值。 */
 
 private fun automaticExternalLyricMatchComparator(): Comparator<RankedEditableLyricMatch> {
     return compareByDescending<RankedEditableLyricMatch> {

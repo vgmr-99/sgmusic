@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.platform.lyrics.repository.EditableLyricsMatcher
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 
@@ -21,6 +22,10 @@ internal suspend fun loadNeteaseRomanizedFallback(
     matchedNeteaseSongId: Long? = null
 ): List<LyricEntry> {
     if (song.lyricSyncEdited == true && song.matchedRomanizedLyric != null) return emptyList()
+    // 用户在提供方顺序里关闭网易云后，音译回退也不再使用它
+    if (!currentLyricProviderOrder().isEnabled(LyricSourcePreference.CloudMusic)) {
+        return emptyList()
+    }
     (matchedNeteaseSongId ?: resolveKnownNeteaseLyricSongId(song))?.let { songId ->
         return PlayerLyricsProvider.getNeteaseRomanizedLyrics(songId, neteaseClient, neteaseLyricsCache)
     }

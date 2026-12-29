@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.data.model.playback.normalizePlaybackSpeed
 import moe.ouom.neriplayer.data.model.playback.normalizePlaybackVolumeBalance
 import moe.ouom.neriplayer.data.settings.playback.PlaybackServiceIdleShutdownPreference
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
+import moe.ouom.neriplayer.data.settings.lyrics.LyricProviderOrderPolicy
 import moe.ouom.neriplayer.data.settings.lyrics.LyricSourcePreferencePolicy
 import moe.ouom.neriplayer.data.settings.SettingsKeys
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
@@ -188,6 +189,9 @@ internal class ConfigSettingsSanitizer(private val context: Context) {
         }
         sanitizeStringValue(strings, SettingsKeys.DEFAULT_LYRIC_SOURCE.name, onAdjusted) {
             LyricSourcePreferencePolicy.normalize(it)
+        }
+        sanitizeStringValue(strings, SettingsKeys.LYRIC_PROVIDER_ORDER.name, onAdjusted) {
+            LyricProviderOrderPolicy.normalize(it)
         }
         sanitizeStringValue(strings, SettingsKeys.BILI_AUDIO_QUALITY.name, onAdjusted) {
             normalizeChoice(it, BILI_AUDIO_QUALITY_VALUES, DEFAULT_BILI_AUDIO_QUALITY)

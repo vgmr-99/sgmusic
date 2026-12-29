@@ -1271,6 +1271,16 @@ private fun PlayerManager.observePlaybackSettings() {
         }
     }
     ioScope.launch {
+        settingsRepo.lyricProviderOrderFlow.collect { order ->
+            val changed = PlayerLyricsPreferences.lyricProviderOrder != order
+            PlayerLyricsPreferences.lyricProviderOrder = order
+            if (changed) {
+                evictLyricCachesForSourcePreferenceChange()
+                syncExternalBluetoothLyrics(_currentSongFlow.value)
+            }
+        }
+    }
+    ioScope.launch {
         settingsRepo.defaultLyricSourceFlow.collect { source ->
             val changed = defaultLyricSource != source
             defaultLyricSource = source

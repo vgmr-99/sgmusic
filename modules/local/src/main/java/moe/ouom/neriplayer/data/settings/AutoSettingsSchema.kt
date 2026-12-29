@@ -29,10 +29,12 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_BILI_CC_SUBTITLE_L
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_CLOUD_MUSIC_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_KUGOU_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LRCLIB_LYRIC_OFFSET_MS
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_PROVIDER_ORDER
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_SOURCE
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_QQ_MUSIC_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_CENTER
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_SHADOW
+import moe.ouom.neriplayer.data.settings.lyrics.LyricProviderOrderPolicy
 import moe.ouom.neriplayer.data.settings.lyrics.LyricSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_BILI_AUDIO_QUALITY
 import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_NETEASE_AUDIO_QUALITY
@@ -1364,6 +1366,22 @@ object AutoSettingsSchema {
             defaultValue = DEFAULT_LYRIC_SOURCE,
             titleRes = CoreCommonR.string.settings_default_lyric_source,
             descriptionRes = CoreCommonR.string.settings_default_lyric_source_desc,
+            icon = AutoSettingIcon.LibraryMusic
+        )
+
+        @AutoSetting(
+            key = "lyric_provider_order",
+            type = SettingValueType.String,
+            defaultString = DEFAULT_LYRIC_PROVIDER_ORDER,
+            order = 15,
+            ui = SettingUiType.Custom,
+            normalizer = LyricProviderOrderPolicy::class
+        )
+        val lyricProviderOrder = autoStringSetting(
+            key = "lyric_provider_order",
+            defaultValue = DEFAULT_LYRIC_PROVIDER_ORDER,
+            titleRes = CoreCommonR.string.settings_lyric_provider_order,
+            descriptionRes = CoreCommonR.string.settings_lyric_provider_order_desc,
             icon = AutoSettingIcon.LibraryMusic
         )
 

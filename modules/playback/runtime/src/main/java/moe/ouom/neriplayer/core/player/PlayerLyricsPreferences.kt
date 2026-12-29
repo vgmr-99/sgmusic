@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player
 
+import moe.ouom.neriplayer.data.model.settings.lyrics.LyricProviderOrder
+
 /**
  * 歌词相关的运行时开关。
  *
@@ -13,4 +15,11 @@ internal object PlayerLyricsPreferences {
      */
     @Volatile
     var mergeLyricsAcrossSources: Boolean = false
+
+    /**
+     * 用户配置的歌词提供方顺序与启停。默认与历史行为一致，
+     * 由设置流在启动后同步进来，变化时清空歌词缓存。
+     */
+    @Volatile
+    var lyricProviderOrder: LyricProviderOrder = LyricProviderOrder.DEFAULT
 }

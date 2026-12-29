@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.data.model.settings.lyrics.LyricProviderOrder
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
@@ -62,10 +63,19 @@ internal fun SettingsLyricSourceSection(
     val defaultLyricSource by repository.defaultLyricSourceFlow.collectAsState(
         initial = LyricSourcePreference.Automatic
     )
+    val lyricProviderOrder by repository.lyricProviderOrderFlow.collectAsState(
+        initial = LyricProviderOrder.DEFAULT
+    )
     val mergeLyricsAcrossSources by repository.mergeLyricsAcrossSourcesFlow.collectAsState(
         initial = false
     )
     var showSourceDialog by remember { mutableStateOf(false) }
+    var showProviderOrderDialog by remember { mutableStateOf(false) }
+    val providerOrderLabels = mutableListOf<String>()
+    for (source in lyricProviderOrder.enabledSources()) {
+        providerOrderLabels += stringResource(lyricSourcePreferenceLabel(source))
+    }
+    val providerOrderSummary = providerOrderLabels.joinToString(" \u2192 ")
 
     AutoSettingSpecListItem(
         setting = AutoSettingsSchema.lyricSource.preferWordTimedLyrics,
@@ -126,12 +136,38 @@ internal fun SettingsLyricSourceSection(
         onClick = { showSourceDialog = true }
     )
 
+    AutoSettingSpecListItem(
+        setting = AutoSettingsSchema.lyricSource.lyricProviderOrder,
+        supportingContent = { Text(providerOrderSummary) },
+        trailingContent = {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        highlightTargetId = highlightTargetId,
+        highlightPulse = highlightPulse,
+        onHighlightFinished = onHighlightFinished,
+        onClick = { showProviderOrderDialog = true }
+    )
+
     SettingsBiliCcSubtitleGroup(
         repository = repository,
         highlightTargetId = highlightTargetId,
         highlightPulse = highlightPulse,
         onHighlightFinished = onHighlightFinished
     )
+
+    if (showProviderOrderDialog) {
+        SettingsLyricProviderOrderDialog(
+            order = lyricProviderOrder,
+            onOrderChange = { order ->
+                scope.launch { repository.setLyricProviderOrder(order) }
+            },
+            onDismissRequest = { showProviderOrderDialog = false }
+        )
+    }
 
     if (!showSourceDialog) return
 

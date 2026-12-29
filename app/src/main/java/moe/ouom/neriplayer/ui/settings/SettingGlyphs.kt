@@ -194,6 +194,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "lyric_blur_amount" -> g(Icons.Rounded.BlurLinear, Violet)
     "prefer_word_timed_lyrics" -> g(Icons.Rounded.Timer, Orange)
     "default_lyric_source" -> g(Icons.Rounded.Source, Teal)
+    "lyric_provider_order" -> g(Icons.Rounded.Source, Teal)
     "car_bluetooth_lyric_lead_ms" -> g(Icons.Rounded.DirectionsCar, Indigo)
     "cloud_music_lyric_default_offset_ms" -> g(Icons.Rounded.Cloud, Red)
     "qq_music_lyric_default_offset_ms" -> g(Icons.Rounded.MusicNote, Green)

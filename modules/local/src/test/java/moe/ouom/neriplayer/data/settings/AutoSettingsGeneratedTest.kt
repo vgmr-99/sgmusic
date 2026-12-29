@@ -69,6 +69,20 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun lyricProviderOrderIsRegisteredAsCustomStringSetting() {
+        val setting = AutoSettingsSchema.lyricSource.lyricProviderOrder
+        val metadata = AutoSettingsMetadata.setting("lyric_provider_order")
+        assertEquals(
+            "kugou:1,cloud_music:1,qq_music:1,lrclib:1,amll_ttml:1",
+            setting.defaultValue
+        )
+        assertEquals(SettingValueType.String, metadata?.valueType)
+        assertEquals(SettingUiType.Custom, metadata?.ui)
+        assertEquals(AutoSettingsSections.lyricSource, metadata?.section)
+        assertTrue(AutoSettingsBackupKeys.stringKeys.any { it.name == "lyric_provider_order" })
+    }
+
+    @Test
     fun homeStyleIsRegisteredAsCustomStringSetting() {
         val setting = AutoSettingsSchema.personalization.homeStyle
         val metadata = AutoSettingsMetadata.setting("home_style")

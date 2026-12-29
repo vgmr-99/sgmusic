@@ -134,6 +134,11 @@
     <string name="settings_lyric_source_lrclib_desc">优先使用 LRCLIB 歌词，仅逐行时间轴</string>
     <string name="settings_lyric_source_amll_ttml">AMLL TTML</string>
     <string name="settings_lyric_source_amll_ttml_desc">优先使用 AMLL TTML 歌词，逐词效果最好</string>
+    <string name="settings_lyric_provider_order">歌词源顺序</string>
+    <string name="settings_lyric_provider_order_desc">调整各歌词源的尝试顺序与开关，关闭的源不再参与匹配；本地与平台自带歌词不受影响</string>
+    <string name="settings_lyric_provider_order_hint">从上到下依次尝试。调整后，默认歌词源未命中时会按此顺序继续尝试其余已启用源。</string>
+    <string name="settings_lyric_provider_move_up">上移 %s</string>
+    <string name="settings_lyric_provider_move_down">下移 %s</string>
     <string name="settings_keep_last_playback_progress">保留上次播放进度</string>
     <string name="settings_keep_last_playback_progress_desc">应用重启后继续记住当前歌曲的播放进度</string>
     <string name="settings_remember_long_form_playback_progress">记忆长视频播放进度</string>
