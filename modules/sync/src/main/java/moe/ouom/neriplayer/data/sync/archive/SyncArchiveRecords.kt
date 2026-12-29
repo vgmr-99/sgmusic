@@ -36,12 +36,7 @@ internal object SyncArchiveRecords {
         writer.favorites(data)
         writer.history(data)
         writer.trackStatistics(data)
-        data.playlistSongDeletions.forEach { writer.record(10, it) }
-        writer.playlistUsage(data)
-        data.biliVideoSkipRules.forEach { writer.record(14, it) }
-        SyncSongLyricMergePolicy.collectOverrides(data).forEach { writer.record(15, SyncSongLyricMergePolicy.normalize(it)) }
-        data.playlistUsageDeletions.forEach { writer.record(16, it) }
-        writer.extraContent(data)
+        writer.tail(data)
         return writer.count
     }
 
@@ -66,12 +61,7 @@ internal object SyncArchiveRecords {
                 page.forEach { writer.record(9, it.copy(coverUrl = sanitizeCoverUrlForSync(it.coverUrl))) }
             }
         }
-        data.playlistSongDeletions.forEach { writer.record(10, it) }
-        writer.playlistUsage(data)
-        data.biliVideoSkipRules.forEach { writer.record(14, it) }
-        SyncSongLyricMergePolicy.collectOverrides(data).forEach { writer.record(15, SyncSongLyricMergePolicy.normalize(it)) }
-        data.playlistUsageDeletions.forEach { writer.record(16, it) }
-        writer.extraContent(data)
+        writer.tail(data)
         return writer.count
     }
 
@@ -112,15 +102,33 @@ internal object SyncArchiveRecords {
             data.localPlaylistPlaybackBuckets.forEach { record(13, it) }
         }
 
+        fun tail(data: SyncData) {
+            data.playlistSongDeletions.forEach { record(10, it) }
+            playlistUsage(data)
+            data.biliVideoSkipRules.forEach { record(14, it) }
+            SyncSongLyricMergePolicy.collectOverrides(data)
+                .forEach { record(15, SyncSongLyricMergePolicy.normalize(it)) }
+            data.playlistUsageDeletions.forEach { record(16, it) }
+            extraContent(data)
+        }
+
         fun extraContent(data: SyncData) {
-            data.settingsPreferences?.entries?.forEach { record(17, it) }
-            data.lxScripts?.scripts?.forEach { record(18, it) }
+            data.settingsPreferences?.entries.orEmpty().forEach { record(17, it) }
+            data.lxScripts?.scripts.orEmpty().forEach { record(18, it) }
         }
 
         inline fun <reified T> record(kind: Int, value: T) {
-            if (count % 1024 == 0L) checkActive()
+            checkBeforeRecord()
             val budget = if (!includePlayback && kind in 8..9) metadataBudget.isolated() else metadataBudget
-            val bytes = budget.encode(serializer<T>(), value, checkActive)
+            writeRecord(kind, budget.encode(serializer<T>(), value, checkActive))
+        }
+
+        fun checkBeforeRecord() {
+            if (count % 1024 == 0L) checkActive()
+        }
+
+        // 非内联：把每条记录共用的分支收拢到一处，避免在每个调用点重复计入复杂度。
+        fun writeRecord(kind: Int, bytes: ByteArray) {
             require(bytes.size <= SyncArchiveLimits.MAX_RECORD_BYTES) { "Single sync record exceeds safe decoding budget" }
             output.writeByte(kind)
             output.writeInt(bytes.size)
@@ -179,14 +187,7 @@ internal object SyncArchiveRecords {
             val kind = reader.nextKind() ?: break
             val payload = reader.payload(kind)
             accumulator.record(kind, payload)
-            when (kind) {
-                8 -> sanitizeTrack(ProtoBuf.decodeFromByteArray<SyncTrackStat>(payload))?.let { stat ->
-                    tracks.add(stat)
-                }
-                9 -> sanitizeBucket(ProtoBuf.decodeFromByteArray<SyncPlaybackStatBucket>(payload))?.let { bucket ->
-                    buckets.add(bucket)
-                }
-            }
+            playbackRecord(kind, payload, tracks, buckets, sanitizeTrack, sanitizeBucket)
         }
         reader.finish()
         tracks.finish()
@@ -194,6 +195,20 @@ internal object SyncArchiveRecords {
         val data = SyncArchiveLyricProjection.restore(accumulator.finish(), beforeRestore)
         checkActive()
         return SyncDataset(data, sink.seal())
+    }
+
+    private suspend fun playbackRecord(
+        kind: Int,
+        payload: ByteArray,
+        tracks: SyncPlaybackPageWriter<SyncTrackStat>,
+        buckets: SyncPlaybackPageWriter<SyncPlaybackStatBucket>,
+        sanitizeTrack: (SyncTrackStat) -> SyncTrackStat?,
+        sanitizeBucket: (SyncPlaybackStatBucket) -> SyncPlaybackStatBucket?
+    ) {
+        when (kind) {
+            8 -> sanitizeTrack(ProtoBuf.decodeFromByteArray<SyncTrackStat>(payload))?.let { tracks.add(it) }
+            9 -> sanitizeBucket(ProtoBuf.decodeFromByteArray<SyncPlaybackStatBucket>(payload))?.let { buckets.add(it) }
+        }
     }
 
 }

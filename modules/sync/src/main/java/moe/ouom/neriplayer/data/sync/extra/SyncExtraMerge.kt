@@ -57,16 +57,22 @@ fun sanitizeSyncedLxScripts(snapshot: SyncLxScriptSnapshot?): SyncLxScriptSnapsh
         .sortedBy { it.id }
         .toList()
     if (entries.isEmpty()) return null
-    var total = 0
-    val bounded = entries.filter { entry ->
-        val size = entry.scriptText.toByteArray(Charsets.UTF_8).size
-        if (total + size > SyncExtraLimits.MAX_LX_TOTAL_BYTES) false else { total += size; true }
-    }
+    val bounded = boundedLxScripts(entries)
     return if (bounded.isEmpty()) null else SyncLxScriptSnapshot(
         scripts = bounded,
         updatedAt = maxOf(snapshot?.updatedAt ?: 0L, bounded.maxOf { it.updatedAt })
     )
 }
+
+private fun boundedLxScripts(entries: List<SyncLxScriptEntry>): List<SyncLxScriptEntry> {
+    var total = 0
+    return entries.filter { entry ->
+        val size = entry.scriptText.toByteArray(Charsets.UTF_8).size
+        if (total + size > SyncExtraLimits.MAX_LX_TOTAL_BYTES) false else { total += size; true }
+    }
+}
+
+private fun positiveOrNow(value: Long, now: Long): Long = value.takeIf { it > 0L } ?: now
 
 /** 返回脚本快照中的有效（未删除）脚本。 */
 fun activeSyncedLxScripts(snapshot: SyncLxScriptSnapshot?): List<SyncLxScriptEntry> =
@@ -96,23 +102,55 @@ fun mergeSyncedSettings(
     val remoteMap = remote?.entries.orEmpty().associateBy { it.key }
     val keys = (localMap.keys + remoteMap.keys + baseline.keys).sorted()
     val merged = keys.mapNotNull { key ->
-        val l = localMap[key]
-        val r = remoteMap[key]
-        val b = baseline[key]
-        when {
-            l == null && r == null -> null
-            l == null && b != null && r != null && samePreference(r, b) -> null
-            l == null && r != null -> r.copy(updatedAt = r.updatedAt.takeIf { it > 0L } ?: now)
-            r == null && b != null && l != null && samePreference(l, b) -> null
-            r == null && l != null -> l.copy(updatedAt = now)
-            l != null && r != null && samePreference(l, r) -> l.copy(updatedAt = maxOf(b?.updatedAt ?: 0L, r.updatedAt, l.updatedAt))
-            b != null && l != null && r != null && samePreference(l, b) -> r.copy(updatedAt = r.updatedAt.takeIf { it > 0L } ?: now)
-            b != null && l != null && r != null && samePreference(r, b) -> l.copy(updatedAt = now)
-            l != null -> l.copy(updatedAt = now)
-            else -> null
-        }
+        mergedSetting(localMap[key], remoteMap[key], baseline[key], now)
     }
     return SyncSettingsSnapshot(merged, now)
+}
+
+private fun mergedSetting(
+    local: SyncPreferenceEntry?,
+    remote: SyncPreferenceEntry?,
+    baseline: SyncPreferenceEntry?,
+    now: Long
+): SyncPreferenceEntry? = when {
+    local == null -> remoteOnlySetting(remote, baseline, now)
+    remote == null -> localOnlySetting(local, baseline, now)
+    else -> presentSetting(local, remote, baseline, now)
+}
+
+private fun remoteOnlySetting(
+    remote: SyncPreferenceEntry?,
+    baseline: SyncPreferenceEntry?,
+    now: Long
+): SyncPreferenceEntry? {
+    if (remote == null) return null
+    if (baseline != null && samePreference(remote, baseline)) return null
+    return remote.copy(updatedAt = positiveOrNow(remote.updatedAt, now))
+}
+
+private fun localOnlySetting(
+    local: SyncPreferenceEntry,
+    baseline: SyncPreferenceEntry?,
+    now: Long
+): SyncPreferenceEntry? =
+    if (baseline != null && samePreference(local, baseline)) null else local.copy(updatedAt = now)
+
+private fun presentSetting(
+    local: SyncPreferenceEntry,
+    remote: SyncPreferenceEntry,
+    baseline: SyncPreferenceEntry?,
+    now: Long
+): SyncPreferenceEntry {
+    if (samePreference(local, remote)) {
+        return local.copy(updatedAt = maxOf(baseline?.updatedAt ?: 0L, remote.updatedAt, local.updatedAt))
+    }
+    if (baseline == null) return local.copy(updatedAt = now)
+    // 仅远端变化时远端胜出；仅本机变化或双方冲突时本机胜出。
+    return if (samePreference(local, baseline)) {
+        remote.copy(updatedAt = positiveOrNow(remote.updatedAt, now))
+    } else {
+        local.copy(updatedAt = now)
+    }
 }
 
 /** 合并 LX 脚本；删除墓碑双向传播，冲突时本机优先。 */
@@ -127,30 +165,60 @@ fun mergeSyncedLxScripts(
     val remoteMap = remote.orEmpty().scripts.associateBy { it.id }
     val keys = (localMap.keys + remoteMap.keys + baseline.keys + localDeletions.keys).sorted()
     val merged = keys.mapNotNull { id ->
-        val l = localMap[id]
-        val r = remoteMap[id]
-        val b = baseline[id]
-        val localDeletedAt = localDeletions[id]
-        val remoteDeleted = r?.deleted == true
-        if (remoteDeleted || localDeletedAt != null) {
-            return@mapNotNull SyncLxScriptEntry(
-                id = id,
-                deleted = true,
-                updatedAt = maxOf(localDeletedAt ?: 0L, r?.updatedAt ?: 0L, b?.updatedAt ?: 0L).takeIf { it > 0L } ?: now
-            )
-        }
-        when {
-            l == null && r == null -> null
-            l == null && r != null -> r.copy(updatedAt = r.updatedAt.takeIf { it > 0L } ?: now)
-            r == null && l != null -> l.copy(updatedAt = now)
-            l != null && r != null && sameScript(l, r) -> l.copy(updatedAt = maxOf(b?.updatedAt ?: 0L, r.updatedAt, l.updatedAt))
-            b != null && l != null && r != null && sameScript(l, b) -> r.copy(updatedAt = r.updatedAt.takeIf { it > 0L } ?: now)
-            b != null && l != null && r != null && sameScript(r, b) -> l.copy(updatedAt = now)
-            l != null -> l.copy(updatedAt = now)
-            else -> null
-        }
+        mergedLxScript(id, localMap[id], remoteMap[id], baseline[id], localDeletions[id], now)
     }
     return SyncLxScriptSnapshot(merged, now)
+}
+
+private fun mergedLxScript(
+    id: String,
+    local: SyncLxScriptEntry?,
+    remote: SyncLxScriptEntry?,
+    baseline: SyncLxScriptEntry?,
+    localDeletedAt: Long?,
+    now: Long
+): SyncLxScriptEntry? {
+    if (remote?.deleted == true || localDeletedAt != null) {
+        return lxTombstone(id, remote, baseline, localDeletedAt, now)
+    }
+    return when {
+        local == null -> remote?.let { it.copy(updatedAt = positiveOrNow(it.updatedAt, now)) }
+        remote == null -> local.copy(updatedAt = now)
+        else -> presentLxScript(local, remote, baseline, now)
+    }
+}
+
+private fun lxTombstone(
+    id: String,
+    remote: SyncLxScriptEntry?,
+    baseline: SyncLxScriptEntry?,
+    localDeletedAt: Long?,
+    now: Long
+): SyncLxScriptEntry = SyncLxScriptEntry(
+    id = id,
+    deleted = true,
+    updatedAt = positiveOrNow(
+        maxOf(localDeletedAt ?: 0L, remote?.updatedAt ?: 0L, baseline?.updatedAt ?: 0L),
+        now
+    )
+)
+
+private fun presentLxScript(
+    local: SyncLxScriptEntry,
+    remote: SyncLxScriptEntry,
+    baseline: SyncLxScriptEntry?,
+    now: Long
+): SyncLxScriptEntry {
+    if (sameScript(local, remote)) {
+        return local.copy(updatedAt = maxOf(baseline?.updatedAt ?: 0L, remote.updatedAt, local.updatedAt))
+    }
+    if (baseline == null) return local.copy(updatedAt = now)
+    // 仅远端变化时远端胜出；仅本机变化或双方冲突时本机胜出。
+    return if (sameScript(local, baseline)) {
+        remote.copy(updatedAt = positiveOrNow(remote.updatedAt, now))
+    } else {
+        local.copy(updatedAt = now)
+    }
 }
 
 private fun SyncLxScriptSnapshot?.orEmpty(): SyncLxScriptSnapshot =
