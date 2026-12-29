@@ -1198,6 +1198,12 @@ internal fun SettingsScreen(
                                 highlightPulse = settingsHighlightPulse,
                                 onHighlightFinished = onSettingsHighlightFinished
                             )
+                            miuixSettingsSectionCardItem(
+                                "${selectedPage.name}:device-link"
+                            ) {
+                                moe.ouom.neriplayer.ui.screen.tab.settings.component
+                                    .device.DeviceLinkSettingsSection()
+                            }
                         },
 
                         SettingsPage.ListenTogether to {
