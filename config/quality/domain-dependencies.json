@@ -552,7 +552,8 @@
       "moe.ouom.neriplayer.data.sync.merge.song.SyncPlaylistSongMergePolicy",
       "moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaylistUsageStatsMergePolicy",
       "moe.ouom.neriplayer.data.sync.policy.*",
-      "moe.ouom.neriplayer.data.sync.playlist.SyncPlaylistOrderPolicyKt"
+      "moe.ouom.neriplayer.data.sync.playlist.SyncPlaylistOrderPolicyKt",
+      "moe.ouom.neriplayer.data.sync.extra.SyncExtraMergeKt"
     ],
     "bridges": {}
   },
