@@ -102,6 +102,13 @@ object LxNetworkGuard {
      * （脚本侧只看到失败响应，不泄露内网拓扑细节）。
      */
     fun validateUrl(rawUrl: String): String? {
+        // OkHttp 会把 0177.0.0.1 这类八进制写法规范化掉，先看原始 host
+        val rawHost = rawUrl.trim().substringAfter("://", "")
+            .substringBefore('/').substringBefore('?').substringBefore('#')
+            .substringAfterLast('@').substringBefore(':').trim('[', ']')
+        if (rawHost.split('.').any { it.length > 1 && it.startsWith("0") && it.all { c -> c.isDigit() } }) {
+            return "blocked_private_host"
+        }
         val url = rawUrl.trim().toHttpUrlOrNull() ?: return "blocked_invalid_url"
         if (url.scheme != "http" && url.scheme != "https") return "blocked_scheme"
         // URL 里内嵌账号密码是钓鱼/混淆常用手法，音源接口不需要
