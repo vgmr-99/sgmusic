@@ -2,6 +2,15 @@
 <resources>
     <!-- Storage & Cache -->
     <string name="settings_cache_limit">音乐缓存上限</string>
+    <string name="settings_media_cache_directory">音乐缓存目录</string>
+    <string name="settings_media_cache_directory_desc">把播放缓存放到内部存储或 SD 卡，重启后生效并自动迁移旧缓存</string>
+    <string name="settings_media_cache_directory_internal">内部存储（默认）</string>
+    <string name="settings_media_cache_directory_external">外部存储 %1$d</string>
+    <string name="settings_media_cache_directory_current">当前：%1$s</string>
+    <string name="settings_media_cache_directory_free">可用 %1$s</string>
+    <string name="settings_media_cache_directory_unavailable">已选目录当前不可用，暂时使用内部存储；目录恢复后自动切回</string>
+    <string name="settings_media_cache_directory_selected">已选择</string>
+    <string name="settings_media_cache_directory_restart_hint">切换后需重启应用，旧缓存会在启动时自动迁移，迁移失败会继续使用旧目录</string>
     <string name="settings_clear_cache">清除缓存</string>
     <string name="settings_clear_cache_desc">释放本地存储空间</string>
     <string name="settings_cache_empty">缓存已为空</string>

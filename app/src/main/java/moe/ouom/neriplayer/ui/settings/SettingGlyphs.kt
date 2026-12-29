@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Opacity
@@ -242,6 +243,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "download_directory_uri" -> g(Icons.Rounded.Folder, Blue)
     "download_file_name_template" -> g(Icons.Rounded.DriveFileRenameOutline, Graphite)
     "max_cache_size_bytes" -> g(Icons.Rounded.Storage, Slate)
+    "media_cache_directory" -> g(Icons.Rounded.SdStorage, Slate)
     "clear_cache" -> g(Icons.Rounded.CleaningServices, Red)
     // accounts, backup & listen together
     "netease_login" -> g(Icons.Rounded.MusicNote, Red)

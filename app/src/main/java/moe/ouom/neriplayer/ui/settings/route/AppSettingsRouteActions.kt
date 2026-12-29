@@ -419,6 +419,10 @@ internal class AppStorageSettingsActions(
             scope.launch { repo.setMaxCacheSizeBytes(size) }
         }
 
+    val onMediaCacheDirectoryChange: (String) -> Unit = { rootPath ->
+            scope.launch { repo.setMediaCacheDirectory(rootPath) }
+        }
+
     val onClearCacheClick: suspend (StorageCacheClearOptions) -> Unit = { options ->
         val message = cacheClearOwner.clear(options)
         scope.launch { snackbarHostState.showNeriSnackbar(message) }

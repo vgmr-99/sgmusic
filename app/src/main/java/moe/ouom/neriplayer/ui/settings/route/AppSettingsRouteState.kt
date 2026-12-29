@@ -122,7 +122,8 @@ internal data class AppStorageSettingsState(
     val bypassProxy: Boolean,
     val downloadDirectoryUri: String?,
     val downloadFileNameTemplate: String?,
-    val maxCacheSizeBytes: Long
+    val maxCacheSizeBytes: Long,
+    val mediaCacheDirectory: String = ""
 )
 
 internal data class AppAppearanceSettingsState(
@@ -389,9 +390,10 @@ private fun storageSettingsFlow(repo: SettingsRepository): Flow<AppStorageSettin
         repo.bypassProxyFlow,
         repo.downloadDirectoryUriFlow,
         repo.downloadFileNameTemplateFlow,
-        repo.maxCacheSizeBytesFlow
-    ) { v0, v1, v2, v3 ->
-        AppStorageSettingsState(v0, v1, v2, v3)
+        repo.maxCacheSizeBytesFlow,
+        repo.mediaCacheDirectoryFlow
+    ) { v0, v1, v2, v3, v4 ->
+        AppStorageSettingsState(v0, v1, v2, v3, v4)
     }
 
 internal fun appSettingsRouteStateFlow(repo: SettingsRepository): Flow<AppSettingsRouteState> {
@@ -531,7 +533,8 @@ internal fun initialAppSettingsRouteState(
             bypassProxy = true,
             downloadDirectoryUri = null,
             downloadFileNameTemplate = null,
-            maxCacheSizeBytes = startupPlaybackPreferences.maxCacheSizeBytes
+            maxCacheSizeBytes = startupPlaybackPreferences.maxCacheSizeBytes,
+            mediaCacheDirectory = startupPlaybackPreferences.mediaCacheDirectory
         ),
         internationalizationEnabled = false
     )

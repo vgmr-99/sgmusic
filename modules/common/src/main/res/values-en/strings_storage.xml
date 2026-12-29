@@ -2,6 +2,15 @@
 <resources>
     <!-- Storage & Cache -->
     <string name="settings_cache_limit">Cache Limit</string>
+    <string name="settings_media_cache_directory">Music Cache Location</string>
+    <string name="settings_media_cache_directory_desc">Keep the playback cache on internal storage or an SD card. Applies after restart and migrates the old cache automatically</string>
+    <string name="settings_media_cache_directory_internal">Internal storage (default)</string>
+    <string name="settings_media_cache_directory_external">External storage %1$d</string>
+    <string name="settings_media_cache_directory_current">Current: %1$s</string>
+    <string name="settings_media_cache_directory_free">%1$s free</string>
+    <string name="settings_media_cache_directory_unavailable">The selected location is unavailable, so internal storage is used for now. It switches back automatically when the location returns</string>
+    <string name="settings_media_cache_directory_selected">Selected</string>
+    <string name="settings_media_cache_directory_restart_hint">Restart the app after switching. The old cache migrates on startup, and falls back to the old location if migration fails</string>
     <string name="settings_clear_cache">Clear</string>
     <string name="settings_clear_cache_desc">Free up space</string>
     <string name="settings_cache_empty">Cache is empty</string>

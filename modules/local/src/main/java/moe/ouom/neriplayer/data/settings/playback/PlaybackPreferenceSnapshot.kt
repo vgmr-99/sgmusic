@@ -137,6 +137,7 @@ private const val PLAYBACK_USB_EXCLUSIVE_BIT_PERFECT_KEY = "usb_exclusive_bit_pe
 private const val PLAYBACK_ALLOW_MIXED_KEY = "allow_mixed_playback"
 private const val PLAYBACK_PREEMPT_AUDIO_FOCUS_KEY = "preempt_audio_focus"
 private const val PLAYBACK_MAX_CACHE_SIZE_BYTES_KEY = "max_cache_size_bytes"
+private const val PLAYBACK_MEDIA_CACHE_DIRECTORY_KEY = "media_cache_directory"
 private const val PLAYBACK_CLOUD_MUSIC_LYRIC_OFFSET_KEY = "cloud_music_lyric_default_offset_ms"
 private const val PLAYBACK_QQ_MUSIC_LYRIC_OFFSET_KEY = "qq_music_lyric_default_offset_ms"
 private const val PLAYBACK_KUGOU_LYRIC_OFFSET_KEY = "kugou_lyric_default_offset_ms"
@@ -376,6 +377,10 @@ private fun persistNormalizedPlaybackPreferenceSnapshot(
                     normalizedSnapshot.defaultLyricSource
                 )
                 .putLong(PLAYBACK_MAX_CACHE_SIZE_BYTES_KEY, normalizedSnapshot.maxCacheSizeBytes)
+                .putString(
+                    PLAYBACK_MEDIA_CACHE_DIRECTORY_KEY,
+                    normalizedSnapshot.mediaCacheDirectory
+                )
         }
 }
 
@@ -486,7 +491,8 @@ fun Preferences.toPlaybackPreferenceSnapshot(): PlaybackPreferenceSnapshot {
         amllLyricsEnabled = valueOr(SettingsKeys.AMLL_LYRICS_ENABLED, true),
         preferWordTimedLyrics = valueOr(SettingsKeys.PREFER_WORD_TIMED_LYRICS, true),
         defaultLyricSource = valueOr(SettingsKeys.DEFAULT_LYRIC_SOURCE, DEFAULT_LYRIC_SOURCE),
-        maxCacheSizeBytes = valueOr(SettingsKeys.MAX_CACHE_SIZE_BYTES, CacheSizePolicy.DEFAULT_CACHE_SIZE_BYTES)
+        maxCacheSizeBytes = valueOr(SettingsKeys.MAX_CACHE_SIZE_BYTES, CacheSizePolicy.DEFAULT_CACHE_SIZE_BYTES),
+        mediaCacheDirectory = valueOr(SettingsKeys.MEDIA_CACHE_DIRECTORY, "")
     ).sanitized()
 }
 
@@ -638,7 +644,8 @@ private fun SharedPreferences.toCachedPlaybackPreferenceSnapshot(): PlaybackPref
         maxCacheSizeBytes = prefs.getLong(
             PLAYBACK_MAX_CACHE_SIZE_BYTES_KEY,
             CacheSizePolicy.DEFAULT_CACHE_SIZE_BYTES
-        )
+        ),
+        mediaCacheDirectory = prefs.stringOr(PLAYBACK_MEDIA_CACHE_DIRECTORY_KEY, "")
     ).sanitized()
 }
 
@@ -715,7 +722,9 @@ fun PlaybackPreferenceSnapshot.sanitized(): PlaybackPreferenceSnapshot {
             biliCcSubtitleLyricDefaultOffsetMs
         ),
         defaultLyricSource = LyricSourcePreferencePolicy.normalize(defaultLyricSource),
-        maxCacheSizeBytes = CacheSizePolicy.normalizeCacheSizeBytes(maxCacheSizeBytes)
+        maxCacheSizeBytes = CacheSizePolicy.normalizeCacheSizeBytes(maxCacheSizeBytes),
+        mediaCacheDirectory = moe.ouom.neriplayer.data.settings.storage
+            .MediaCacheDirectoryPolicy.normalizeConfiguredRoot(mediaCacheDirectory)
     )
 }
 

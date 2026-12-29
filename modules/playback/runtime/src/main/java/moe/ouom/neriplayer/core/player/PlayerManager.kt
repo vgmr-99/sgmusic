@@ -785,6 +785,8 @@ object PlayerManager {
 
     // 当前缓存上限, 设置变化后会据此重建缓存
     internal var currentCacheSize: Long = 1024L * 1024 * 1024
+    /** 用户选择的音乐缓存根目录，空表示内部默认；下次启动生效 */
+    internal var mediaCacheDirectoryRoot: String = ""
 
     var sleepTimerManager: SleepTimerManager = createSleepTimerManager()
         internal set

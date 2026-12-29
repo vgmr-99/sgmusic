@@ -36,9 +36,16 @@ class StorageLocations(
     val cacheDir: File,
     diagnosticsDir: File,
     val databaseFiles: List<File>,
-    val downloadMetadataFiles: List<File>
+    val downloadMetadataFiles: List<File>,
+    /** 外部存储缓存根（SD 卡等），音乐缓存可能被用户迁到其中之一 */
+    val externalCacheRoots: List<File> = emptyList()
 ) {
     val mediaCacheDir = File(cacheDir, "media_cache")
+    /** 所有已知位置的音乐缓存目录，用量统计与清理都要覆盖 */
+    val mediaCacheDirs: List<File> =
+        (listOf(cacheDir) + externalCacheRoots)
+            .distinctBy { it.absolutePath }
+            .map { File(it, "media_cache") }
     val imageCacheDir = File(cacheDir, "image_cache")
     val downloadStagingDirs = listOf(File(filesDir, "download_staging"), File(cacheDir, "download_staging"))
         .distinctBy { it.absolutePath }
@@ -58,7 +65,7 @@ class StorageLocations(
         "local_playlists.json", "favorite_playlists.json", "playlist_usage.json"
     ).map { File(filesDir, it) }
     val cacheFiles = mapOf(
-        StorageCacheKind.Audio to listOf(mediaCacheDir),
+        StorageCacheKind.Audio to mediaCacheDirs,
         StorageCacheKind.Image to listOf(imageCacheDir),
         StorageCacheKind.DownloadStaging to downloadStagingDirs,
         StorageCacheKind.SharedMedia to listOf(sharedMediaDir),
@@ -75,7 +82,7 @@ class StorageLocations(
     )
 
     internal fun cacheExclusions(): List<File> =
-        listOf(mediaCacheDir, imageCacheDir, sharedMediaDir, lyricsCacheDir) + downloadStagingDirs + otherCacheDirs
+        mediaCacheDirs + listOf(imageCacheDir, sharedMediaDir, lyricsCacheDir) + downloadStagingDirs + otherCacheDirs
 
     internal fun appDataExclusions(downloadedFiles: List<File>): List<File> = knownAppDataRoots(
         platformCacheDirs = storagePlatformCaches.keys.flatMap { cacheFiles.getValue(it) },

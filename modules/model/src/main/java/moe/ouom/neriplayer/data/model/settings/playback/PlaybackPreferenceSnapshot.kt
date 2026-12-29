@@ -89,5 +89,7 @@ data class PlaybackPreferenceSnapshot(
     val amllLyricsEnabled: Boolean = true,
     val preferWordTimedLyrics: Boolean = true,
     val defaultLyricSource: String = DEFAULT_LYRIC_SOURCE,
-    val maxCacheSizeBytes: Long = DEFAULT_CACHE_SIZE_BYTES
+    val maxCacheSizeBytes: Long = DEFAULT_CACHE_SIZE_BYTES,
+    /** 音乐缓存根目录绝对路径，空表示内部 cacheDir 默认位置 */
+    val mediaCacheDirectory: String = ""
 )

@@ -2188,6 +2188,20 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.settings_cache_limit,
             descriptionRes = CoreCommonR.string.settings_cache_notice
         )
+
+        @AutoSetting(
+            key = "media_cache_directory",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 50,
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.KeyOnly
+        )
+        val mediaCacheDirectory = autoSetting(
+            titleRes = CoreCommonR.string.settings_media_cache_directory,
+            descriptionRes = CoreCommonR.string.settings_media_cache_directory_desc,
+            icon = AutoSettingIcon.Storage
+        )
     }
 
     /*

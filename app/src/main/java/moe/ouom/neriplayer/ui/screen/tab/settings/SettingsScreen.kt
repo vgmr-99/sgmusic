@@ -1108,6 +1108,8 @@ internal fun SettingsScreen(
                                 onDownloadFileNameTemplateChange = storageActions.onDownloadFileNameTemplateChange,
                                 maxCacheSizeBytes = otherState.storage.maxCacheSizeBytes,
                                 onMaxCacheSizeBytesChange = storageActions.onMaxCacheSizeBytesChange,
+                                mediaCacheDirectory = otherState.storage.mediaCacheDirectory,
+                                onMediaCacheDirectoryChange = storageActions.onMediaCacheDirectoryChange,
                                 onOpenStorageDetails = {
                                     navigation.activePage = SettingsPage.StorageCacheDetails
                                     storageDetailsController.requestRefresh()

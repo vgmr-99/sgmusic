@@ -72,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -87,6 +88,7 @@ import moe.ouom.neriplayer.core.download.naming.renderManagedDownloadBaseName
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.ui.settings.AutoSettingsListItem
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
+import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
@@ -161,6 +163,8 @@ internal fun SettingsStorageCacheSection(
     onDownloadFileNameTemplateChange: (String?) -> Unit,
     maxCacheSizeBytes: Long,
     onMaxCacheSizeBytesChange: (Long) -> Unit,
+    mediaCacheDirectory: String = "",
+    onMediaCacheDirectoryChange: (String) -> Unit = {},
     onOpenStorageDetails: () -> Unit,
     storageDetails: StorageUsageSummary,
     showClearCacheDialog: Boolean,
@@ -204,6 +208,14 @@ internal fun SettingsStorageCacheSection(
     var clearLocalImportCache by rememberSaveable { mutableStateOf(false) }
     var retainRecentSongs by rememberSaveable { mutableStateOf(0) }
     val showDownloadFileNameDialog = remember { mutableStateOf(false) }
+    var showMediaCacheDirectoryDialog by rememberSaveable { mutableStateOf(false) }
+    val sectionContext = LocalContext.current
+    val mediaCacheRoots = remember(sectionContext) {
+        (listOf(sectionContext.cacheDir) + sectionContext.externalCacheDirs.filterNotNull())
+            .distinctBy { it.absolutePath }
+    }
+    val mediaCacheDirectoryUnavailable = mediaCacheDirectory.isNotEmpty() &&
+        mediaCacheRoots.none { it.absolutePath == mediaCacheDirectory }
     var pendingDownloadFileNameTemplate by rememberSaveable(
         stateSaver = TextFieldValue.Saver
     ) {
@@ -469,6 +481,64 @@ internal fun SettingsStorageCacheSection(
                     highlightPulse = highlightPulse,
                     onHighlightFinished = onHighlightFinished
                 )
+                AutoSettingsListItem(
+                    setting = AutoSettingsMetadata.requireSetting(
+                        AutoSettingsKeys.MEDIA_CACHE_DIRECTORY
+                    ),
+                    showDefaultIcon = false,
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                stringResource(
+                                    CoreCommonR.string.settings_media_cache_directory_desc
+                                )
+                            )
+                            Text(
+                                text = stringResource(
+                                    CoreCommonR.string.settings_media_cache_directory_current,
+                                    mediaCacheDirectoryLabel(
+                                        configuredRoot = mediaCacheDirectory,
+                                        roots = mediaCacheRoots.map { it.absolutePath },
+                                        internalLabel = stringResource(
+                                            CoreCommonR.string
+                                                .settings_media_cache_directory_internal
+                                        ),
+                                        externalLabel = { index ->
+                                            composeResources.getString(
+                                                CoreCommonR.string
+                                                    .settings_media_cache_directory_external,
+                                                index
+                                            )
+                                        }
+                                    )
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (mediaCacheDirectoryUnavailable) {
+                                Text(
+                                    text = stringResource(
+                                        CoreCommonR.string
+                                            .settings_media_cache_directory_unavailable
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    },
+                    trailingContent = {
+                        Text(
+                            text = stringResource(CoreCommonR.string.action_details),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    highlightTargetId = highlightTargetId,
+                    highlightPulse = highlightPulse,
+                    onHighlightFinished = onHighlightFinished,
+                    onClick = { showMediaCacheDirectoryDialog = true }
+                )
             }
             if (cardIndex == null) StorageDetailGap(showHeader)
 
@@ -564,6 +634,84 @@ internal fun SettingsStorageCacheSection(
             },
             onClear = onClearCacheClick,
             onDismiss = { onShowClearCacheDialogChange(false) }
+        )
+    }
+
+    if (showMediaCacheDirectoryDialog) {
+        MiuixSettingsDialog(
+            onDismissRequest = { showMediaCacheDirectoryDialog = false },
+            title = {
+                Text(stringResource(CoreCommonR.string.settings_media_cache_directory))
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    mediaCacheRoots.forEachIndexed { index, root ->
+                        val rootPath = if (index == 0) "" else root.absolutePath
+                        val selected = mediaCacheDirectory == rootPath ||
+                            (index == 0 && mediaCacheDirectory == root.absolutePath)
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    if (index == 0) {
+                                        stringResource(
+                                            CoreCommonR.string
+                                                .settings_media_cache_directory_internal
+                                        )
+                                    } else {
+                                        stringResource(
+                                            CoreCommonR.string
+                                                .settings_media_cache_directory_external,
+                                            index
+                                        )
+                                    }
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    stringResource(
+                                        CoreCommonR.string
+                                            .settings_media_cache_directory_free,
+                                        formatFileSize(root.usableSpace)
+                                    )
+                                )
+                            },
+                            trailingContent = {
+                                if (selected) {
+                                    Text(
+                                        text = stringResource(
+                                            CoreCommonR.string
+                                                .settings_media_cache_directory_selected
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            },
+                            modifier = Modifier.settingsItemClickable {
+                                onMediaCacheDirectoryChange(rootPath)
+                                showMediaCacheDirectoryDialog = false
+                            },
+                            colors = ListItemDefaults.colors(
+                                containerColor = Color.Transparent
+                            )
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            CoreCommonR.string.settings_media_cache_directory_restart_hint
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+            },
+            confirmButton = {
+                MiuixSettingsTextButton(
+                    onClick = { showMediaCacheDirectoryDialog = false }
+                ) {
+                    Text(stringResource(CoreCommonR.string.action_cancel))
+                }
+            }
         )
     }
 
@@ -704,5 +852,20 @@ private fun StorageDetailCard(
 private fun StorageDetailGap(showHeader: Boolean) {
     if (!showHeader) {
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** 缓存目录展示名：空/内部根显示内部默认，外部根按序号，失效路径原样显示 */
+internal fun mediaCacheDirectoryLabel(
+    configuredRoot: String,
+    roots: List<String>,
+    internalLabel: String,
+    externalLabel: (Int) -> String
+): String {
+    if (configuredRoot.isEmpty()) return internalLabel
+    val index = roots.indexOf(configuredRoot)
+    return when {
+        index <= 0 -> if (index == 0) internalLabel else configuredRoot
+        else -> externalLabel(index)
     }
 }

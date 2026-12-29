@@ -36,7 +36,8 @@ internal fun storageLocations(context: Context): StorageLocations {
             "managed_download_snapshot_v1.json", LocalMediaHostAccess.downloads.snapshotCacheFileName,
             "pending_download_queue_v1.json", "cancelled_download_keys_v1.json",
             "downloaded_song_catalog_v3.json", "downloaded_song_catalog_v4.json"
-        ).map { File(context.filesDir, it) }
+        ).map { File(context.filesDir, it) },
+        externalCacheRoots = context.externalCacheDirs.filterNotNull()
     )
 }
 

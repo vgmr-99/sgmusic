@@ -171,6 +171,8 @@ internal class ConfigSettingsSanitizer(private val context: Context) {
         sanitizeFloatingLyricsStrings(strings, onAdjusted)
         sanitizeBackgroundImageUri(strings, warnings, onAdjusted)
         sanitizeDownloadDirectory(strings, warnings, onAdjusted)
+        // 缓存目录是本机绝对路径，导入到其它设备无意义，丢弃后回退内部默认
+        if (strings.remove(SettingsKeys.MEDIA_CACHE_DIRECTORY.name) != null) onAdjusted()
         return strings
     }
 

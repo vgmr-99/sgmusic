@@ -1483,6 +1483,26 @@ class SettingsRepository(private val context: Context) {
         updatePlaybackPreferenceSnapshot(context) { it.copy(maxCacheSizeBytes = normalized) }
     }
 
+    val mediaCacheDirectoryFlow: Flow<String> =
+        dataStoreSettingFlow {
+            moe.ouom.neriplayer.data.settings.storage.MediaCacheDirectoryPolicy
+                .normalizeConfiguredRoot(it[SettingsKeys.MEDIA_CACHE_DIRECTORY])
+        }
+
+    /** 缓存目录下次启动时生效并迁移旧缓存；空字符串恢复内部默认 */
+    suspend fun setMediaCacheDirectory(rootPath: String?) {
+        val normalized = moe.ouom.neriplayer.data.settings.storage
+            .MediaCacheDirectoryPolicy.normalizeConfiguredRoot(rootPath)
+        context.dataStore.edit {
+            if (normalized.isEmpty()) {
+                it.remove(SettingsKeys.MEDIA_CACHE_DIRECTORY)
+            } else {
+                it[SettingsKeys.MEDIA_CACHE_DIRECTORY] = normalized
+            }
+        }
+        updatePlaybackPreferenceSnapshot(context) { it.copy(mediaCacheDirectory = normalized) }
+    }
+
     suspend fun setDownloadDirectory(uri: String?, label: String?) {
         val normalizedUri = ManagedDownloadDirectoryIdentity.normalizeConfiguredDirectoryUri(uri)
         context.dataStore.edit {

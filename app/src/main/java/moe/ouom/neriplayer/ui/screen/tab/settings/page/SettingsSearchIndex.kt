@@ -299,7 +299,8 @@ private fun playbackCardIndex(targetId: String): Int {
 private fun storageCardIndex(targetId: String): Int {
     return when (targetId) {
         "setting:download_file_name_template" -> 1
-        "setting:max_cache_size_bytes" -> 2
+        "setting:max_cache_size_bytes",
+        "setting:media_cache_directory" -> 2
         "manual:clear_cache" -> 3
         else -> 0
     }
@@ -1146,6 +1147,7 @@ private val SettingSearchAliases = mapOf(
     "download_parallelism" to listOf("threads", "parallel", "concurrency", "bingfa"),
     "mobile_data_high_risk_prompt_enabled" to listOf("traffic warning", "roaming", "liuliang tishi"),
     "max_cache_size_bytes" to listOf("cache limit", "space", "huancun daxiao"),
+    "media_cache_directory" to listOf("cache location", "sd card", "storage", "huancun mulu", "缓存目录"),
     "silent_github_sync_failure" to listOf(
         "github",
         "sync notification",
