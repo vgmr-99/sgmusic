@@ -884,6 +884,8 @@ internal fun SettingsScreen(
                                         onPlaybackFadeInChange = playbackActions.onPlaybackFadeInChange,
                                         playbackCrossfadeNext = playbackState.playbackFade.playbackCrossfadeNext,
                                         onPlaybackCrossfadeNextChange = playbackActions.onPlaybackCrossfadeNextChange,
+                                        playbackSilenceSkip = playbackState.playbackFade.playbackSilenceSkip,
+                                        onPlaybackSilenceSkipChange = playbackActions.onPlaybackSilenceSkipChange,
                                         sleepTimerFinishCurrentOnExpiry = playbackState.playbackContinuity.sleepTimerFinishCurrentOnExpiry,
                                         onSleepTimerFinishCurrentOnExpiryChange =
                                             playbackActions.onSleepTimerFinishCurrentOnExpiryChange,
