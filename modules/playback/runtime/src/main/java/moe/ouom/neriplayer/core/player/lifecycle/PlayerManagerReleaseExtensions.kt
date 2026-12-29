@@ -206,7 +206,7 @@ internal fun PlayerManager.releaseMediaJobsAndLyrics(): Unit = synchronized(this
     LyriconManager.release()
 }
 
-private fun PlayerManager.stopAudioOutputRouteMonitor() {
+internal fun PlayerManager.stopAudioOutputRouteMonitor() {
     audioOutputRouteMonitor?.stop()
     audioOutputRouteMonitor = null
 }
