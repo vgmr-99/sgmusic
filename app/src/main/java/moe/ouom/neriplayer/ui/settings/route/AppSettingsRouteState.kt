@@ -61,6 +61,7 @@ internal data class AppNowPlayingVisualSettingsState(
 internal data class AppPlaybackFadeSettingsState(
     val playbackFadeIn: Boolean,
     val playbackCrossfadeNext: Boolean,
+    val playbackSilenceSkip: Boolean = false,
     val playbackFadeInDurationMs: Long,
     val playbackFadeOutDurationMs: Long,
     val playbackCrossfadeInDurationMs: Long
@@ -252,14 +253,17 @@ private fun nowPlayingVisualSettingsFlow(repo: SettingsRepository): Flow<AppNowP
 
 private fun playbackFadeSettingsFlow(repo: SettingsRepository): Flow<AppPlaybackFadeSettingsState> =
     combine(
-        repo.playbackFadeInFlow,
-        repo.playbackCrossfadeNextFlow,
-        repo.playbackFadeInDurationMsFlow,
-        repo.playbackFadeOutDurationMsFlow,
-        repo.playbackCrossfadeInDurationMsFlow
-    ) { v0, v1, v2, v3, v4 ->
-        AppPlaybackFadeSettingsState(v0, v1, v2, v3, v4)
-    }
+        combine(
+            repo.playbackFadeInFlow,
+            repo.playbackCrossfadeNextFlow,
+            repo.playbackFadeInDurationMsFlow,
+            repo.playbackFadeOutDurationMsFlow,
+            repo.playbackCrossfadeInDurationMsFlow
+        ) { v0, v1, v2, v3, v4 ->
+            AppPlaybackFadeSettingsState(v0, v1, playbackFadeInDurationMs = v2, playbackFadeOutDurationMs = v3, playbackCrossfadeInDurationMs = v4)
+        },
+        repo.playbackSilenceSkipFlow
+    ) { base, silenceSkip -> base.copy(playbackSilenceSkip = silenceSkip) }
 
 private fun playbackOutputSettingsFlow(repo: SettingsRepository): Flow<AppPlaybackOutputSettingsState> =
     combine(
@@ -477,6 +481,7 @@ internal fun initialAppSettingsRouteState(
         playbackFade = AppPlaybackFadeSettingsState(
             playbackFadeIn = startupPlaybackPreferences.playbackFadeIn,
             playbackCrossfadeNext = startupPlaybackPreferences.playbackCrossfadeNext,
+            playbackSilenceSkip = startupPlaybackPreferences.playbackSilenceSkip,
             playbackFadeInDurationMs = 500L,
             playbackFadeOutDurationMs = 500L,
             playbackCrossfadeInDurationMs = 500L

@@ -258,6 +258,10 @@ internal class AppPlaybackSettingsActions(
             scope.launch { repo.setPlaybackCrossfadeNext(enabled) }
         }
 
+    val onPlaybackSilenceSkipChange: (Boolean) -> Unit = { enabled ->
+            scope.launch { repo.setPlaybackSilenceSkip(enabled) }
+        }
+
     val onSleepTimerFinishCurrentOnExpiryChange: (Boolean) -> Unit = { enabled ->
             scope.launch {
                 repo.setSleepTimerFinishCurrentOnExpiry(enabled)
