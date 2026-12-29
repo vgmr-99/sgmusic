@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ipod_browse_title">播放队列</string>
+    <string name="ipod_browse_empty">队列为空</string>
+    <string name="ipod_browse_open">MENU · 浏览队列</string>
+    <string name="ipod_wheel_menu">MENU</string>
+</resources>

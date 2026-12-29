@@ -139,6 +139,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.VideoStageSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.video.VideoStageColumnContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.video.VideoStagePanel
+import moe.ouom.neriplayer.ui.screen.nowplaying.ipod.IpodClickWheelBrowse
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
@@ -770,7 +771,7 @@ fun NowPlayingScreen(
     var lyricShareInitialLine by remember(currentSong?.stableKey()) {
         mutableStateOf<LyricEntry?>(null)
     }
-    val queueDisplayState = if (showQueueSheet || showMoreOptions || showCoverCarousel || lyricShareInitialLine != null) {
+    val queueDisplayState = if (showQueueSheet || showMoreOptions || showCoverCarousel || lyricShareInitialLine != null || nowPlayingStyle == NowPlayingStyle.Ipod) {
         remember(queue, currentSong, shuffleEnabled, queueDisplayRevision) {
             PlayerManager.currentQueueDisplaySnapshot()
         }
@@ -967,33 +968,30 @@ fun NowPlayingScreen(
             val coverFlight = if (useWideLandscapeLayout) null else rememberedCoverFlight
             SharedTransitionLayout {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    ProvideNowPlayingCoverPaletteColor(
-                        coverBitmap = coverOwner.displayedFrame?.decodedBitmap
-                    ) {
+                    ProvideNowPlayingCoverPaletteColor(coverOwner.displayedFrame?.decodedBitmap) {
                     NowPlayingStyleShell(
                         style = nowPlayingStyle,
                         overlay = {
+                            if (nowPlayingStyle == NowPlayingStyle.Ipod && !effectiveShowLyricsScreen) {
+                                IpodClickWheelBrowse(displayedQueueItems, currentIndexInDisplay, isPlaying,
+                                    onPlayQueueIndex = { PlayerManager.playFromQueue(it) },
+                                    onPrevious = { PlayerManager.previous() }, onNext = { PlayerManager.next() },
+                                    onTogglePlayPause = { PlayerManager.togglePlayPause() },
+                                    modifier = Modifier.align(Alignment.BottomCenter))
+                            }
                             MochiBlurVisibility(
                                 visible = bufferingTimedOut,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
+                                modifier = Modifier.align(Alignment.BottomCenter)
                                     .padding(horizontal = 16.dp, vertical = 16.dp)
                             ) {
                                 NowPlayingBufferingTimeoutBanner(
-                                    onRetry = {
-                                        screenScope.launch {
-                                            PlayerManager.pause()
-                                            delay(120)
-                                            PlayerManager.play()
-                                        }
-                                    },
+                                    onRetry = { screenScope.launch {
+                                        PlayerManager.pause(); delay(120); PlayerManager.play()
+                                    } },
                                     onQualityClick = { showQualitySwitchDialog = true },
-                                    onPlatformClick = {
-                                        if (currentSong != null) {
-                                            platformSwitchError = null
-                                            showPlatformSwitchDialog = true
-                                        }
-                                    },
+                                    onPlatformClick = { if (currentSong != null) {
+                                        platformSwitchError = null; showPlatformSwitchDialog = true
+                                    } },
                                     showQuality = currentPlaybackAudioInfo?.qualityOptions?.isNotEmpty() == true,
                                     showPlatform = currentSong != null
                                 )

@@ -353,10 +353,8 @@ private fun MochyAlignedShell(style: NowPlayingStyle, modifier: Modifier, accent
         when(style){
             // 视频样式的 16:9 舞台由 VideoStagePanel 真实渲染，外壳只留深色氛围
             NowPlayingStyle.Video -> Unit
-            NowPlayingStyle.Ipod -> {
-                Box(Modifier.align(Alignment.BottomCenter).padding(bottom=54.dp).size(190.dp).clip(CircleShape).background(Color.White.copy(.72f)))
-                Box(Modifier.align(Alignment.BottomCenter).padding(bottom=118.dp).size(62.dp).clip(CircleShape).background(Color(0xFFD7DAE0)))
-            }
+            // IPOD 点击转盘由 IpodClickWheelBrowse 真实渲染，外壳只留浅色氛围
+            NowPlayingStyle.Ipod -> Unit
             NowPlayingStyle.Bedside -> BedsideClock(Modifier.align(Alignment.TopCenter).padding(top=54.dp))
             NowPlayingStyle.BedsideTiles -> {
                 Box(Modifier.align(Alignment.CenterStart).padding(start=14.dp).fillMaxWidth(.44f).height(430.dp).clip(RoundedCornerShape(28.dp)).background(Color.White.copy(.07f)))
