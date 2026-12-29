@@ -5,6 +5,8 @@
 package moe.ouom.neriplayer.core.player.lifecycle
 
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsTracker
+import moe.ouom.neriplayer.core.player.playback.clearAudioRouteMuteSuppression
+import moe.ouom.neriplayer.core.player.watchdog.clearActivePlaybackCandidates
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.settings.playback.toAudioEffectsSettings
 import moe.ouom.neriplayer.data.settings.playback.toPlaybackSoundConfig
