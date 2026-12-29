@@ -148,7 +148,7 @@ abstract class PlaybackSettingsSection protected constructor() {
         key = "scrobble_listenbrainz_token",
         type = SettingValueType.String,
         defaultString = "",
-        order = 30,
+        order = 31,
         ui = SettingUiType.Custom
     )
     val scrobbleListenBrainzToken = autoStringSetting(
