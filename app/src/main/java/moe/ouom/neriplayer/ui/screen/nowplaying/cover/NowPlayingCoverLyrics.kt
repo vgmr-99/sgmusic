@@ -61,7 +61,7 @@ internal data class NowPlayingEmbeddedLyricStyle(
     /**
      * 播放页视觉样式，Apple Music 风格会换成大字号、无缩放倾斜的歌词排版。
      */
-    val nowPlayingStyle: NowPlayingStyle = NowPlayingStyle.Classic
+    val nowPlayingStyle: NowPlayingStyle = NowPlayingStyle.Flagship
 )
 
 internal data class NowPlayingSyncedLyricPlayback(
@@ -142,8 +142,8 @@ internal fun NowPlayingEmbeddedLyricsContent(
         ),
         modifier = modifier,
         style = NowPlayingSyncedLyricStyle(
-            textColor = if (style.nowPlayingStyle == NowPlayingStyle.AppleMusic ||
-                style.nowPlayingStyle == NowPlayingStyle.Poster
+            textColor = if (style.nowPlayingStyle == NowPlayingStyle.Lyrics ||
+                style.nowPlayingStyle in setOf(NowPlayingStyle.Poster, NowPlayingStyle.Video, NowPlayingStyle.Bedside, NowPlayingStyle.BedsideTiles)
             ) {
                 Color.White
             } else {
@@ -169,7 +169,7 @@ internal fun NowPlayingEmbeddedLyricsContent(
  */
 internal fun resolveNowPlayingLyricVisualSpec(style: NowPlayingStyle): LyricVisualSpec =
     when (style) {
-        NowPlayingStyle.AppleMusic -> LyricVisualSpec(
+        NowPlayingStyle.Lyrics -> LyricVisualSpec(
             pageTiltDeg = 0f,
             activeScale = 1.06f,
             nearScale = 1.02f,

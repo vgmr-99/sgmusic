@@ -5,6 +5,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,13 +69,13 @@ internal fun NowPlayingStyleShell(
         if (immersive) null else coverBitmap?.toArgbPaletteColor()
     }
     when (style) {
-        NowPlayingStyle.Classic -> ClassicNowPlayingShell(
+        NowPlayingStyle.Flagship -> ClassicNowPlayingShell(
             modifier = modifier,
             backdrop = backdrop,
             content = content,
             overlay = overlay
         )
-        NowPlayingStyle.Expressive -> ExpressiveNowPlayingShell(
+        NowPlayingStyle.Turntable -> ExpressiveNowPlayingShell(
             modifier = modifier,
             accentColor = colorScheme.primary,
             coverAverageColor = coverAverageColor,
@@ -64,7 +83,7 @@ internal fun NowPlayingStyleShell(
             content = content,
             overlay = overlay
         )
-        NowPlayingStyle.AppleMusic -> AppleMusicNowPlayingShell(
+        NowPlayingStyle.Lyrics -> AppleMusicNowPlayingShell(
             modifier = modifier,
             accentColor = colorScheme.primary,
             coverAverageColor = coverAverageColor,
@@ -79,13 +98,10 @@ internal fun NowPlayingStyleShell(
             content = content,
             overlay = overlay
         )
-        NowPlayingStyle.Timeline -> TimelineNowPlayingShell(
-            modifier = modifier,
-            accentColor = colorScheme.primary,
-            backdrop = backdrop,
-            content = content,
-            overlay = overlay
-        )
+        NowPlayingStyle.Timeline -> TimelineNowPlayingShell(modifier, colorScheme.primary, backdrop, overlay, content)
+        NowPlayingStyle.Video, NowPlayingStyle.Ipod, NowPlayingStyle.Bedside,
+        NowPlayingStyle.BedsideTiles, NowPlayingStyle.Module ->
+            MochyAlignedShell(style, modifier, colorScheme.primary, backdrop, overlay, content)
     }
 }
 
@@ -320,4 +336,40 @@ private fun ImmersiveBackdropLayer(backdrop: ImmersiveBackdrop) {
                 .background(scrim)
         )
     }
+}
+
+/** Mochy 对齐样式外壳：独立重写的整页氛围层，内容与手势仍走拾光播放页。 */
+@Composable
+private fun MochyAlignedShell(style: NowPlayingStyle, modifier: Modifier, accentColor: Color, backdrop: ImmersiveBackdrop?, overlay: @Composable BoxScope.() -> Unit, content: @Composable () -> Unit) {
+    val base = when(style){
+        NowPlayingStyle.Video -> Brush.verticalGradient(listOf(Color.Black, Color(0xFF111827), Color.Black))
+        NowPlayingStyle.Ipod -> Brush.verticalGradient(listOf(Color(0xFFF4F4F6), Color(0xFFC9CCD4), Color(0xFFE8E9ED)))
+        NowPlayingStyle.Bedside, NowPlayingStyle.BedsideTiles -> Brush.verticalGradient(listOf(Color.Black, Color(0xFF09090B)))
+        else -> Brush.linearGradient(listOf(accentColor.copy(.20f), Color.Transparent, accentColor.copy(.10f)))
+    }
+    Box(modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(base))
+        if (backdrop != null && style != NowPlayingStyle.Ipod) { Box(Modifier.fillMaxSize().background(ImmersiveBaseColor.copy(.55f))); ImmersiveBackdropLayer(backdrop) }
+        when(style){
+            NowPlayingStyle.Video -> Box(Modifier.align(Alignment.TopCenter).padding(top=72.dp).fillMaxWidth(.92f).height(210.dp).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(.45f)))
+            NowPlayingStyle.Ipod -> {
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom=54.dp).size(190.dp).clip(CircleShape).background(Color.White.copy(.72f)))
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom=118.dp).size(62.dp).clip(CircleShape).background(Color(0xFFD7DAE0)))
+            }
+            NowPlayingStyle.Bedside -> BedsideClock(Modifier.align(Alignment.TopCenter).padding(top=54.dp))
+            NowPlayingStyle.BedsideTiles -> {
+                Box(Modifier.align(Alignment.CenterStart).padding(start=14.dp).fillMaxWidth(.44f).height(430.dp).clip(RoundedCornerShape(28.dp)).background(Color.White.copy(.07f)))
+                Box(Modifier.align(Alignment.CenterEnd).padding(end=14.dp).fillMaxWidth(.44f).height(430.dp).clip(RoundedCornerShape(28.dp)).background(accentColor.copy(.16f)))
+                BedsideClock(Modifier.align(Alignment.TopCenter).padding(top=42.dp))
+            }
+            NowPlayingStyle.Module -> repeat(3){ i -> Box(Modifier.align(Alignment.TopCenter).offset(y=(86+i*150).dp).fillMaxWidth(.90f).height(128.dp).clip(RoundedCornerShape(26.dp)).background(Color.White.copy(.08f))) }
+            else -> Unit
+        }
+        Box(Modifier.fillMaxSize()){ content(); overlay() }
+    }
+}
+@Composable private fun BedsideClock(modifier: Modifier){
+    var now by remember{mutableStateOf(Date())}
+    LaunchedEffect(Unit){ while(true){ delay(1000); now=Date() } }
+    Text(SimpleDateFormat("HH:mm",Locale.getDefault()).format(now),modifier=modifier,color=Color.White,fontSize=64.sp,fontWeight=FontWeight.Light)
 }

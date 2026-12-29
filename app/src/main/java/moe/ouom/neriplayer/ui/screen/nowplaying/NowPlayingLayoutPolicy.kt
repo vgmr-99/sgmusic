@@ -111,7 +111,12 @@ internal enum class NowPlayingTemplateLayout {
     ARTWORK_FIRST,
     LYRICS_FIRST,
     POSTER_FULL,
-    TIMELINE_RAIL
+    TIMELINE_RAIL,
+    VIDEO_STAGE,
+    IPOD_DEVICE,
+    BEDSIDE_CLOCK,
+    BEDSIDE_TILES,
+    MODULE_CARDS
 }
 
 internal data class NowPlayingCoverPagePresentation(
@@ -132,7 +137,7 @@ internal fun resolveNowPlayingCoverPagePresentation(
     immersiveMode: Boolean,
     lyricsAdjustBehavior: Boolean,
     style: moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle =
-        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Classic,
+        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Flagship,
     availableHeightDp: Float = 0f
 ): NowPlayingCoverPagePresentation {
     if (immersiveMode) {
@@ -144,20 +149,20 @@ internal fun resolveNowPlayingCoverPagePresentation(
     // 小屏兜底：封面尺寸不超过可用高度的 42%，避免控件被挤出屏幕
     val coverBudget = if (availableHeightDp > 0f) (availableHeightDp * 0.42f).dp else 360.dp
     return when (style) {
-        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Classic ->
+        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Flagship ->
             NowPlayingCoverPagePresentation(
                 8.dp, 16.dp, null, NowPlayingTrackIdentityLayout.Expanded, lyricsAdjustBehavior,
                 NowPlayingTemplateLayout.CLASSIC_STACK
             )
 
-        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Expressive ->
+        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Turntable ->
             // 强调风格：封面最大（占据视觉主导），标题用大字号，间距收紧
             NowPlayingCoverPagePresentation(
                 4.dp, 10.dp, minOf(288.dp, coverBudget), NowPlayingTrackIdentityLayout.LargeCover,
                 lyricsAdjustBehavior, NowPlayingTemplateLayout.ARTWORK_FIRST
             )
 
-        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.AppleMusic ->
+        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Lyrics ->
             // Apple Music 风格：顶部小封面与标题并排，中间大面积留给歌词
             NowPlayingCoverPagePresentation(
                 10.dp, 12.dp, 120.dp, NowPlayingTrackIdentityLayout.Compact, false,
@@ -183,6 +188,16 @@ internal fun resolveNowPlayingCoverPagePresentation(
                 sideBySideHeader = true,
                 headerCoverSize = 72.dp
             )
+        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Video ->
+            NowPlayingCoverPagePresentation(6.dp,10.dp,minOf(320.dp,coverBudget),NowPlayingTrackIdentityLayout.Compact,false,NowPlayingTemplateLayout.VIDEO_STAGE,sideBySideHeader=true,headerCoverSize=180.dp)
+        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Ipod ->
+            NowPlayingCoverPagePresentation(18.dp,18.dp,minOf(240.dp,coverBudget),NowPlayingTrackIdentityLayout.Compact,false,NowPlayingTemplateLayout.IPOD_DEVICE)
+        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Bedside ->
+            NowPlayingCoverPagePresentation(28.dp,14.dp,minOf(220.dp,coverBudget),NowPlayingTrackIdentityLayout.LargeCover,false,NowPlayingTemplateLayout.BEDSIDE_CLOCK)
+        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.BedsideTiles ->
+            NowPlayingCoverPagePresentation(14.dp,12.dp,minOf(200.dp,coverBudget),NowPlayingTrackIdentityLayout.Compact,false,NowPlayingTemplateLayout.BEDSIDE_TILES,sideBySideHeader=true,headerCoverSize=96.dp)
+        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Module ->
+            NowPlayingCoverPagePresentation(10.dp,14.dp,minOf(260.dp,coverBudget),NowPlayingTrackIdentityLayout.Expanded,lyricsAdjustBehavior,NowPlayingTemplateLayout.MODULE_CARDS)
     }
 }
 
@@ -190,11 +205,16 @@ internal fun resolveNowPlayingCoverPagePresentation(
 internal fun resolveNowPlayingLyricBaseFontSize(
     style: moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle
 ): Float = when (style) {
-    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Classic -> 18f
-    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Expressive -> 16f
-    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.AppleMusic -> 22f
+    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Flagship -> 18f
+    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Turntable -> 16f
+    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Lyrics -> 22f
     moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Poster -> 15f
     moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Timeline -> 20f
+    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Video -> 14f
+    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Ipod -> 13f
+    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Bedside -> 24f
+    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.BedsideTiles -> 19f
+    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Module -> 17f
 }
 
 internal data class PlaybackActionToolbarLayout(

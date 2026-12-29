@@ -22,9 +22,9 @@ class NowPlayingTemplateLayoutTest {
 
     @Test
     fun `three templates produce distinct layout skeletons`() {
-        val classic = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.Classic, 900f)
-        val expressive = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.Expressive, 900f)
-        val apple = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.AppleMusic, 900f)
+        val classic = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.Flagship, 900f)
+        val expressive = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.Turntable, 900f)
+        val apple = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.Lyrics, 900f)
 
         // Classic 保持原有行为：封面尺寸自适应（null）、标题展开、经典竖排
         assertNull(classic.preferredCoverSize)
@@ -52,8 +52,8 @@ class NowPlayingTemplateLayoutTest {
 
     @Test
     fun `cover size is budgeted on short screens`() {
-        val shortExpressive = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.Expressive, 400f)
-        val tallExpressive = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.Expressive, 1000f)
+        val shortExpressive = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.Turntable, 400f)
+        val tallExpressive = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.Turntable, 1000f)
         // 小屏封面应小于大屏，避免控件被挤出屏幕
         assert(shortExpressive.preferredCoverSize!! < tallExpressive.preferredCoverSize!!)
     }
@@ -70,11 +70,11 @@ class NowPlayingTemplateLayoutTest {
     @Test
     fun `three templates use different lyric sizes`() {
         val sizes = NowPlayingStyle.entries.map(::resolveNowPlayingLyricBaseFontSize)
-        assertEquals(5, sizes.toSet().size)
+        assertEquals(10, sizes.toSet().size)
         // 封面主导的模板歌词更小，歌词主导的模板歌词更大
         assertTrue(
-            resolveNowPlayingLyricBaseFontSize(NowPlayingStyle.Expressive) <
-                resolveNowPlayingLyricBaseFontSize(NowPlayingStyle.AppleMusic)
+            resolveNowPlayingLyricBaseFontSize(NowPlayingStyle.Turntable) <
+                resolveNowPlayingLyricBaseFontSize(NowPlayingStyle.Lyrics)
         )
     }
 
@@ -95,7 +95,15 @@ class NowPlayingTemplateLayoutTest {
         assertTrue(timeline.sideBySideHeader)
         assertEquals(NowPlayingStyle.Poster, NowPlayingStyle.fromStorage("poster"))
         assertEquals(NowPlayingStyle.Timeline, NowPlayingStyle.fromStorage("timeline"))
-        assertEquals(NowPlayingStyle.Classic, NowPlayingStyle.fromStorage("unknown"))
+        assertEquals(NowPlayingStyle.Flagship, NowPlayingStyle.fromStorage("unknown"))
+    }
+    @Test fun `ten mochy aligned styles are distinct and migrate legacy values`(){
+        assertEquals(10, NowPlayingStyle.entries.size)
+        assertEquals(10, NowPlayingStyle.entries.map{resolveNowPlayingCoverPagePresentation(false,false,it,900f).templateLayout}.toSet().size)
+        assertEquals(NowPlayingStyle.Flagship, NowPlayingStyle.fromStorage("classic"))
+        assertEquals(NowPlayingStyle.Turntable, NowPlayingStyle.fromStorage("expressive"))
+        assertEquals(NowPlayingStyle.Lyrics, NowPlayingStyle.fromStorage("apple_music"))
+        NowPlayingStyle.entries.forEach{ assertEquals(it, NowPlayingStyle.fromStorage(it.storageValue)) }
     }
 }
 

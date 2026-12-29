@@ -1,6 +1,20 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.appearance
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dock
@@ -67,7 +81,7 @@ internal fun SettingsNowPlayingStyleRows(modifier: Modifier = Modifier) {
     var dialogTarget by remember { mutableStateOf<NowPlayingStyleDialogTarget?>(null) }
 
     val template by repo.nowPlayingStyleFlow.collectAsStateWithLifecycle(
-        initialValue = NowPlayingStyle.Classic
+        initialValue = NowPlayingStyle.Flagship
     )
     val backdrop by repo.nowPlayingBackdropStyleFlow.collectAsStateWithLifecycle(
         initialValue = NowPlayingBackdropStyle.SOFT_GRADIENT
@@ -121,20 +135,21 @@ internal fun SettingsNowPlayingStyleRows(modifier: Modifier = Modifier) {
     }
 
     when (dialogTarget) {
-        NowPlayingStyleDialogTarget.TEMPLATE -> NowPlayingStyleDialog(
-            title = stringResource(CoreCommonR.string.settings_nowplaying_style),
-            onDismiss = { dialogTarget = null },
-            options = NowPlayingStyle.entries.map {
-                stringResource(nowPlayingTemplateLabelRes(it)) to
-                    stringResource(nowPlayingTemplateDescriptionRes(it))
-            },
-            selectedIndex = template.ordinal,
-            onSelect = { index ->
-                NowPlayingStyle.entries.getOrNull(index)?.let {
-                    scope.launch { repo.setNowPlayingStyle(it) }
+        NowPlayingStyleDialogTarget.TEMPLATE -> MiuixSettingsDialog(
+            onDismissRequest = { dialogTarget = null },
+            title = { Text(stringResource(CoreCommonR.string.settings_nowplaying_style)) },
+            text = { Column(Modifier.height(520.dp).verticalScroll(rememberScrollState())) {
+                NowPlayingStyle.entries.forEach { style ->
+                    Row(Modifier.fillMaxWidth().clickable{ scope.launch{repo.setNowPlayingStyle(style)}; dialogTarget=null }.padding(vertical=8.dp), verticalAlignment=Alignment.CenterVertically){
+                        NowPlayingStylePreview(style, style==template)
+                        Column(Modifier.padding(start=14.dp)){
+                            Text(stringResource(nowPlayingTemplateLabelRes(style)))
+                            Text(stringResource(nowPlayingTemplateDescriptionRes(style)), style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
-                dialogTarget = null
-            }
+            } },
+            confirmButton = { MiuixSettingsTextButton(onClick={dialogTarget=null}, text={Text(stringResource(CoreCommonR.string.action_close))}) }
         )
 
         NowPlayingStyleDialogTarget.BACKDROP -> NowPlayingStyleDialog(
@@ -279,19 +294,29 @@ private fun NowPlayingStyleDialog(
 }
 
 internal fun nowPlayingTemplateLabelRes(style: NowPlayingStyle): Int = when (style) {
-    NowPlayingStyle.Classic -> CoreCommonR.string.nowplaying_style_classic
-    NowPlayingStyle.Expressive -> CoreCommonR.string.nowplaying_style_expressive
-    NowPlayingStyle.AppleMusic -> CoreCommonR.string.nowplaying_style_apple_music
+    NowPlayingStyle.Flagship -> CoreCommonR.string.nowplaying_style_flagship
+    NowPlayingStyle.Turntable -> CoreCommonR.string.nowplaying_style_turntable
+    NowPlayingStyle.Lyrics -> CoreCommonR.string.nowplaying_style_lyrics
     NowPlayingStyle.Poster -> CoreCommonR.string.nowplaying_style_poster
     NowPlayingStyle.Timeline -> CoreCommonR.string.nowplaying_style_timeline
+    NowPlayingStyle.Video -> CoreCommonR.string.nowplaying_style_video
+    NowPlayingStyle.Ipod -> CoreCommonR.string.nowplaying_style_ipod
+    NowPlayingStyle.Bedside -> CoreCommonR.string.nowplaying_style_bedside
+    NowPlayingStyle.BedsideTiles -> CoreCommonR.string.nowplaying_style_bedside_tiles
+    NowPlayingStyle.Module -> CoreCommonR.string.nowplaying_style_module
 }
 
 internal fun nowPlayingTemplateDescriptionRes(style: NowPlayingStyle): Int = when (style) {
-    NowPlayingStyle.Classic -> CoreCommonR.string.nowplaying_style_classic_desc
-    NowPlayingStyle.Expressive -> CoreCommonR.string.nowplaying_style_expressive_desc
-    NowPlayingStyle.AppleMusic -> CoreCommonR.string.nowplaying_style_apple_music_desc
+    NowPlayingStyle.Flagship -> CoreCommonR.string.nowplaying_style_flagship_desc
+    NowPlayingStyle.Turntable -> CoreCommonR.string.nowplaying_style_turntable_desc
+    NowPlayingStyle.Lyrics -> CoreCommonR.string.nowplaying_style_lyrics_desc
     NowPlayingStyle.Poster -> CoreCommonR.string.nowplaying_style_poster_desc
     NowPlayingStyle.Timeline -> CoreCommonR.string.nowplaying_style_timeline_desc
+    NowPlayingStyle.Video -> CoreCommonR.string.nowplaying_style_video_desc
+    NowPlayingStyle.Ipod -> CoreCommonR.string.nowplaying_style_ipod_desc
+    NowPlayingStyle.Bedside -> CoreCommonR.string.nowplaying_style_bedside_desc
+    NowPlayingStyle.BedsideTiles -> CoreCommonR.string.nowplaying_style_bedside_tiles_desc
+    NowPlayingStyle.Module -> CoreCommonR.string.nowplaying_style_module_desc
 }
 
 internal fun nowPlayingBackdropStyleLabelRes(style: NowPlayingBackdropStyle): Int = when (style) {
@@ -448,4 +473,22 @@ internal fun homeStyleDescriptionRes(style: HomeStyle): Int = when (style) {
     HomeStyle.Hero -> CoreCommonR.string.settings_home_style_hero_desc
     HomeStyle.CompactGrid -> CoreCommonR.string.settings_home_style_compact_grid_desc
     HomeStyle.BigCards -> CoreCommonR.string.settings_home_style_big_cards_desc
+}
+
+/** 十种播放样式的迷你预览，形状与整页骨架对应。 */
+@Composable
+private fun NowPlayingStylePreview(style: NowPlayingStyle, selected: Boolean) {
+    val accent = MaterialTheme.colorScheme.primary
+    val bg = when(style){ NowPlayingStyle.Ipod->Color(0xFFE5E7EB); NowPlayingStyle.Bedside,NowPlayingStyle.BedsideTiles,NowPlayingStyle.Video->Color.Black; NowPlayingStyle.Poster,NowPlayingStyle.Lyrics->Color(0xFF18181F); else->accent.copy(.18f) }
+    Box(Modifier.width(54.dp).height(96.dp).clip(RoundedCornerShape(12.dp)).background(bg).then(if(selected) Modifier.background(accent.copy(.22f)) else Modifier), contentAlignment=Alignment.Center){
+        when(style){
+            NowPlayingStyle.Turntable,NowPlayingStyle.Ipod -> Box(Modifier.size(38.dp).clip(CircleShape).background(Color.DarkGray))
+            NowPlayingStyle.Video -> Box(Modifier.fillMaxWidth(.86f).height(28.dp).clip(RoundedCornerShape(6.dp)).background(accent.copy(.75f)))
+            NowPlayingStyle.Bedside -> Text("21:30",color=Color.White,style=MaterialTheme.typography.labelSmall)
+            NowPlayingStyle.BedsideTiles -> Row{ Box(Modifier.size(width=20.dp,height=62.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(.25f))); Box(Modifier.padding(start=4.dp).size(width=20.dp,height=62.dp).clip(RoundedCornerShape(8.dp)).background(accent.copy(.65f))) }
+            NowPlayingStyle.Module -> Column{ repeat(3){ Box(Modifier.padding(vertical=3.dp).fillMaxWidth(.78f).height(16.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(.55f))) } }
+            NowPlayingStyle.Timeline,NowPlayingStyle.Lyrics -> Column{ repeat(4){ Box(Modifier.padding(vertical=3.dp).fillMaxWidth(if(it==1).82f else .62f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(accent)) } }
+            else -> Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(.8f)))
+        }
+    }
 }

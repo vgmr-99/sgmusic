@@ -316,7 +316,7 @@ fun NowPlayingScreen(
         .collectAsStateWithLifecycle(initialValue = false)
     val nowPlayingStyle by settingsRepo
         .nowPlayingStyleFlow
-        .collectAsStateWithLifecycle(initialValue = NowPlayingStyle.Classic)
+        .collectAsStateWithLifecycle(initialValue = NowPlayingStyle.Flagship)
     val progressStyle by settingsRepo
         .nowPlayingProgressStyleFlow
         .collectAsStateWithLifecycle(
