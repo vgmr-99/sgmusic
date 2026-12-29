@@ -72,6 +72,20 @@ internal fun NowPlayingStyleShell(
             content = content,
             overlay = overlay
         )
+        NowPlayingStyle.Poster -> PosterNowPlayingShell(
+            modifier = modifier,
+            coverAverageColor = coverAverageColor,
+            backdrop = backdrop,
+            content = content,
+            overlay = overlay
+        )
+        NowPlayingStyle.Timeline -> TimelineNowPlayingShell(
+            modifier = modifier,
+            accentColor = colorScheme.primary,
+            backdrop = backdrop,
+            content = content,
+            overlay = overlay
+        )
     }
 }
 
@@ -202,6 +216,61 @@ private fun AppleMusicNowPlayingShell(
             content()
             overlay()
         }
+    }
+}
+
+/** 海报风格：封面色深底 + 底部压暗，封面本身成为整页海报。 */
+@Composable
+private fun PosterNowPlayingShell(
+    modifier: Modifier,
+    coverAverageColor: Int?,
+    backdrop: ImmersiveBackdrop?,
+    overlay: @Composable BoxScope.() -> Unit,
+    content: @Composable () -> Unit
+) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (backdrop != null) {
+            Box(Modifier.fillMaxSize().background(ImmersiveBaseColor))
+            ImmersiveBackdropLayer(backdrop)
+        } else {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF101014), Color(0xFF050507))
+                    )
+                )
+            )
+            NowPlayingCoverGradientBackground(coverAverageColor = coverAverageColor)
+        }
+        Box(modifier = Modifier.fillMaxSize()) { content(); overlay() }
+    }
+}
+
+/** 时间线风格：中性底 + 左侧强调色细轨，呼应时间轴排布。 */
+@Composable
+private fun TimelineNowPlayingShell(
+    modifier: Modifier,
+    accentColor: Color,
+    backdrop: ImmersiveBackdrop?,
+    overlay: @Composable BoxScope.() -> Unit,
+    content: @Composable () -> Unit
+) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (backdrop != null) {
+            Box(Modifier.fillMaxSize().background(ImmersiveBaseColor))
+            ImmersiveBackdropLayer(backdrop)
+        } else {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(
+                        colors = listOf(accentColor.copy(alpha = 0.14f), Color.Transparent),
+                        start = Offset.Zero,
+                        end = Offset(240f, 0f)
+                    )
+                )
+            )
+        }
+        Box(modifier = Modifier.fillMaxSize()) { content(); overlay() }
     }
 }
 

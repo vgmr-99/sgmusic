@@ -22,6 +22,10 @@
     <string name="nowplaying_style_expressive_desc">Accent gradient backdrop, linear progress and filled icons with stronger contrast</string>
     <string name="nowplaying_style_apple_music">Apple Music</string>
     <string name="nowplaying_style_apple_music_desc">Dark gradient backdrop with capsule progress and filled icons, lyrics and artwork in focus</string>
+    <string name="nowplaying_style_poster">Poster</string>
+    <string name="nowplaying_style_poster_desc">Full-bleed artwork like a poster, title over art, minimal lyrics</string>
+    <string name="nowplaying_style_timeline">Timeline</string>
+    <string name="nowplaying_style_timeline_desc">Compact side-by-side header, lyrics on a timeline rail</string>
     <string name="settings_nowplaying_backdrop_style">Backdrop style</string>
     <string name="settings_nowplaying_backdrop_style_desc">Choose how cover colors tint the Now Playing backdrop</string>
     <string name="nowplaying_backdrop_style_soft_gradient">Soft gradient</string>

@@ -109,7 +109,9 @@ internal fun shouldUseNowPlayingToolbarDock(
 internal enum class NowPlayingTemplateLayout {
     CLASSIC_STACK,
     ARTWORK_FIRST,
-    LYRICS_FIRST
+    LYRICS_FIRST,
+    POSTER_FULL,
+    TIMELINE_RAIL
 }
 
 internal data class NowPlayingCoverPagePresentation(
@@ -163,6 +165,24 @@ internal fun resolveNowPlayingCoverPagePresentation(
                 sideBySideHeader = true,
                 headerCoverSize = 120.dp
             )
+
+        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Poster ->
+            // 海报：封面吃满高度预算（52%），大标题，歌词让位
+            NowPlayingCoverPagePresentation(
+                0.dp, 8.dp,
+                if (availableHeightDp > 0f) (availableHeightDp * 0.52f).dp else 420.dp,
+                NowPlayingTrackIdentityLayout.LargeCover,
+                false, NowPlayingTemplateLayout.POSTER_FULL
+            )
+
+        moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Timeline ->
+            // 时间线：72dp 小封面并排头部，主体留给歌词时间轴
+            NowPlayingCoverPagePresentation(
+                12.dp, 12.dp, 72.dp, NowPlayingTrackIdentityLayout.Compact,
+                false, NowPlayingTemplateLayout.TIMELINE_RAIL,
+                sideBySideHeader = true,
+                headerCoverSize = 72.dp
+            )
     }
 }
 
@@ -173,6 +193,8 @@ internal fun resolveNowPlayingLyricBaseFontSize(
     moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Classic -> 18f
     moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Expressive -> 16f
     moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.AppleMusic -> 22f
+    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Poster -> 15f
+    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Timeline -> 20f
 }
 
 internal data class PlaybackActionToolbarLayout(

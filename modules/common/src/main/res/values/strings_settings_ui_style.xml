@@ -22,6 +22,10 @@
     <string name="nowplaying_style_expressive_desc">强调色渐变铺底，线性进度条与实心图标，对比更强</string>
     <string name="nowplaying_style_apple_music">Apple Music</string>
     <string name="nowplaying_style_apple_music_desc">深色渐变底，胶囊进度条与实心图标，歌词与封面成为焦点</string>
+    <string name="nowplaying_style_poster">海报</string>
+    <string name="nowplaying_style_poster_desc">封面满幅主导如海报，标题压图，歌词收至最小</string>
+    <string name="nowplaying_style_timeline">时间线</string>
+    <string name="nowplaying_style_timeline_desc">小封面并排头部，歌词按时间轴展开，进度更醒目</string>
     <string name="settings_nowplaying_backdrop_style">背景风格</string>
     <string name="settings_nowplaying_backdrop_style_desc">切换播放页背景的封面取色方式</string>
     <string name="nowplaying_backdrop_style_soft_gradient">柔和渐变</string>

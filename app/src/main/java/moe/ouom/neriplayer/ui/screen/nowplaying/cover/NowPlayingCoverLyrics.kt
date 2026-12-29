@@ -142,7 +142,9 @@ internal fun NowPlayingEmbeddedLyricsContent(
         ),
         modifier = modifier,
         style = NowPlayingSyncedLyricStyle(
-            textColor = if (style.nowPlayingStyle == NowPlayingStyle.AppleMusic) {
+            textColor = if (style.nowPlayingStyle == NowPlayingStyle.AppleMusic ||
+                style.nowPlayingStyle == NowPlayingStyle.Poster
+            ) {
                 Color.White
             } else {
                 MaterialTheme.colorScheme.onBackground

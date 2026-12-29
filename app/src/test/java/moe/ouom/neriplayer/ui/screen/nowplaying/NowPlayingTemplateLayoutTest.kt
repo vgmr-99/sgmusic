@@ -61,7 +61,7 @@ class NowPlayingTemplateLayoutTest {
     @Test
     fun `immersive mode still overrides template`() {
         // 沉浸模式优先级高于模板（保持原有行为）
-        listOf(NowPlayingStyle.Classic, NowPlayingStyle.Expressive, NowPlayingStyle.AppleMusic).forEach { style ->
+        NowPlayingStyle.entries.forEach { style ->
             val immersive = resolveNowPlayingCoverPagePresentation(true, false, style, 900f)
             assertEquals(NowPlayingTrackIdentityLayout.LargeCover, immersive.trackIdentityLayout)
         }
@@ -70,7 +70,7 @@ class NowPlayingTemplateLayoutTest {
     @Test
     fun `three templates use different lyric sizes`() {
         val sizes = NowPlayingStyle.entries.map(::resolveNowPlayingLyricBaseFontSize)
-        assertEquals(3, sizes.toSet().size)
+        assertEquals(5, sizes.toSet().size)
         // 封面主导的模板歌词更小，歌词主导的模板歌词更大
         assertTrue(
             resolveNowPlayingLyricBaseFontSize(NowPlayingStyle.Expressive) <
@@ -84,4 +84,18 @@ class NowPlayingTemplateLayoutTest {
         assertEquals(NowPlayingProgressShape.SEGMENTED, resolveProgressShape(NowPlayingProgressStyle.SEGMENTED))
         assertEquals(NowPlayingProgressShape.CAPSULE, resolveProgressShape(NowPlayingProgressStyle.CAPSULE))
     }
+
+    @Test
+    fun `poster and timeline are distinct skeletons`() {
+        val poster = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.Poster, 900f)
+        val timeline = resolveNowPlayingCoverPagePresentation(false, false, NowPlayingStyle.Timeline, 900f)
+        assertEquals(NowPlayingTemplateLayout.POSTER_FULL, poster.templateLayout)
+        assertEquals(NowPlayingTemplateLayout.TIMELINE_RAIL, timeline.templateLayout)
+        assertTrue(poster.preferredCoverSize!! > timeline.preferredCoverSize!!)
+        assertTrue(timeline.sideBySideHeader)
+        assertEquals(NowPlayingStyle.Poster, NowPlayingStyle.fromStorage("poster"))
+        assertEquals(NowPlayingStyle.Timeline, NowPlayingStyle.fromStorage("timeline"))
+        assertEquals(NowPlayingStyle.Classic, NowPlayingStyle.fromStorage("unknown"))
+    }
 }
+

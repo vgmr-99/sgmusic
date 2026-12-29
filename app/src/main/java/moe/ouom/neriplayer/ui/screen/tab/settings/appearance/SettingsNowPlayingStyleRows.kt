@@ -282,12 +282,16 @@ internal fun nowPlayingTemplateLabelRes(style: NowPlayingStyle): Int = when (sty
     NowPlayingStyle.Classic -> CoreCommonR.string.nowplaying_style_classic
     NowPlayingStyle.Expressive -> CoreCommonR.string.nowplaying_style_expressive
     NowPlayingStyle.AppleMusic -> CoreCommonR.string.nowplaying_style_apple_music
+    NowPlayingStyle.Poster -> CoreCommonR.string.nowplaying_style_poster
+    NowPlayingStyle.Timeline -> CoreCommonR.string.nowplaying_style_timeline
 }
 
 internal fun nowPlayingTemplateDescriptionRes(style: NowPlayingStyle): Int = when (style) {
     NowPlayingStyle.Classic -> CoreCommonR.string.nowplaying_style_classic_desc
     NowPlayingStyle.Expressive -> CoreCommonR.string.nowplaying_style_expressive_desc
     NowPlayingStyle.AppleMusic -> CoreCommonR.string.nowplaying_style_apple_music_desc
+    NowPlayingStyle.Poster -> CoreCommonR.string.nowplaying_style_poster_desc
+    NowPlayingStyle.Timeline -> CoreCommonR.string.nowplaying_style_timeline_desc
 }
 
 internal fun nowPlayingBackdropStyleLabelRes(style: NowPlayingBackdropStyle): Int = when (style) {
