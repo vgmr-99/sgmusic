@@ -168,7 +168,7 @@ internal fun PlayerManager.logQueueStopComplete() {
     )
 }
 
-private fun PlayerManager.currentSongNameForProgressLog(): String? = _currentSongFlow.value?.name
+internal fun PlayerManager.currentSongNameForProgressLog(): String? = _currentSongFlow.value?.name
 
 private fun PlayerManager.hasQueueStopMediaUrl(): Boolean = hasNonBlankMediaUrl(_currentMediaUrl.value)
 
