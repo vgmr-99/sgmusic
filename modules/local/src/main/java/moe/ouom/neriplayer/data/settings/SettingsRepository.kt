@@ -695,6 +695,9 @@ class SettingsRepository(private val context: Context) {
     val playbackCrossfadeNextFlow: Flow<Boolean> =
         dataStoreSettingFlow { it[SettingsKeys.PLAYBACK_CROSSFADE_NEXT] ?: true }
 
+    val playbackSilenceSkipFlow: Flow<Boolean> =
+        dataStoreSettingFlow { it[SettingsKeys.PLAYBACK_SILENCE_SKIP] ?: false }
+
     val sleepTimerFinishCurrentOnExpiryFlow: Flow<Boolean> =
         dataStoreSettingFlow {
             it[SettingsKeys.PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY] ?: false
@@ -1622,6 +1625,11 @@ class SettingsRepository(private val context: Context) {
     suspend fun setPlaybackCrossfadeNext(enabled: Boolean) {
         context.dataStore.edit { it[SettingsKeys.PLAYBACK_CROSSFADE_NEXT] = enabled }
         updatePlaybackPreferenceSnapshot(context) { it.copy(playbackCrossfadeNext = enabled) }
+    }
+
+    suspend fun setPlaybackSilenceSkip(enabled: Boolean) {
+        context.dataStore.edit { it[SettingsKeys.PLAYBACK_SILENCE_SKIP] = enabled }
+        updatePlaybackPreferenceSnapshot(context) { it.copy(playbackSilenceSkip = enabled) }
     }
 
     suspend fun setSleepTimerFinishCurrentOnExpiry(enabled: Boolean) {
