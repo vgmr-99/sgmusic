@@ -102,6 +102,31 @@ class SyncExtraMergeTest {
         assertEquals(input.lxScripts, result.lxScripts)
     }
 
+    @Test fun archiveExtraSnapshotUpdatedAtIsMaxEntryTimeNotLastEntry() {
+        // 最大 updatedAt 放在中间：读回的快照时间应取最大值，而非首条或末条。
+        val input = SyncData(
+            lastModified = 1L,
+            settingsPreferences = SyncSettingsSnapshot(
+                listOf(pref("a", "1", 10L), pref("b", "2", 50L), pref("c", "3", 30L)), 50L
+            ),
+            lxScripts = SyncLxScriptSnapshot(
+                listOf(
+                    script("a", "return 1", updatedAt = 20L),
+                    script("b", "return 2", updatedAt = 70L),
+                    script("c", "return 3", updatedAt = 40L)
+                ), 70L
+            )
+        )
+        val bytes = ByteArrayOutputStream()
+        val count = SyncArchiveRecords.write(input, bytes)
+        assertEquals(6L, count)
+        val result = SyncArchiveRecords.read(
+            SyncArchiveRecords.header(input), bytes.toByteArray().inputStream(), count, bytes.size().toLong()
+        )
+        assertEquals(input.settingsPreferences, result.settingsPreferences)
+        assertEquals(input.lxScripts, result.lxScripts)
+    }
+
     @Test fun sanitizeSettingsRejectsInvalidEntriesAndHandlesNull() {
         assertNull(sanitizeSyncedSettings(null))
         assertNull(sanitizeSyncedSettings(SyncSettingsSnapshot(emptyList(), 10L)))

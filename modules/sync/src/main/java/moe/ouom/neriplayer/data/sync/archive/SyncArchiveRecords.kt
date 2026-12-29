@@ -380,14 +380,19 @@ private class SyncRecordAccumulator(private val header: SyncData, private val in
             playlistSongDeletions = songDeletions, playlistUsageStats = usage,
             localPlaylistPlaybackStats = localStats, localPlaylistPlaybackBuckets = localBuckets, biliVideoSkipRules = skip,
             lyricOverrides = lyricOverrides, playlistUsageDeletions = usageDeletions,
-            settingsPreferences = SyncSettingsSnapshot(
-                entries = settingsEntries,
-                updatedAt = settingsEntries.maxOfOrNull { it.updatedAt } ?: 0L
-            ).takeIf { it.entries.isNotEmpty() },
-            lxScripts = SyncLxScriptSnapshot(
-                scripts = lxScriptEntries,
-                updatedAt = lxScriptEntries.maxOfOrNull { it.updatedAt } ?: 0L
-            ).takeIf { it.scripts.isNotEmpty() }
+            settingsPreferences = settingsSnapshot(),
+            lxScripts = lxScriptsSnapshot()
         )
     }
+
+    // 快照组装各自成方法：内联的 maxOfOrNull/takeIf 分支不堆进 finish 的复杂度。
+    private fun settingsSnapshot(): SyncSettingsSnapshot? = SyncSettingsSnapshot(
+        entries = settingsEntries,
+        updatedAt = settingsEntries.maxOfOrNull { it.updatedAt } ?: 0L
+    ).takeIf { it.entries.isNotEmpty() }
+
+    private fun lxScriptsSnapshot(): SyncLxScriptSnapshot? = SyncLxScriptSnapshot(
+        scripts = lxScriptEntries,
+        updatedAt = lxScriptEntries.maxOfOrNull { it.updatedAt } ?: 0L
+    ).takeIf { it.scripts.isNotEmpty() }
 }
