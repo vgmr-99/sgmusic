@@ -199,6 +199,14 @@ internal fun SettingsPersonalizationHomeCard(
             title = stringResource(CoreCommonR.string.settings_personalization_home_section),
             description = stringResource(CoreCommonR.string.settings_personalization_home_section_desc)
         )
+        SettingsHomeStyleRow(
+            modifier = Modifier.settingsHighlightTarget(
+                targetId = "setting:home_style",
+                highlightTargetId = highlightTargetId,
+                highlightPulse = highlightPulse,
+                onHighlightFinished = onHighlightFinished
+            )
+        )
         HomeReorderableColumn(items = editor.order, onReorder = editor.reorder) { index, id, _ ->
             val row = rows.getValue(id)
             val title = stringResource(row.titleRes)

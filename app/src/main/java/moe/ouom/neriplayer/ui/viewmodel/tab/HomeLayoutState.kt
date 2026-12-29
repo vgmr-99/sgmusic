@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
  */
 
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
+import moe.ouom.neriplayer.data.model.settings.home.HomeStyle
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
@@ -31,6 +32,7 @@ import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
  * 首页模块布局：各大模块的顺序，以及每个大模块内部小模块的顺序与隐藏集合。
  */
 data class HomeLayoutState(
+    val style: HomeStyle = HomeStyle.CompactGrid,
     val majorOrder: List<String> = HomeMajorSectionIds.DEFAULT_ORDER,
     val trendingOrder: List<String> = HomeTrendingSubSectionIds.DEFAULT_ORDER,
     val trendingHidden: Set<String> = emptySet(),

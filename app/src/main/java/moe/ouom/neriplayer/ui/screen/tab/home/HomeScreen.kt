@@ -134,6 +134,7 @@ import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
+import moe.ouom.neriplayer.data.model.settings.home.HomeStyle
 import moe.ouom.neriplayer.data.playlist.usage.buildLocalPlaylistUsageLookup
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
@@ -351,23 +352,17 @@ fun HomeScreen(
     // clean style trades a little density for calmer rhythm: wider gutters, larger tablet tiles
     val cleanStyle = NeriDesign.isClean
     val pageHorizontalPadding = if (isTabletLayout) 28.dp else 16.dp
-    val gridMinCellSize = when {
-        isTabletLayout && cleanStyle -> 172.dp
-        isTabletLayout -> 156.dp
-        // two large tiles per row on phones reads calmer than three thumbnails
-        cleanStyle -> 150.dp
-        else -> 120.dp
-    }
+    val homeStyle = ui.layout.style
+    val gridMetrics = resolveHomeGridMetrics(
+        style = homeStyle,
+        isTabletLayout = isTabletLayout,
+        cleanStyle = cleanStyle
+    )
     val gridContentPadding = if (isTabletLayout) 14.dp else 8.dp
-    val gridSpacing = when {
-        isTabletLayout && cleanStyle -> 18.dp
-        isTabletLayout -> 14.dp
-        cleanStyle -> 14.dp
-        else -> 10.dp
-    }
-    val gridColumns = remember(gridMinCellSize, cleanStyle, isTabletLayout) {
-        if (cleanStyle && !isTabletLayout) HomePhoneGridCells(gridMinCellSize)
-        else GridCells.Adaptive(gridMinCellSize)
+    val gridSpacing = gridMetrics.spacing
+    val gridColumns = remember(gridMetrics) {
+        if (gridMetrics.forceTwoColumns) HomePhoneGridCells(gridMetrics.minCellSize)
+        else GridCells.Adaptive(gridMetrics.minCellSize)
     }
     // 大标题与卡片左边缘对齐，扣掉 TopAppBar 自带的标题内边距
     val appBarTitleInset = (pageHorizontalPadding + gridContentPadding - TopAppBarTitleInset).coerceAtLeast(0.dp)
@@ -419,10 +414,11 @@ fun HomeScreen(
             )
 
     // 大模块顺序来自设置页
-    val majorOrder = remember(ui.layout.majorOrder, isInternational) {
+    val majorOrder = remember(ui.layout.majorOrder, isInternational, homeStyle) {
         resolveHomeMajorOrder(
             order = ui.layout.majorOrder,
-            internationalEnabled = isInternational
+            internationalEnabled = isInternational,
+            style = homeStyle
         )
     }
 
@@ -521,7 +517,8 @@ fun HomeScreen(
                     onRetryBiliMusicRank = { vm.loadBiliMusicRank(force = true) },
                     onRetryBiliMusicHot = { vm.loadBiliMusicHot(force = true) },
                     onSongSectionMore = onNeteaseSongSectionMore,
-                    onPlaylistSectionMore = onNeteasePlaylistSectionMore
+                    onPlaylistSectionMore = onNeteasePlaylistSectionMore,
+                    homeStyle = homeStyle
                 )
 
                 LazyVerticalGrid(
@@ -714,11 +711,61 @@ internal fun LazyGridScope.addNeteasePlaylistSection(
 }
 
 /**
+ * 首页网格指标：最小格宽、间距，以及是否强制手机至少两列。
+ */
+internal data class HomeGridMetrics(
+    val minCellSize: Dp,
+    val spacing: Dp,
+    val forceTwoColumns: Boolean
+)
+
+/**
+ * 按首页样式解析网格指标。
+ *
+ * BigCards 放大最小格与间距且不强制两列（手机上自然落为单列大卡）；
+ * Hero 与 CompactGrid 沿用历史指标，Clean 手机仍强制至少两列。
+ */
+internal fun resolveHomeGridMetrics(
+    style: HomeStyle,
+    isTabletLayout: Boolean,
+    cleanStyle: Boolean
+): HomeGridMetrics {
+    if (style == HomeStyle.BigCards) {
+        return HomeGridMetrics(
+            minCellSize = if (isTabletLayout) 260.dp else 240.dp,
+            spacing = if (isTabletLayout) 22.dp else 18.dp,
+            forceTwoColumns = false
+        )
+    }
+    // two large tiles per row on phones reads calmer than three thumbnails
+    val minCellSize = when {
+        isTabletLayout && cleanStyle -> 172.dp
+        isTabletLayout -> 156.dp
+        cleanStyle -> 150.dp
+        else -> 120.dp
+    }
+    val spacing = when {
+        isTabletLayout && cleanStyle -> 18.dp
+        isTabletLayout -> 14.dp
+        cleanStyle -> 14.dp
+        else -> 10.dp
+    }
+    return HomeGridMetrics(
+        minCellSize = minCellSize,
+        spacing = spacing,
+        forceTwoColumns = cleanStyle && !isTabletLayout
+    )
+}
+
+/**
  * 解析首页大模块的实际渲染顺序。
+ *
+ * Hero 样式把「继续播放」提到最前作为主视觉，其余模块保持用户顺序。
  */
 internal fun resolveHomeMajorOrder(
     order: List<String>,
-    internationalEnabled: Boolean
+    internationalEnabled: Boolean,
+    style: HomeStyle = HomeStyle.CompactGrid
 ): List<String> {
     val defaults = if (internationalEnabled) {
         HomeMajorSectionIds.DEFAULT_ORDER.filterNot { it == HomeMajorSectionIds.BILIBILI }
@@ -726,7 +773,10 @@ internal fun resolveHomeMajorOrder(
         HomeMajorSectionIds.DEFAULT_ORDER
     }
     val requested = order.filter { it in defaults }.distinct()
-    return requested + defaults.filterNot { it in requested }
+    val resolved = requested + defaults.filterNot { it in requested }
+    if (style != HomeStyle.Hero) return resolved
+    return listOf(HomeMajorSectionIds.CONTINUE) +
+        resolved.filterNot { it == HomeMajorSectionIds.CONTINUE }
 }
 
 internal fun neteaseSongSectionIcon(source: NeteaseHomeSongSource): ImageVector {

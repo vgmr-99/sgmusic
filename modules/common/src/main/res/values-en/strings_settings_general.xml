@@ -47,6 +47,14 @@
     <string name="settings_personalization_start_section_desc">Set the default entry and keyboard behavior.</string>
     <string name="settings_personalization_home_section">Home Sections</string>
     <string name="settings_personalization_home_section_desc">Reorder, show, or hide the sections on Home.</string>
+    <string name="settings_home_style">Home Style</string>
+    <string name="settings_home_style_desc">Choose how Home is laid out</string>
+    <string name="settings_home_style_hero">Hero</string>
+    <string name="settings_home_style_hero_desc">Continue pinned on top as one full-width wide-cover card</string>
+    <string name="settings_home_style_compact_grid">Compact Grid</string>
+    <string name="settings_home_style_compact_grid_desc">The default layout with denser tiles</string>
+    <string name="settings_home_style_big_cards">Big Cards</string>
+    <string name="settings_home_style_big_cards_desc">Larger cards and spacing for single-column browsing</string>
     <string name="settings_home_major_order">Home Section Order</string>
     <string name="settings_home_major_order_desc">Drag to reorder the major sections on Home.</string>
     <string name="settings_home_trending_order">Trending Sub-sections</string>

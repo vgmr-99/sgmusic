@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dock
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Tune
@@ -34,6 +35,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingButtonStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingProgressStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.SettingsTransitionStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle
+import moe.ouom.neriplayer.data.model.settings.home.HomeStyle
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
@@ -391,3 +393,55 @@ internal fun settingsTransitionStyleDescriptionRes(style: SettingsTransitionStyl
     SettingsTransitionStyle.ELEVATION_SCALE -> CoreCommonR.string.settings_transition_style_elevation_scale_desc
 }
 
+
+/**
+ * 「首页样式」选择行（个性化首页栏目卡片）。
+ *
+ * 自订阅 [HomeStyle] 当前值，点击后用统一选项弹窗切换主视觉/紧凑网格/大卡片。
+ */
+@Composable
+internal fun SettingsHomeStyleRow(modifier: Modifier = Modifier) {
+    val repo = AppContainer.settingsRepo
+    val scope = rememberCoroutineScope()
+    var showDialog by remember { mutableStateOf(false) }
+    val style by repo.homeStyleFlow.collectAsStateWithLifecycle(
+        initialValue = HomeStyle.CompactGrid
+    )
+    NowPlayingStyleSettingRow(
+        icon = Icons.Outlined.Home,
+        title = stringResource(CoreCommonR.string.settings_home_style),
+        description = stringResource(CoreCommonR.string.settings_home_style_desc),
+        value = stringResource(homeStyleLabelRes(style)),
+        onClick = { showDialog = true },
+        modifier = modifier
+    )
+    if (showDialog) {
+        NowPlayingStyleDialog(
+            title = stringResource(CoreCommonR.string.settings_home_style),
+            onDismiss = { showDialog = false },
+            options = HomeStyle.entries.map {
+                stringResource(homeStyleLabelRes(it)) to
+                    stringResource(homeStyleDescriptionRes(it))
+            },
+            selectedIndex = style.ordinal,
+            onSelect = { index ->
+                HomeStyle.entries.getOrNull(index)?.let {
+                    scope.launch { repo.setHomeStyle(it) }
+                }
+                showDialog = false
+            }
+        )
+    }
+}
+
+internal fun homeStyleLabelRes(style: HomeStyle): Int = when (style) {
+    HomeStyle.Hero -> CoreCommonR.string.settings_home_style_hero
+    HomeStyle.CompactGrid -> CoreCommonR.string.settings_home_style_compact_grid
+    HomeStyle.BigCards -> CoreCommonR.string.settings_home_style_big_cards
+}
+
+internal fun homeStyleDescriptionRes(style: HomeStyle): Int = when (style) {
+    HomeStyle.Hero -> CoreCommonR.string.settings_home_style_hero_desc
+    HomeStyle.CompactGrid -> CoreCommonR.string.settings_home_style_compact_grid_desc
+    HomeStyle.BigCards -> CoreCommonR.string.settings_home_style_big_cards_desc
+}

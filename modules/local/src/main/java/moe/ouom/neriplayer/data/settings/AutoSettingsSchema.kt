@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.settings.appearance.UiMotionSpeedPreference
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.data.model.settings.home.HomeStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingBackdropStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingProgressStyle
@@ -528,6 +529,21 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.settings_auto_show_keyboard,
             descriptionRes = CoreCommonR.string.settings_auto_show_keyboard_desc,
             icon = AutoSettingIcon.Keyboard
+        )
+
+        @AutoSetting(
+            key = "home_style",
+            type = SettingValueType.String,
+            defaultString = HomeStyle.DEFAULT_STORAGE_VALUE,
+            order = 25,
+            ui = SettingUiType.Custom
+        )
+        val homeStyle = autoStringSetting(
+            key = "home_style",
+            defaultValue = HomeStyle.DEFAULT_STORAGE_VALUE,
+            titleRes = CoreCommonR.string.settings_home_style,
+            descriptionRes = CoreCommonR.string.settings_home_style_desc,
+            icon = AutoSettingIcon.Home
         )
 
         @AutoSetting(

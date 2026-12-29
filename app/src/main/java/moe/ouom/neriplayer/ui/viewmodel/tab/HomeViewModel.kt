@@ -469,9 +469,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             combine(
                 sectionOrder,
                 settingsRepo.homeRecommendedOrderFlow,
-                settingsRepo.homeRecommendedHiddenFlow
-            ) { layout, recommended, hidden ->
+                settingsRepo.homeRecommendedHiddenFlow,
+                settingsRepo.homeStyleFlow
+            ) { layout, recommended, hidden, style ->
                 layout.copy(
+                    style = style,
                     recommendedOrder = recommended,
                     recommendedHidden = hidden
                 )

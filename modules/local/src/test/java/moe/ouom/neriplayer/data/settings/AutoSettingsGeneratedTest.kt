@@ -69,6 +69,18 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun homeStyleIsRegisteredAsCustomStringSetting() {
+        val setting = AutoSettingsSchema.personalization.homeStyle
+        val metadata = AutoSettingsMetadata.setting("home_style")
+        assertEquals("compact_grid", setting.defaultValue)
+        assertEquals(SettingValueType.String, metadata?.valueType)
+        assertEquals(SettingUiType.Custom, metadata?.ui)
+        assertEquals(AutoSettingsSections.personalization, metadata?.section)
+        assertEquals(AutoSettingIcon.Home, metadata?.icon)
+        assertTrue(AutoSettingsBackupKeys.stringKeys.any { it.name == "home_style" })
+    }
+
+    @Test
     fun homeSectionOrderDefaultsMatchTheSectionDefaults() = runBlocking {
         val context = IsolatedSettingsDataStore.context(
             moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()

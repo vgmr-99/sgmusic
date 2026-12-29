@@ -114,6 +114,7 @@ import moe.ouom.neriplayer.data.model.playback.normalizePlaybackVolumeBalance
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettingsCodec
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
+import moe.ouom.neriplayer.data.model.settings.home.HomeStyle
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
@@ -622,6 +623,11 @@ class SettingsRepository(private val context: Context) {
 
     val alwaysUseNewTabStyleFlow: Flow<Boolean> =
         autoSettingsRepository.alwaysUseNewTabStyleFlow
+
+    val homeStyleFlow: Flow<HomeStyle> =
+        autoSettingsRepository.homeStyleFlow
+            .map(HomeStyle::fromStorage)
+            .distinctUntilChanged()
 
     val homeCardContinueFlow: Flow<Boolean> =
         autoSettingsRepository.homeCardContinueFlow
@@ -1497,6 +1503,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAutoShowKeyboard(enabled: Boolean) {
         autoSettingsRepository.setAutoShowKeyboard(enabled)
+    }
+
+    suspend fun setHomeStyle(value: HomeStyle) {
+        autoSettingsRepository.setHomeStyle(value.storageValue)
     }
 
     suspend fun setHomeCardContinue(enabled: Boolean) {

@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicHotVideo
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
+import moe.ouom.neriplayer.data.model.settings.home.HomeStyle
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
@@ -106,6 +107,7 @@ class HomeBilibiliInternationalizationTest {
             MutableStateFlow(HomeRecommendedSubSectionIds.DEFAULT_ORDER)
         )
         `when`(settingsRepo.homeRecommendedHiddenFlow).thenReturn(MutableStateFlow(emptySet<String>()))
+        `when`(settingsRepo.homeStyleFlow).thenReturn(MutableStateFlow(HomeStyle.CompactGrid))
         val youtubeAuthRepo = mock(YouTubeAuthRepository::class.java)
         `when`(youtubeAuthRepo.getAuthOnce()).thenReturn(YouTubeAuthBundle())
         `when`(youtubeAuthRepo.authFlow).thenReturn(MutableStateFlow(YouTubeAuthBundle()))

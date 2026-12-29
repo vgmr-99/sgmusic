@@ -47,6 +47,14 @@
     <string name="settings_personalization_start_section_desc">设置默认入口和键盘弹出</string>
     <string name="settings_personalization_home_section">首页栏目</string>
     <string name="settings_personalization_home_section_desc">调整首页模块顺序、显示与隐藏</string>
+    <string name="settings_home_style">首页样式</string>
+    <string name="settings_home_style_desc">选择首页的排版样式</string>
+    <string name="settings_home_style_hero">主视觉</string>
+    <string name="settings_home_style_hero_desc">继续播放置顶，单卡全宽大封面横滑</string>
+    <string name="settings_home_style_compact_grid">紧凑网格</string>
+    <string name="settings_home_style_compact_grid_desc">默认排版，信息密度更高</string>
+    <string name="settings_home_style_big_cards">大卡片</string>
+    <string name="settings_home_style_big_cards_desc">放大卡片与间距，单列大图浏览</string>
     <string name="settings_home_major_order">首页模块顺序</string>
     <string name="settings_home_major_order_desc">拖动调整首页各大模块的先后顺序</string>
     <string name="settings_home_trending_order">热力与榜单子栏目</string>

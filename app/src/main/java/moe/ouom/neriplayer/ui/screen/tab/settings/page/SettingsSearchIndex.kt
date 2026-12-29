@@ -370,6 +370,7 @@ private val PersonalizationStartTargets = setOf(
 )
 
 private val PersonalizationHomeTargets = setOf(
+    "setting:home_style",
     "setting:home_card_continue",
     "setting:home_card_trending",
     "setting:home_card_radar",
@@ -964,6 +965,10 @@ private val SettingSearchAliases = mapOf(
     "mobile_data_bili_audio_quality" to listOf("cellular bili", "哔哩哔哩流量", "bzhan liuliang"),
     "default_start_destination" to listOf("start page", "home", "tab", "qidongye"),
     "auto_show_keyboard" to listOf("keyboard", "input", "shurufa", "jianpan"),
+    "home_style" to listOf(
+        "home layout", "hero", "big cards", "compact grid",
+        "首页样式", "主视觉", "大卡片", "紧凑网格", "shouyeyangshi"
+    ),
     "home_card_continue" to listOf("continue", "recent", "jixu"),
     "home_card_bilibili" to listOf("bilibili", "bili", "哔哩哔哩", "B站", "音乐榜", "热门视频"),
     "home_card_trending" to listOf(

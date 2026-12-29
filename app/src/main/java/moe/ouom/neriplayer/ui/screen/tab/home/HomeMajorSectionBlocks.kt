@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankType
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
+import moe.ouom.neriplayer.data.model.settings.home.HomeStyle
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
@@ -95,7 +96,9 @@ internal class HomeMajorSectionEnv(
     /** 点击网易云歌曲小模块标题，进入该小模块的详情页。 */
     val onSongSectionMore: (NeteaseHomeSongSource) -> Unit = {},
     /** 点击网易云歌单小模块标题，进入该分类的更多歌单页。 */
-    val onPlaylistSectionMore: (NeteaseHomePlaylistSource) -> Unit = {}
+    val onPlaylistSectionMore: (NeteaseHomePlaylistSource) -> Unit = {},
+    /** 首页样式，Hero 时继续播放单卡全宽 16:9。 */
+    val homeStyle: HomeStyle = HomeStyle.CompactGrid
 )
 
 /**
@@ -117,6 +120,7 @@ internal fun LazyGridScope.addHomeContinueBlock(env: HomeMajorSectionEnv) {
         span = { GridItemSpan(maxLineSpan) }
     ) {
         if (env.usageLoaded) {
+            val heroStyle = env.homeStyle == HomeStyle.Hero
             ContinueSection(
                 items = env.usageEntries.take(HomeContinueEntryLimit),
                 localPlaylistLookup = env.localPlaylistUsageLookup,
@@ -124,7 +128,9 @@ internal fun LazyGridScope.addHomeContinueBlock(env: HomeMajorSectionEnv) {
                 onClick = env.onOpenRecent,
                 savedPage = env.continuePagerPage,
                 onPageChanged = env.onContinuePagerPageChanged,
-                offlineMode = env.offlineMode
+                offlineMode = env.offlineMode,
+                cardsPerPageOverride = if (heroStyle) 1 else null,
+                coverAspectRatio = if (heroStyle) 16f / 9f else 1f
             )
         } else {
             SectionLoadingState(env.loadingText)

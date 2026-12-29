@@ -73,6 +73,7 @@ private class ContinuePageModel(
     val page: Int,
     val cardsPerPage: Int,
     val cardWidth: Dp,
+    val coverAspectRatio: Float,
     val localPlaylistLookup: Map<Long, LocalPlaylist>,
     val localFilesCoverCandidates: List<SongItem>,
     val offlineMode: Boolean,
@@ -84,6 +85,7 @@ private class ContinueCardModel(
     val localPlaylist: LocalPlaylist?,
     val localFilesCoverCandidates: List<SongItem>,
     val offlineMode: Boolean,
+    val coverAspectRatio: Float,
     val modifier: Modifier,
     onEntryClick: (UsageEntry) -> Unit
 ) {
@@ -143,11 +145,14 @@ internal fun ContinueSection(
     savedPage: Int,
     onPageChanged: (Int) -> Unit,
     offlineMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cardsPerPageOverride: Int? = null,
+    coverAspectRatio: Float = 1f
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val cardsPerPage = remember(maxWidth) {
-            resolveHomeContinueCardsPerPage(maxWidth.value)
+        val cardsPerPage = remember(maxWidth, cardsPerPageOverride) {
+            cardsPerPageOverride?.coerceAtLeast(1)
+                ?: resolveHomeContinueCardsPerPage(maxWidth.value)
         }
         val cardWidth = remember(maxWidth, cardsPerPage) {
             resolveHomeContinueCardWidthDp(
@@ -181,6 +186,7 @@ internal fun ContinueSection(
                     page = page,
                     cardsPerPage = cardsPerPage,
                     cardWidth = cardWidth,
+                    coverAspectRatio = coverAspectRatio,
                     localPlaylistLookup = localPlaylistLookup,
                     localFilesCoverCandidates = localFilesCoverCandidates,
                     offlineMode = offlineMode,
@@ -218,6 +224,7 @@ private fun ContinuePageSlot(model: ContinuePageModel, slot: Int) {
             localPlaylist = resolveHomeContinuePlaylist(entry, model.localPlaylistLookup, LocalContext.current),
             localFilesCoverCandidates = model.localFilesCoverCandidates,
             offlineMode = model.offlineMode,
+            coverAspectRatio = model.coverAspectRatio,
             modifier = Modifier.width(model.cardWidth),
             onEntryClick = model.onClick
         )
@@ -233,6 +240,7 @@ private fun ContinueSlot(model: ContinueCardModel) {
         onClick = model.onClick,
         onRemove = model.onRemove,
         offlineMode = model.offlineMode,
+        coverAspectRatio = model.coverAspectRatio,
         modifier = model.modifier
     )
 }
@@ -261,11 +269,14 @@ private fun ContinueCard(
     onClick: () -> Unit,
     onRemove: () -> Unit,
     offlineMode: Boolean,
+    coverAspectRatio: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val displayName = rememberContinueDisplayName(entry)
     val coverUrl = rememberContinueCoverUrl(entry, localPlaylist, localFilesCoverCandidates)
-    ContinueCardSurface(entry, displayName, coverUrl, onClick, onRemove, offlineMode, modifier)
+    ContinueCardSurface(
+        entry, displayName, coverUrl, onClick, onRemove, offlineMode, coverAspectRatio, modifier
+    )
 }
 
 @Composable
@@ -334,6 +345,7 @@ private fun ContinueCardSurface(
     onClick: () -> Unit,
     onRemove: () -> Unit,
     offlineMode: Boolean,
+    coverAspectRatio: Float,
     modifier: Modifier
 ) {
     val view = LocalView.current
@@ -349,7 +361,7 @@ private fun ContinueCardSurface(
                 }
             )
     ) {
-        ContinueCover(displayName, coverUrl, offlineMode)
+        ContinueCover(displayName, coverUrl, offlineMode, coverAspectRatio)
         ContinueCardDetails(displayName, entry.trackCount)
         ContinueRemoveMenu(
             expanded = showMenu,
@@ -363,7 +375,12 @@ private fun ContinueCardSurface(
 }
 
 @Composable
-private fun ContinueCover(displayName: String, coverUrl: String?, offlineMode: Boolean) {
+private fun ContinueCover(
+    displayName: String,
+    coverUrl: String?,
+    offlineMode: Boolean,
+    coverAspectRatio: Float = 1f
+) {
     AsyncImage(
         model = fastScrollableImageRequest(
             context = LocalContext.current,
@@ -375,7 +392,7 @@ private fun ContinueCover(displayName: String, coverUrl: String?, offlineMode: B
         contentScale = ContentScale.Crop,
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1f)
+            .aspectRatio(coverAspectRatio)
             .clip(neriRoundedShape(8.dp))
     )
 }
