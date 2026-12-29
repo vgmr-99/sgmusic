@@ -1757,7 +1757,7 @@ private fun PlayerManager.publishProgressPosition(positionMs: Long) {
     reportFirstProgressAdvanceIfNeeded()
     reportRuntimeProgressIfAdvanced()
     val durationMs = readProgressDuration()
-    if (applyProgressAutoSkipIfNeeded(positionMs, durationMs)) return
+    applySilenceSkipIfNeeded(durationMs); if (applyProgressAutoSkipIfNeeded(positionMs, durationMs)) return
     updateLyriconProgressIfEnabled(positionMs, durationMs)
     updateExternalBluetoothLyricLine(positionMs)
     maybePersistPlaybackProgress(positionMs)
