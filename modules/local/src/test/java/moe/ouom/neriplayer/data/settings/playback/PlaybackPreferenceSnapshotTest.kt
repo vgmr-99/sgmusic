@@ -62,6 +62,16 @@ class PlaybackPreferenceSnapshotTest {
 
         assertTrue(snapshot.playbackFadeIn)
         assertTrue(snapshot.playbackCrossfadeNext)
+        assertFalse(snapshot.playbackSilenceSkip)
+    }
+
+    @Test
+    fun `preferences restore silence skip setting`() {
+        val snapshot = preferencesOf(
+            SettingsKeys.PLAYBACK_SILENCE_SKIP to true
+        ).toPlaybackPreferenceSnapshot()
+
+        assertTrue(snapshot.playbackSilenceSkip)
     }
 
     @Test
