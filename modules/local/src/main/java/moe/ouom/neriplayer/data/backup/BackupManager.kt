@@ -80,6 +80,7 @@ class BackupManager internal constructor(
         private const val BACKUP_FILE_PREFIX = "neriplayer_backup"
         private const val BACKUP_FILE_EXTENSION = ".json"
         private const val BACKUP_M3U_FILE_EXTENSION = ".m3u8"
+        private const val BACKUP_CSV_FILE_EXTENSION = ".csv"
         private val UNSAFE_FILE_NAME_CHARS = Regex("[\\\\/:*?\"<>|]")
     }
 
@@ -641,6 +642,99 @@ class BackupManager internal constructor(
                 Result.failure(e)
             }
         }
+
+    /**
+     * 把单个歌单导出为 CSV（带 BOM，Excel 可直接打开）。
+     */
+    suspend fun exportPlaylistAsCsv(uri: Uri, playlistId: Long): Result<String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val playlistRepo = LocalPlaylistRepository.getInstance(context)
+                requirePlaylistInitialized(playlistRepo)
+                val playlist = playlistRepo.playlists.value.firstOrNull { it.id == playlistId }
+                    ?: throw TransferArgumentException(
+                        TransferFailureKind.NO_PLAYLIST_DATA,
+                        "Playlist $playlistId not found"
+                    )
+                val text = CsvPlaylistCodec.encode(playlist.songs)
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    output.write(text.toByteArray(Charsets.UTF_8))
+                } ?: throw TransferIOException(
+                    TransferFailureKind.OUTPUT_UNAVAILABLE,
+                    "Cannot open output stream"
+                )
+                val fileName = generateCsvFileName(playlist.name)
+                NPLogger.d(TAG, context.getString(CoreCommonR.string.backup_export_success_file, fileName))
+                Result.success(fileName)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                NPLogger.e(TAG, context.getString(CoreCommonR.string.backup_export_failed), e)
+                Result.failure(e)
+            }
+        }
+
+    /**
+     * 从 CSV 导入为新歌单。
+     *
+     * 带 source+id 的条目按来源身份重构，其余匹配本地已有歌曲；
+     * 重复、无法识别与未匹配的条目都计入 skippedCount 汇报。
+     */
+    suspend fun importPlaylistFromCsv(uri: Uri, playlistName: String?): Result<ImportResult> =
+        withContext(Dispatchers.IO) {
+            try {
+                val raw = context.contentResolver.openInputStream(uri)?.use { input ->
+                    input.readBytes().toString(Charsets.UTF_8)
+                } ?: throw TransferIOException(
+                    TransferFailureKind.OUTPUT_UNAVAILABLE,
+                    "Cannot open input stream"
+                )
+                val parsed = CsvPlaylistCodec.decode(raw)
+                if (parsed.entries.isEmpty()) {
+                    throw TransferArgumentException(
+                        TransferFailureKind.NO_PLAYLIST_DATA,
+                        "No playable entries in CSV playlist"
+                    )
+                }
+                val playlistRepo = LocalPlaylistRepository.getInstance(context)
+                requirePlaylistInitialized(playlistRepo)
+                val localSongs = playlistRepo.playlists.value
+                    .flatMap { it.songs }
+                    .distinctBy { it.stableKey() }
+                val resolved = CsvPlaylistResolver.resolve(parsed.entries, localSongs)
+                SyncCoordinator.withExclusive {
+                    val targetName = playlistName?.takeIf { it.isNotBlank() }
+                        ?: "CSV ${dateFormat.format(Date())}"
+                    if (resolved.songs.isNotEmpty()) {
+                        playlistRepo.createPlaylistWithSongs(targetName, resolved.songs)
+                    }
+                }
+                Result.success(
+                    ImportResult(
+                        importedCount = resolved.songs.size,
+                        skippedCount = parsed.skippedRows +
+                            resolved.duplicateCount + resolved.unmatchedCount,
+                        mergedCount = 0,
+                        totalCount = parsed.totalRows,
+                        backupDate = dateFormat.format(Date())
+                    )
+                )
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                NPLogger.e(TAG, context.getString(CoreCommonR.string.backup_import_failed), e)
+                Result.failure(e)
+            }
+        }
+
+    /**
+     * 生成 CSV 导出文件名。
+     */
+    fun generateCsvFileName(playlistName: String): String {
+        val safeName = playlistName.trim()
+            .replace(UNSAFE_FILE_NAME_CHARS, "_")
+            .take(48)
+            .ifBlank { "playlist" }
+        return "$safeName$BACKUP_CSV_FILE_EXTENSION"
+    }
 
     /**
      * 生成 M3U 导出文件名。

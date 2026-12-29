@@ -200,6 +200,90 @@ class BackupRestoreViewModel internal constructor(
     }
 
     /**
+     * 导出单个歌单为 CSV（带 BOM，Excel 可直接打开）
+     */
+    fun exportPlaylistAsCsv(uri: Uri, playlistId: Long) {
+        val manager = backupManager ?: return
+        val resources = strings ?: return
+        _uiState.value = _uiState.value.copy(
+            isExporting = true,
+            exportProgress = resources.exportProgress
+        )
+        viewModelScope.launch {
+            manager.exportPlaylistAsCsv(uri, playlistId).fold(
+                onSuccess = { fileName ->
+                    _uiState.value = _uiState.value.copy(
+                        isExporting = false,
+                        exportProgress = null,
+                        lastExportSuccess = true,
+                        lastExportMessage = resources.exportSuccess(fileName)
+                    )
+                },
+                onFailure = { exception ->
+                    _uiState.value = _uiState.value.copy(
+                        isExporting = false,
+                        exportProgress = null,
+                        lastExportSuccess = false,
+                        lastExportMessage = resources.exportFailed(transferFailureText(exception))
+                    )
+                }
+            )
+        }
+    }
+
+    /**
+     * 从 CSV 导入为新歌单，结果含导入/跳过计数
+     */
+    fun importPlaylistFromCsv(uri: Uri) {
+        val manager = backupManager ?: return
+        val resources = strings ?: return
+        _uiState.value = _uiState.value.copy(
+            isImporting = true,
+            importProgress = resources.importProgress
+        )
+        viewModelScope.launch {
+            manager.importPlaylistFromCsv(uri, null).fold(
+                onSuccess = { importResult ->
+                    _uiState.value = _uiState.value.copy(
+                        isImporting = false,
+                        importProgress = null,
+                        lastImportSuccess = true,
+                        lastImportMessage = resources.importSummary(importResult)
+                    )
+                },
+                onFailure = { exception ->
+                    _uiState.value = _uiState.value.copy(
+                        isImporting = false,
+                        importProgress = null,
+                        lastImportSuccess = false,
+                        lastImportMessage = resources.importFailed(transferFailureText(exception))
+                    )
+                }
+            )
+        }
+    }
+
+    /** 加载可导出 CSV 的歌单列表（供选择弹窗）。 */
+    fun loadCsvPlaylists(context: Context) {
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            val options = withContext(Dispatchers.IO) {
+                val repository = LocalPlaylistRepository.getInstance(appContext)
+                if (!repository.awaitInitialized()) return@withContext emptyList()
+                repository.playlists.value.map { playlist ->
+                    CsvPlaylistOption(playlist.id, playlist.name, playlist.songs.size)
+                }
+            }
+            _uiState.update { state -> state.copy(csvPlaylists = options) }
+        }
+    }
+
+    /** 生成 CSV 导出文件名。 */
+    fun generateCsvFileName(playlistName: String): String {
+        return backupManager?.generateCsvFileName(playlistName) ?: "playlist.csv"
+    }
+
+    /**
      * 导入歌单
      */
     fun importPlaylists(uri: Uri) {
@@ -324,6 +408,7 @@ data class BackupRestoreUiState(
     val lastExportMessage: UiText? = null,
     val lastImportSuccess: Boolean? = null,
     val lastImportMessage: UiText? = null,
+    val csvPlaylists: List<CsvPlaylistOption> = emptyList(),
     val differenceAnalysis: BackupManager.DifferenceAnalysis? = null,
     val lastAnalysisError: UiText? = null
 )
@@ -355,3 +440,10 @@ private class LocalPlaylistRepositoryCountSource(
         return repository.awaitInitialized()
     }
 }
+
+/** CSV 导出选择弹窗中的歌单选项。 */
+data class CsvPlaylistOption(
+    val id: Long,
+    val name: String,
+    val songCount: Int
+)

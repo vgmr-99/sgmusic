@@ -15,6 +15,12 @@
     <string name="playlist_import_desc">Restore from backup</string>
     <string name="playlist_import_m3u">Import M3U playlist</string>
     <string name="playlist_import_m3u_desc">Import from an M3U/M3U8 file and match local songs</string>
+    <string name="playlist_export_csv">Export CSV playlist</string>
+    <string name="playlist_export_csv_desc">Export one playlist as a CSV spreadsheet</string>
+    <string name="playlist_import_csv">Import CSV playlist</string>
+    <string name="playlist_import_csv_desc">Import a CSV file as a new playlist, matched by source or local songs</string>
+    <string name="playlist_export_csv_pick">Choose a playlist to export</string>
+    <string name="playlist_export_csv_empty">No playlists to export</string>
     <string name="playlist_export_success">Export Successful</string>
     <string name="playlist_export_failed">Export Failed</string>
     <string name="playlist_import_failed">Import Failed</string>

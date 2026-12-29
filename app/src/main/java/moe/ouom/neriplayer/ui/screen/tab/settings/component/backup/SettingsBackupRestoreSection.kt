@@ -142,6 +142,8 @@ internal fun SettingsBackupRestoreSection(
     onExportClick: () -> Unit,
     onImportClick: () -> Unit,
     onImportM3uClick: () -> Unit,
+    onExportCsvClick: () -> Unit = {},
+    onImportCsvClick: () -> Unit = {},
     onExportConfigClick: () -> Unit,
     onImportConfigClick: () -> Unit,
     onClearExportStatus: () -> Unit,
@@ -373,14 +375,41 @@ internal fun SettingsBackupRestoreSection(
                     ),
                     onExport = onExportClick,
                     onImport = onImportClick,
-                    extraLabel = stringResource(CoreCommonR.string.playlist_import_m3u),
-                    extraModifier = Modifier.settingsHighlightTarget(
-                        targetId = "manual:playlist_import_m3u",
-                        highlightTargetId = highlightTargetId,
-                        highlightPulse = highlightPulse,
-                        onHighlightFinished = onHighlightFinished
-                    ),
-                    onExtra = onImportM3uClick
+                    extraActions = listOf(
+                        CleanBackupExtraAction(
+                            label = stringResource(CoreCommonR.string.playlist_import_m3u),
+                            hint = stringResource(CoreCommonR.string.settings_backup_action_import_hint),
+                            modifier = Modifier.settingsHighlightTarget(
+                                targetId = "manual:playlist_import_m3u",
+                                highlightTargetId = highlightTargetId,
+                                highlightPulse = highlightPulse,
+                                onHighlightFinished = onHighlightFinished
+                            ),
+                            onClick = onImportM3uClick
+                        ),
+                        CleanBackupExtraAction(
+                            label = stringResource(CoreCommonR.string.playlist_export_csv),
+                            hint = stringResource(CoreCommonR.string.settings_backup_action_export_hint),
+                            modifier = Modifier.settingsHighlightTarget(
+                                targetId = "manual:playlist_export_csv",
+                                highlightTargetId = highlightTargetId,
+                                highlightPulse = highlightPulse,
+                                onHighlightFinished = onHighlightFinished
+                            ),
+                            onClick = onExportCsvClick
+                        ),
+                        CleanBackupExtraAction(
+                            label = stringResource(CoreCommonR.string.playlist_import_csv),
+                            hint = stringResource(CoreCommonR.string.settings_backup_action_import_hint),
+                            modifier = Modifier.settingsHighlightTarget(
+                                targetId = "manual:playlist_import_csv",
+                                highlightTargetId = highlightTargetId,
+                                highlightPulse = highlightPulse,
+                                onHighlightFinished = onHighlightFinished
+                            ),
+                            onClick = onImportCsvClick
+                        )
+                    )
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -496,6 +525,50 @@ internal fun SettingsBackupRestoreSection(
                         onHighlightFinished = onHighlightFinished
                     )
                     .settingsItemClickable(onClick = onImportM3uClick),
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            )
+
+            ListItem(
+                leadingContent = {
+                    SettingRowIcon(
+                        key = null,
+                        Icons.Outlined.FileUpload,
+                        contentDescription = stringResource(CoreCommonR.string.playlist_export_csv),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                headlineContent = { Text(stringResource(CoreCommonR.string.playlist_export_csv)) },
+                supportingContent = { Text(stringResource(CoreCommonR.string.playlist_export_csv_desc)) },
+                modifier = Modifier
+                    .settingsHighlightTarget(
+                        targetId = "manual:playlist_export_csv",
+                        highlightTargetId = highlightTargetId,
+                        highlightPulse = highlightPulse,
+                        onHighlightFinished = onHighlightFinished
+                    )
+                    .settingsItemClickable(onClick = onExportCsvClick),
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            )
+
+            ListItem(
+                leadingContent = {
+                    SettingRowIcon(
+                        key = null,
+                        Icons.Outlined.FileDownload,
+                        contentDescription = stringResource(CoreCommonR.string.playlist_import_csv),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                headlineContent = { Text(stringResource(CoreCommonR.string.playlist_import_csv)) },
+                supportingContent = { Text(stringResource(CoreCommonR.string.playlist_import_csv_desc)) },
+                modifier = Modifier
+                    .settingsHighlightTarget(
+                        targetId = "manual:playlist_import_csv",
+                        highlightTargetId = highlightTargetId,
+                        highlightPulse = highlightPulse,
+                        onHighlightFinished = onHighlightFinished
+                    )
+                    .settingsItemClickable(onClick = onImportCsvClick),
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent)
             )
 
@@ -1427,9 +1500,7 @@ private fun CleanBackupTransferGroup(
     importModifier: Modifier,
     onExport: () -> Unit,
     onImport: () -> Unit,
-    extraLabel: String? = null,
-    extraModifier: Modifier = Modifier,
-    onExtra: (() -> Unit)? = null
+    extraActions: List<CleanBackupExtraAction> = emptyList()
 ) {
     Column(
         modifier = Modifier
@@ -1473,18 +1544,29 @@ private fun CleanBackupTransferGroup(
                 modifier = importModifier.weight(1f),
                 onClick = onImport
             )
-            if (extraLabel != null && onExtra != null) {
-                CleanBackupActionTile(
-                    icon = Icons.Rounded.PlaylistPlay,
-                    label = extraLabel,
-                    hint = stringResource(CoreCommonR.string.settings_backup_action_import_hint),
-                    modifier = extraModifier.weight(1f),
-                    onClick = onExtra
-                )
+        }
+        extraActions.chunked(3).forEach { actions ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                actions.forEach { action ->
+                    CleanBackupActionTile(
+                        icon = Icons.Rounded.PlaylistPlay,
+                        label = action.label,
+                        hint = action.hint,
+                        modifier = action.modifier.weight(1f),
+                        onClick = action.onClick
+                    )
+                }
             }
         }
     }
 }
+
+private data class CleanBackupExtraAction(
+    val label: String,
+    val hint: String,
+    val modifier: Modifier,
+    val onClick: () -> Unit
+)
 
 @Composable
 private fun CleanBackupActionTile(

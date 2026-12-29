@@ -15,6 +15,12 @@
     <string name="playlist_import_desc">从备份文件恢复歌单</string>
     <string name="playlist_import_m3u">导入 M3U 歌单</string>
     <string name="playlist_import_m3u_desc">从 M3U/M3U8 文件导入，匹配本地已有歌曲</string>
+    <string name="playlist_export_csv">导出 CSV 歌单</string>
+    <string name="playlist_export_csv_desc">选择一个歌单导出为 CSV 表格</string>
+    <string name="playlist_import_csv">导入 CSV 歌单</string>
+    <string name="playlist_import_csv_desc">从 CSV 文件导入为新歌单，按来源或本地歌曲匹配</string>
+    <string name="playlist_export_csv_pick">选择要导出的歌单</string>
+    <string name="playlist_export_csv_empty">暂无可导出的歌单</string>
     <string name="playlist_export_success">导出成功</string>
     <string name="playlist_export_failed">导出失败</string>
     <string name="playlist_import_failed">导入失败</string>

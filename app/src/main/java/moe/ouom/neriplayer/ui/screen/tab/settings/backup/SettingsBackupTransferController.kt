@@ -10,6 +10,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +46,22 @@ private class BackupSafResultHandler(
         if (uri == null) return
         playlists.initialize(context)
         playlists.importPlaylistFromM3u(uri)
+    }
+
+    var pendingCsvPlaylistId: Long? = null
+
+    fun onExportCsvPlaylist(uri: Uri?) {
+        val playlistId = pendingCsvPlaylistId
+        pendingCsvPlaylistId = null
+        if (uri == null || playlistId == null) return
+        playlists.initialize(context)
+        playlists.exportPlaylistAsCsv(uri, playlistId)
+    }
+
+    fun onImportCsvPlaylist(uri: Uri?) {
+        if (uri == null) return
+        playlists.initialize(context)
+        playlists.importPlaylistFromCsv(uri)
     }
 
     fun onExportConfig(uri: Uri?) {
@@ -91,6 +110,8 @@ internal class SettingsBackupTransferController(
     private val launchPlaylistExport: (String) -> Unit,
     private val launchPlaylistImport: () -> Unit,
     private val launchM3uPlaylistImport: () -> Unit,
+    private val launchCsvPlaylistImport: () -> Unit,
+    private val requestCsvExportPicker: () -> Unit,
     private val launchConfigImport: () -> Unit
 ) {
     fun exportPlaylists() {
@@ -105,6 +126,17 @@ internal class SettingsBackupTransferController(
 
     fun importM3uPlaylist() {
         if (!playlistState.isImporting) launchM3uPlaylistImport()
+    }
+
+    fun exportCsvPlaylist() {
+        if (playlistState.isExporting) return
+        playlists.initialize(context)
+        playlists.loadCsvPlaylists(context)
+        requestCsvExportPicker()
+    }
+
+    fun importCsvPlaylist() {
+        if (!playlistState.isImporting) launchCsvPlaylistImport()
     }
 
     fun exportConfig() {
@@ -161,6 +193,27 @@ internal fun rememberSettingsBackupTransferController(
         contract = OpenDocument(),
         onResult = handler::onImportM3uPlaylist
     )
+    val exportCsvPlaylist = rememberLauncherForActivityResult(
+        contract = CreateDocument("text/csv"),
+        onResult = handler::onExportCsvPlaylist
+    )
+    val importCsvPlaylist = rememberLauncherForActivityResult(
+        contract = OpenDocument(),
+        onResult = handler::onImportCsvPlaylist
+    )
+    var showCsvExportPicker by remember { mutableStateOf(false) }
+    if (showCsvExportPicker) {
+        SettingsCsvPlaylistPickerDialog(
+            playlists = playlistState.csvPlaylists,
+            onSelect = { playlist ->
+                showCsvExportPicker = false
+                handler.pendingCsvPlaylistId = playlist.id
+                playlists.initialize(context)
+                exportCsvPlaylist.launch(playlists.generateCsvFileName(playlist.name))
+            },
+            onDismiss = { showCsvExportPicker = false }
+        )
+    }
     val exportConfig = rememberLauncherForActivityResult(
         contract = CreateDocument("application/json"),
         onResult = handler::onExportConfig
@@ -188,6 +241,8 @@ internal fun rememberSettingsBackupTransferController(
         launchPlaylistExport = { exportPlaylist.launch(it) },
         launchPlaylistImport = { importPlaylist.launch(arrayOf("*/*")) },
         launchM3uPlaylistImport = { importM3uPlaylist.launch(arrayOf("*/*")) },
+        launchCsvPlaylistImport = { importCsvPlaylist.launch(arrayOf("*/*")) },
+        requestCsvExportPicker = { showCsvExportPicker = true },
         launchConfigImport = { importConfig.launch(arrayOf("*/*")) }
     )
     val recreateAction = BackupImportRecreateAction(
@@ -243,6 +298,8 @@ internal fun LazyListScope.settingsBackupPageItems(
                 onExportClick = controller::exportPlaylists,
                 onImportClick = controller::importPlaylists,
                 onImportM3uClick = controller::importM3uPlaylist,
+                onExportCsvClick = controller::exportCsvPlaylist,
+                onImportCsvClick = controller::importCsvPlaylist,
                 onExportConfigClick = controller::exportConfig,
                 onImportConfigClick = controller::importConfig,
                 onClearExportStatus = controller::clearPlaylistExportStatus,
