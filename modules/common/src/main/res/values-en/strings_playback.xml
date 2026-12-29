@@ -95,7 +95,7 @@
     <string name="nowplaying_phone_speaker">Phone Speaker</string>
     <string name="nowplaying_no_search_result">No Search Results</string>
     <string name="nowplaying_quality_switch_title">Switch Current Quality</string>
-    <string name="nowplaying_share_song">Share song: %1$s - %2$s\\n%3$s</string>
+    <string name="nowplaying_share_song">Share song: %1$s - %2$s\n%3$s</string>
     <string name="nowplaying_lyrics_sample">Sample lyrics: Spring breeze is not as good as you</string>
     <string name="nowplaying_youtube_music">YouTube</string>
     <string name="nowplaying_queue_current_position">No. %d</string>

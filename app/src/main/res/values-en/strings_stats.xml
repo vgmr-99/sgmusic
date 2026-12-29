@@ -43,6 +43,9 @@
     <string name="stats_insights_no_comparison">No previous period data</string>
     <string name="stats_insights_taste">Artist taste</string>
     <string name="stats_insights_unknown_artist">Unknown artist</string>
+    <string name="stats_insights_heatmap">Listening footprint</string>
+    <string name="stats_insights_heatmap_range">Last 12 weeks</string>
+    <string name="stats_insights_heatmap_summary">%1$d active days</string>
 
     <!-- Wrapped -->
     <string name="wrapped_title">Listening Recap</string>
@@ -51,7 +54,20 @@
     <string name="wrapped_top_artists">Top Artists</string>
     <string name="wrapped_share">Share listening recap</string>
     <string name="wrapped_share_text">Here is my listening recap</string>
+    <string name="wrapped_share_failed">Unable to create the share image. Try again.</string>
+    <string name="wrapped_share_card_title">%1$s Listening Recap</string>
+    <string name="wrapped_share_plays_unit">plays</string>
+    <string name="wrapped_share_listen_label">listened</string>
+    <string name="wrapped_share_tracks_unit">tracks</string>
     <string name="wrapped_artist_play_count">%1$d plays</string>
+    <string name="wrapped_story_title">Your listening highlights</string>
+    <string name="wrapped_story_artist_label">Most played artist</string>
+    <string name="wrapped_story_track_label">Most looped song</string>
+    <string name="wrapped_story_album_label">Favorite album</string>
+    <string name="wrapped_album_wall">Album wall</string>
+    <string name="wrapped_album_wall_subtitle">Cover wall ranked by plays</string>
+    <string name="wrapped_album_play_count">%1$d plays</string>
+    <string name="wrapped_unknown_album">Unknown album</string>
     <string name="wrapped_period_day">Today</string>
     <string name="wrapped_period_week">This Week</string>
     <string name="wrapped_period_month">This Month</string>

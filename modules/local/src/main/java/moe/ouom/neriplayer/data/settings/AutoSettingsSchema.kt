@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingProgressStyl
 import moe.ouom.neriplayer.data.model.settings.appearance.SettingsTransitionStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingButtonStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingActionBarStyle
+import moe.ouom.neriplayer.data.model.settings.appearance.ShareCardStyle
 import moe.ouom.neriplayer.data.settings.download.DEFAULT_DOWNLOAD_BILI_AUDIO_QUALITY
 import moe.ouom.neriplayer.data.settings.download.DEFAULT_DOWNLOAD_NETEASE_AUDIO_QUALITY
 import moe.ouom.neriplayer.data.settings.download.DEFAULT_DOWNLOAD_YOUTUBE_AUDIO_QUALITY
@@ -329,6 +330,21 @@ object AutoSettingsSchema {
             access = SettingAccessMode.KeyOnly
         )
         val themeColorSpec = Unit
+
+        @AutoSetting(
+            key = "share_card_style",
+            type = SettingValueType.String,
+            defaultString = ShareCardStyle.DEFAULT_STORAGE_VALUE,
+            constantName = "SHARE_CARD_STYLE",
+            order = 50,
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.KeyOnly
+        )
+        val shareCardStyle = autoSetting(
+            titleRes = CoreCommonR.string.settings_share_card_style,
+            descriptionRes = CoreCommonR.string.settings_share_card_style_desc,
+            icon = AutoSettingIcon.Palette
+        )
 
         @AutoSetting(
             key = "ui_style",

@@ -115,6 +115,13 @@ import moe.ouom.neriplayer.R as AppR
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.text.style.TextOverflow
 import moe.ouom.neriplayer.core.di.AppContainer
+
+/**
+ * 收藏歌单里可直接打开账号歌单详情页的渠道（与账号歌单详情页支持范围一致）。
+ * 其他来源（如酷我平台收藏、专辑收藏）继续走“直接播放收藏曲目”的兜底。
+ */
+private val AccountPlaylistFavoriteChannels = setOf("qq", "kugou", "qishui", "qs")
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun FavoritePlaylistList(
@@ -127,6 +134,7 @@ internal fun FavoritePlaylistList(
     onBiliUploaderClick: (BiliUploaderSummary) -> Unit,
     onYouTubeMusicCreatorClick: (YouTubeMusicCreatorSummary) -> Unit,
     onPlayFavoriteSongs: (List<SongItem>, String) -> Unit = { _, _ -> },
+    onAccountPlaylistClick: (rawId: String, playlistName: String) -> Unit = { _, _ -> },
     offlineMode: Boolean
 ) {
     val context = LocalContext.current
@@ -477,9 +485,13 @@ internal fun FavoritePlaylistList(
                                             onBiliPlaylistClick(favorite.toBiliPlaylist())
                                         }
                                         else -> {
-                                            // QQ / 酷狗 / 酷我 / 汽水等平台歌单收藏：
-                                            // 直接播放收藏时保存的曲目，避免重新请求平台接口失败。
-                                            if (favorite.songs.isNotEmpty()) {
+                                            // QQ / 酷狗 / 汽水等平台歌单收藏：优先打开歌单详情页；
+                                            // 老收藏缺少 playlistId 或渠道不支持详情页时，退回直接播放收藏时保存的曲目。
+                                            val channelId = favorite.source.trim().lowercase()
+                                            val savedPlaylistId = favorite.playlistId?.takeIf { it.isNotBlank() }
+                                            if (savedPlaylistId != null && channelId in AccountPlaylistFavoriteChannels) {
+                                                onAccountPlaylistClick("$channelId:$savedPlaylistId", favorite.name)
+                                            } else if (favorite.songs.isNotEmpty()) {
                                                 onPlayFavoriteSongs(favorite.songs, favorite.name)
                                             }
                                         }

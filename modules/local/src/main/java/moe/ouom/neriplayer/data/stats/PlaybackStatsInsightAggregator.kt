@@ -15,6 +15,11 @@ private const val DAY_TREND_DAYS = 7L
 private const val MAX_TREND_DAILY_POINTS = 30
 private const val MAX_TREND_MONTHLY_POINTS = 12
 private const val MAX_ARTIST_SHARES = 5
+internal const val HEATMAP_WEEKS = 12
+internal const val HEATMAP_DAYS = HEATMAP_WEEKS * 7
+
+/** 听歌足迹窗口：[start] 为 11 周前的周一零点，[end] 为本周日结束（左闭右开）。 */
+internal data class PlaybackStatsHeatmapWindow(val start: Long, val end: Long)
 
 internal data class PlaybackStatsInsightWindows(
     val trendStart: Long,
@@ -190,3 +195,33 @@ private fun rawTodayStart(nowMillis: Long): Long = Calendar.getInstance().apply 
     set(Calendar.SECOND, 0)
     set(Calendar.MILLISECOND, 0)
 }.timeInMillis
+
+/** 算出近 12 周（周一起始）的查询窗口，便于 DAO 一次读齐日历格。 */
+internal fun resolvePlaybackHeatmapWindow(nowMillis: Long): PlaybackStatsHeatmapWindow {
+    val mondayStart = Calendar.getInstance().apply {
+        timeInMillis = rawTodayStart(nowMillis)
+        val daysFromMonday = (get(Calendar.DAY_OF_WEEK) + 5) % 7
+        add(Calendar.DAY_OF_YEAR, -daysFromMonday - (HEATMAP_WEEKS - 1) * 7)
+    }.timeInMillis
+    val end = Calendar.getInstance().apply {
+        timeInMillis = mondayStart
+        add(Calendar.DAY_OF_YEAR, HEATMAP_DAYS)
+    }.timeInMillis
+    return PlaybackStatsHeatmapWindow(mondayStart, end)
+}
+
+/** 把区间汇总行补齐成 84 个连续本地日格，缺数据的日期填零值。 */
+internal fun buildPlaybackHeatmapCells(
+    rows: List<PlaybackStatsDailySumRow>,
+    nowMillis: Long
+): List<PlaybackStatsDailyPoint> {
+    val window = resolvePlaybackHeatmapWindow(nowMillis)
+    val byDay = rows.associateBy { it.dayStartAt }
+    return List(HEATMAP_DAYS) { index ->
+        val dayStart = Calendar.getInstance().apply {
+            timeInMillis = window.start
+            add(Calendar.DAY_OF_YEAR, index)
+        }.timeInMillis
+        byDay[dayStart]?.toDailyPoint() ?: PlaybackStatsDailyPoint(dayStart, 0L, 0)
+    }
+}

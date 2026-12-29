@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.component.lyrics
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.ui.share.boxBlurOnce
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith

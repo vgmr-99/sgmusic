@@ -523,6 +523,7 @@ fun LibraryScreen(
                             onYouTubeMusicCreatorClick = onYouTubeMusicCreatorClick,
                             onBiliUploaderClick = onBiliUploaderClick,
                             onPlayFavoriteSongs = onPlayFavoriteSongs,
+                            onAccountPlaylistClick = onQQMusicPlaylistClick,
                             offlineMode = offlineMode
                         )
 

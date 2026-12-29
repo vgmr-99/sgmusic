@@ -14,7 +14,7 @@ data class PlaybackStatsArtistShare(
     val playCount: Int
 )
 
-/** 统计页洞察数据：趋势、连续天数、周期环比与口味占比。 */
+/** 统计页洞察数据：趋势、连续天数、周期环比、口味占比与听歌足迹。 */
 data class PlaybackStatsInsights(
     val trendPoints: List<PlaybackStatsDailyPoint> = emptyList(),
     val topArtists: List<PlaybackStatsArtistShare> = emptyList(),
@@ -22,5 +22,7 @@ data class PlaybackStatsInsights(
     val longestStreakDays: Int = 0,
     val previousListenMs: Long = 0,
     val previousPlayCount: Long = 0,
-    val hasComparison: Boolean = false
+    val hasComparison: Boolean = false,
+    /** 近 12 周按周一到周日排列的每日收听格，共 84 格，无记录日期为零值。 */
+    val heatmapDays: List<PlaybackStatsDailyPoint> = emptyList()
 )

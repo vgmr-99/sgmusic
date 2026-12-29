@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +60,11 @@ internal fun PlaybackStatsInsightCards(
         }
         StatsInsightSurface(testTag = "statsStreakCard") {
             StatsStreakAndComparison(insights, summary)
+        }
+        if (insights.heatmapDays.isNotEmpty()) {
+            StatsInsightSurface(testTag = "statsHeatmapCard") {
+                StatsListeningHeatmap(insights.heatmapDays)
+            }
         }
         if (insights.topArtists.isNotEmpty()) {
             StatsInsightSurface(testTag = "statsTasteCard") {
@@ -222,6 +228,83 @@ private fun ComparisonMetric(label: String, change: Double?, modifier: Modifier 
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
         )
+    }
+}
+
+@Composable
+private fun StatsListeningHeatmap(days: List<PlaybackStatsDailyPoint>) {
+    val weeks = days.chunked(7)
+    val maxMs = days.maxOf { it.listenMs }.coerceAtLeast(1L)
+    val activeDays = days.count { it.listenMs > 0L }
+    val primary = MaterialTheme.colorScheme.primary
+    val emptyCell = MaterialTheme.colorScheme.surfaceContainerHighest
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val description = "${stringResource(AppR.string.stats_insights_heatmap)}: " +
+        stringResource(AppR.string.stats_insights_heatmap_summary, activeDays)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stringResource(AppR.string.stats_insights_heatmap),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                stringResource(AppR.string.stats_insights_heatmap_range),
+                style = MaterialTheme.typography.labelSmall,
+                color = muted
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = description },
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            weeks.forEach { week ->
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    week.forEach { day ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                                .background(
+                                    color = if (day.listenMs > 0L) {
+                                        primary.copy(alpha = heatmapCellAlpha(day.listenMs, maxMs))
+                                    } else {
+                                        emptyCell.copy(alpha = 0.55f)
+                                    },
+                                    shape = RoundedCornerShape(3.dp)
+                                )
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            stringResource(AppR.string.stats_insights_heatmap_summary, activeDays),
+            style = MaterialTheme.typography.labelSmall,
+            color = muted
+        )
+    }
+}
+
+private fun heatmapCellAlpha(listenMs: Long, maxMs: Long): Float {
+    if (listenMs <= 0L) return 0f
+    val fraction = (listenMs.toFloat() / maxMs).coerceIn(0f, 1f)
+    return when {
+        fraction >= 0.75f -> 0.95f
+        fraction >= 0.5f -> 0.72f
+        fraction >= 0.25f -> 0.5f
+        else -> 0.32f
     }
 }
 

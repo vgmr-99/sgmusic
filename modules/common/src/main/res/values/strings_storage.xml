@@ -53,7 +53,7 @@
     <string name="storage_desc_bili_favorite_cache">清理后可联网重新加载</string>
     <string name="storage_desc_bili_archive_cache">清理后可联网重新加载</string>
     <string name="storage_desc_youtube_playlist_cache">清理后可联网重新加载</string>
-    <string name="storage_desc_other_cache">歌词分享卡片，可重新生成</string>
+    <string name="storage_desc_other_cache">歌词、歌曲与听歌总结分享卡片，可重新生成</string>
     <string name="storage_desc_downloaded_music">用户主动下载保存的歌曲，不会通过清缓存删除</string>
     <string name="storage_desc_downloaded_lyrics">下载歌曲附带的原文和翻译歌词文件，不会通过清缓存删除</string>
     <string name="storage_desc_downloaded_covers">下载歌曲附带的封面文件，不会通过清缓存删除</string>

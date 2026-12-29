@@ -5,7 +5,6 @@ import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.ltw.validation.format
 
 import android.content.ClipData
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -120,6 +119,7 @@ import moe.ouom.neriplayer.ui.viewmodel.album.neteaseAlbumDisplayName
 import moe.ouom.neriplayer.ui.viewmodel.album.resolveNeteaseAlbum
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
+import moe.ouom.neriplayer.ui.share.shareSongShareCard
 import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
 import ui.feice.mochi.basic.MochiShareAction
 import ui.feice.mochi.basic.MochiSharePreview
@@ -130,7 +130,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
-import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.R as AppR
 
 @Composable
@@ -538,11 +537,18 @@ private fun ShareSongAction(
     }
 
     fun shareToOtherApps() {
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            putExtra(Intent.EXTRA_TEXT, shareText)
-            type = "text/plain"
+        coroutineScope.launch {
+            shareSongShareCard(
+                context = context,
+                song = song,
+                coverUrl = coverUrl,
+                shareUrl = shareUrl
+            ).onFailure {
+                snackbarHostState.showNeriSnackbar(
+                    composeResources.getString(CoreCommonR.string.song_share_card_failed)
+                )
+            }
         }
-        context.startActivityOrShowUnavailable(Intent.createChooser(sendIntent, null))
     }
 
     val shareActions = if (isLocal) {

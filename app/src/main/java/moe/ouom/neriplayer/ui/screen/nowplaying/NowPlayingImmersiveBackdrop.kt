@@ -22,9 +22,10 @@ internal data class ImmersiveBackdrop(
     val height: Int
 )
 
+// 预模糊只用于柔化细节，半径过大整张封面会退化成单一平均色，和柔和渐变失去区别
 private const val DEFAULT_BACKDROP_MAX_DIMENSION = 128
-private const val DEFAULT_BACKDROP_BLUR_RADIUS = 8
-private const val DEFAULT_BACKDROP_BLUR_PASSES = 3
+private const val DEFAULT_BACKDROP_BLUR_RADIUS = 3
+private const val DEFAULT_BACKDROP_BLUR_PASSES = 2
 private const val TOP_EDGE_RATIO = 0.12f
 private const val BOTTOM_EDGE_RATIO = 0.16f
 private const val TRIMMED_MEAN_LOW_PERCENT = 20

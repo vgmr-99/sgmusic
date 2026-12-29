@@ -43,6 +43,9 @@
     <string name="stats_insights_no_comparison">暂无上期数据</string>
     <string name="stats_insights_taste">口味分布</string>
     <string name="stats_insights_unknown_artist">未知艺人</string>
+    <string name="stats_insights_heatmap">听歌足迹</string>
+    <string name="stats_insights_heatmap_range">近 12 周</string>
+    <string name="stats_insights_heatmap_summary">%1$d 天有收听记录</string>
 
     <!-- Wrapped -->
     <string name="wrapped_title">听歌总结</string>
@@ -51,7 +54,20 @@
     <string name="wrapped_top_artists">最爱艺人</string>
     <string name="wrapped_share">分享听歌总结</string>
     <string name="wrapped_share_text">这是我的听歌总结</string>
+    <string name="wrapped_share_failed">生成分享图片失败，请重试</string>
+    <string name="wrapped_share_card_title">%1$s 听歌总结</string>
+    <string name="wrapped_share_plays_unit">次播放</string>
+    <string name="wrapped_share_listen_label">累计收听</string>
+    <string name="wrapped_share_tracks_unit">首歌曲</string>
     <string name="wrapped_artist_play_count">%1$d 次</string>
+    <string name="wrapped_story_title">这段时间的关键词</string>
+    <string name="wrapped_story_artist_label">陪伴最多的艺人</string>
+    <string name="wrapped_story_track_label">最常循环的歌曲</string>
+    <string name="wrapped_story_album_label">最爱专辑</string>
+    <string name="wrapped_album_wall">专辑墙</string>
+    <string name="wrapped_album_wall_subtitle">按播放次数排出的封面墙</string>
+    <string name="wrapped_album_play_count">%1$d 次播放</string>
+    <string name="wrapped_unknown_album">未知专辑</string>
     <string name="wrapped_period_day">今日</string>
     <string name="wrapped_period_week">本周</string>
     <string name="wrapped_period_month">本月</string>

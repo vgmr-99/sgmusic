@@ -78,6 +78,7 @@ class LyricShareSheetComposeTest {
     @After
     fun tearDown() {
         File(context.cacheDir, "lyric_share_cards").deleteRecursively()
+        File(context.cacheDir, "song_share_cards").deleteRecursively()
     }
 
     private fun song(
@@ -252,31 +253,6 @@ class LyricShareSheetComposeTest {
     }
 
     @Test
-    fun `share song opens a text chooser with the song title`() {
-        setSheet()
-
-        composeRule.onNodeWithContentDescription(
-            context.getString(CoreCommonR.string.lyric_share_song)
-        ).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000L) { dismissCount == 1 }
-
-        val target = lastChooserTarget()
-        assertEquals("text/plain", target.type)
-        assertTrue(target.getStringExtra(Intent.EXTRA_TEXT)!!.contains("Share Song"))
-    }
-
-    @Test
-    fun `share song appends the platform link when the song has one`() {
-        setSheet(song = song(mediaUri = "https://music.youtube.com/watch?v=abc123XYZ_0"))
-
-        clickAction(CoreCommonR.string.lyric_share_song)
-        awaitDismissOrMessage()
-
-        val text = lastChooserTarget().getStringExtra(Intent.EXTRA_TEXT)!!
-        assertTrue(text, text.contains("https://music.youtube.com/watch?v=abc123XYZ_0"))
-    }
-
-    @Test
     fun `sharing a missing local file reports failure`() {
         setSheet(song = song(localFilePath = File(context.cacheDir, "missing.mp3").absolutePath))
 
@@ -330,20 +306,32 @@ class LyricShareSheetComposeTest {
         assertEquals("image/png", remoteTarget.type)
         @Suppress("DEPRECATION")
         assertNotNull(remoteTarget.getParcelableExtra(Intent.EXTRA_STREAM))
-        assertEquals(
-            "Share Song - Share Artist\nhttps://music.youtube.com/watch?v=abc123XYZ_0",
-            remoteTarget.getStringExtra(Intent.EXTRA_TEXT)
-        )
+        assertEquals(null, remoteTarget.getStringExtra(Intent.EXTRA_TEXT))
+        assertNotNull(remoteTarget.clipData)
         val firstCard = File(context.cacheDir, "lyric_share_cards").listFiles().orEmpty().single()
         assertTrue(firstCard.length() > 0L)
+
+        clickAction(CoreCommonR.string.lyric_share_song)
+        awaitDismissOrMessage(expectedDismissCount = 2)
+
+        assertEquals(emptyList<String>(), messages)
+        val songTarget = lastChooserTarget()
+        assertEquals("image/png", songTarget.type)
+        @Suppress("DEPRECATION")
+        assertNotNull(songTarget.getParcelableExtra(Intent.EXTRA_STREAM))
+        assertEquals(null, songTarget.getStringExtra(Intent.EXTRA_TEXT))
+        assertNotNull(songTarget.clipData)
+        val songCards = File(context.cacheDir, "song_share_cards").listFiles().orEmpty()
+        assertEquals(1, songCards.size)
+        assertTrue(songCards.single().length() > 0L)
 
         currentSong = localSong
         composeRule.waitForIdle()
         clickAction(CoreCommonR.string.lyric_share_card)
-        awaitDismissOrMessage(expectedDismissCount = 2)
+        awaitDismissOrMessage(expectedDismissCount = 3)
 
         assertEquals(emptyList<String>(), messages)
-        assertEquals("Share Song - Share Artist", lastChooserTarget().getStringExtra(Intent.EXTRA_TEXT))
+        assertEquals(null, lastChooserTarget().getStringExtra(Intent.EXTRA_TEXT))
         val cards = File(context.cacheDir, "lyric_share_cards").listFiles().orEmpty()
         assertEquals(2, cards.size)
         assertTrue(firstCard in cards)

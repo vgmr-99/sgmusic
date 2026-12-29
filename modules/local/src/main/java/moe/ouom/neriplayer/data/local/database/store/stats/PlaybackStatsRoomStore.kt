@@ -17,6 +17,8 @@ import moe.ouom.neriplayer.data.stats.PlaybackStatsPage
 import moe.ouom.neriplayer.data.stats.PlaybackStatsSummary
 import moe.ouom.neriplayer.data.stats.PlaybackStatsCursor
 import moe.ouom.neriplayer.data.stats.buildPlaybackStatsInsights
+import moe.ouom.neriplayer.data.stats.buildPlaybackHeatmapCells
+import moe.ouom.neriplayer.data.stats.resolvePlaybackHeatmapWindow
 import moe.ouom.neriplayer.data.stats.resolvePlaybackStatsInsightWindows
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsInsights
 import kotlinx.coroutines.NonCancellable
@@ -585,7 +587,10 @@ internal class PlaybackStatsRoomStore(
             val trendRows = database.playbackStatsDao().dailySums(windows.trendStart, windows.trendEnd)
             val previousRows = database.playbackStatsDao().dailySums(windows.previousStart, windows.previousEnd)
             val artistRows = database.playbackStatsDao().artistSums(windows.currentStart, windows.currentEnd)
+            val heatmapWindow = resolvePlaybackHeatmapWindow(query.nowMillis)
+            val heatmapRows = database.playbackStatsDao().dailySums(heatmapWindow.start, heatmapWindow.end)
             buildPlaybackStatsInsights(trendRows, previousRows, artistRows, windows, query.period, query.nowMillis)
+                .copy(heatmapDays = buildPlaybackHeatmapCells(heatmapRows, query.nowMillis))
         }
     }
 

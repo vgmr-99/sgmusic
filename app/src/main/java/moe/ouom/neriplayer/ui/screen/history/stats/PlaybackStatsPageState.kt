@@ -65,7 +65,9 @@ private fun loadStatsPages(
                     request.value = StatsPageRequest()
                     value.copy(loading = true, failed = false)
                 } else {
-                    val insights = runCatching { repository.readInsights(query) }.getOrDefault(PlaybackStatsInsights())
+                    // 洞察数据失败不影响主列表：读取异常或返回空值时回退到默认洞察
+                    val insights = runCatching { repository.readInsights(query) }.getOrNull()
+                        ?: PlaybackStatsInsights()
                     StatsPageState(summary, page, loading = false, loadedQuery = query, loadedRequest = current, insights = insights)
                 }
             } catch (error: Exception) {

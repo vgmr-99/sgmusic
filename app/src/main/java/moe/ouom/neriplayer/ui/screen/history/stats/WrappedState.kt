@@ -17,14 +17,24 @@ import moe.ouom.neriplayer.data.stats.PlaybackStatsSummary
 /**
  * 听歌总结页的数据状态。
  *
- * [tracks] 已是按播放次数降序的前若干首，[artists] 是聚合后的艺人排行。
+ * [tracks] 已是按播放次数降序的前若干首，[artists] 是聚合后的艺人排行，
+ * [albums] 是按专辑聚合的排行，供关键词叙事与专辑墙使用。
  */
 internal data class WrappedState(
     val summary: PlaybackStatsSummary = PlaybackStatsSummary(),
     val tracks: List<TrackStat> = emptyList(),
     val artists: List<WrappedArtist> = emptyList(),
+    val albums: List<WrappedAlbum> = emptyList(),
     val loading: Boolean = true,
     val failed: Boolean = false
+)
+
+internal data class WrappedAlbum(
+    val name: String,
+    val artist: String,
+    val playCount: Long,
+    val trackCount: Int,
+    val coverTrack: TrackStat
 )
 
 internal data class WrappedArtist(val name: String, val playCount: Long)
@@ -61,6 +71,7 @@ internal fun rememberWrappedState(
                 summary = summary,
                 tracks = tracks,
                 artists = aggregateWrappedArtists(tracks),
+                albums = aggregateWrappedAlbums(tracks),
                 loading = false,
                 failed = false
             )
@@ -88,5 +99,48 @@ internal fun aggregateWrappedArtists(tracks: List<TrackStat>): List<WrappedArtis
         .map { WrappedArtist(it.key, it.value) }
 }
 
+/**
+ * 按专辑聚合播放次数，并选出该专辑里播放最多的一首歌作为封面与展示代表。
+ *
+ * 专辑名按去空白后的完整名称归组，缺专辑名的曲目统一归入「未知专辑」。
+ */
+internal fun aggregateWrappedAlbums(tracks: List<TrackStat>): List<WrappedAlbum> {
+    data class Accumulator(
+        var playCount: Long = 0L,
+        var trackCount: Int = 0,
+        var coverTrack: TrackStat? = null
+    )
+
+    val grouped = LinkedHashMap<String, Accumulator>()
+    tracks.forEach { track ->
+        if (track.playCount <= 0) return@forEach
+        val albumName = track.album.trim().ifEmpty { UnknownAlbumName }
+        val accumulator = grouped.getOrPut(albumName) { Accumulator() }
+        accumulator.playCount += track.playCount
+        accumulator.trackCount += 1
+        val currentCover = accumulator.coverTrack
+        if (currentCover == null || track.playCount > currentCover.playCount) {
+            accumulator.coverTrack = track
+        }
+    }
+    return grouped.mapNotNull { (albumName, accumulator) ->
+        val cover = accumulator.coverTrack ?: return@mapNotNull null
+        WrappedAlbum(
+            name = albumName,
+            artist = cover.artist.trim().ifEmpty { UnknownArtistName },
+            playCount = accumulator.playCount,
+            trackCount = accumulator.trackCount,
+            coverTrack = cover
+        )
+    }.sortedWith(
+        compareByDescending<WrappedAlbum> { it.playCount }
+            .thenByDescending { it.coverTrack.playCount }
+            .thenBy { it.name }
+    )
+}
+
 internal const val UnknownArtistName = "未知艺人"
+internal const val UnknownAlbumName = "未知专辑"
 internal const val WrappedTrackLimit = 50
+internal const val WrappedAlbumWallLimit = 9
+internal const val WrappedAlbumTopLimit = 3

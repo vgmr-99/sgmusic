@@ -33,6 +33,11 @@
     <string name="lyric_share_song">Share Song</string>
     <string name="lyric_share_card">Lyric Card</string>
     <string name="lyric_share_card_failed">Unable to create lyric card</string>
+    <string name="song_share_card_failed">Unable to create song card</string>
+    <string name="song_share_scan_hint">Scan to listen</string>
+    <string name="song_share_scan_hint_midnight">Scan to play the full song</string>
+    <string name="song_share_scan_hint_paper">Scan or press and hold to listen</string>
+    <string name="song_share_scan_hint_sunset">Scan and listen together</string>
     <string name="lyrics_previous">Previous</string>
     <string name="lyrics_pause">Pause</string>
     <string name="lyrics_play">Play</string>

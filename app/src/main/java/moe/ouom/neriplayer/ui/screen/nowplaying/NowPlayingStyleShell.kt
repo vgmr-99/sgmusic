@@ -11,14 +11,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingBackdropStyle
@@ -30,8 +28,8 @@ import moe.ouom.neriplayer.ui.theme.NeriDesign
  * 播放页视觉外壳，按 [NowPlayingStyle] 渲染不同的背景与配色。
  *
  * Classic 跟随应用主题；Expressive 用强调色铺一层渐变；AppleMusic 使用深色渐变 + 动态取色背景。
- * 开启「沉浸取色」后额外叠加低分辨率预模糊封面与上下边缘色彩延伸。
- * 内容槽由播放页现有的封面、歌词与控制条填充。
+ * 背景风格为「沉浸取色」时，上述底色全部让位给不透明的预模糊封面与上下边缘色彩延伸，
+ * 保证两种背景风格在肉眼上有明确区别。
  */
 @Composable
 internal fun NowPlayingStyleShell(
@@ -48,12 +46,8 @@ internal fun NowPlayingStyleShell(
     val backdrop = remember(coverBitmap, immersive) {
         if (immersive) coverBitmap?.toImmersiveBackdrop() else null
     }
-    val coverAverageColor = remember(coverBitmap, immersive, backdrop) {
-        if (immersive) {
-            backdrop?.palette?.averageColor
-        } else {
-            coverBitmap?.toArgbPaletteColor()
-        }
+    val coverAverageColor = remember(coverBitmap, immersive) {
+        if (immersive) null else coverBitmap?.toArgbPaletteColor()
     }
     when (style) {
         NowPlayingStyle.Classic -> ClassicNowPlayingShell(
@@ -81,7 +75,10 @@ internal fun NowPlayingStyleShell(
     }
 }
 
-/** 传统布局：完全跟随应用主题，不额外覆盖背景。 */
+/** 沉浸背景下的深色打底，避免封面尚未解码时露出浅色页面。 */
+private val ImmersiveBaseColor = Color(0xFF08080C)
+
+/** 传统布局：完全跟随应用主题，不额外覆盖背景；沉浸取色时改为预模糊封面铺底。 */
 @Composable
 private fun ClassicNowPlayingShell(
     modifier: Modifier,
@@ -93,15 +90,19 @@ private fun ClassicNowPlayingShell(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        if (!NeriDesign.isClean) {
+        if (backdrop != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ImmersiveBaseColor)
+            )
+            ImmersiveBackdropLayer(backdrop)
+        } else if (!NeriDesign.isClean) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceContainer)
             )
-        }
-        if (backdrop != null) {
-            ImmersiveBackdropLayer(backdrop)
         }
         Box(modifier = Modifier.fillMaxSize()) {
             content()
@@ -120,28 +121,35 @@ private fun ExpressiveNowPlayingShell(
     overlay: @Composable BoxScope.() -> Unit,
     content: @Composable () -> Unit
 ) {
-    val gradient = Brush.linearGradient(
-        colors = listOf(
-            accentColor.copy(alpha = 0.22f),
-            accentColor.copy(alpha = 0.08f),
-            Color.Transparent
-        ),
-        start = Offset.Zero,
-        end = Offset(400f, 1200f)
-    )
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(gradient)
-        )
-        // 封面取色叠加，让底色跟随当前歌曲变化
-        NowPlayingCoverGradientBackground(coverAverageColor = coverAverageColor)
         if (backdrop != null) {
+            // 沉浸取色：直接用预模糊封面铺满，不再叠加平均色渐变，避免冲淡封面色彩结构
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ImmersiveBaseColor)
+            )
             ImmersiveBackdropLayer(backdrop)
+        } else {
+            val gradient = Brush.linearGradient(
+                colors = listOf(
+                    accentColor.copy(alpha = 0.22f),
+                    accentColor.copy(alpha = 0.08f),
+                    Color.Transparent
+                ),
+                start = Offset.Zero,
+                end = Offset(400f, 1200f)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(gradient)
+            )
+            // 封面取色叠加，让底色跟随当前歌曲变化
+            NowPlayingCoverGradientBackground(coverAverageColor = coverAverageColor)
         }
         Box(modifier = Modifier.fillMaxSize()) {
             content()
@@ -160,28 +168,35 @@ private fun AppleMusicNowPlayingShell(
     overlay: @Composable BoxScope.() -> Unit,
     content: @Composable () -> Unit
 ) {
-    val gradient = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF0B0B0F),
-            accentColor.copy(alpha = 0.22f),
-            Color(0xFF08080C)
-        ),
-        start = Offset.Zero,
-        end = Offset(600f, 1400f)
-    )
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(gradient)
-        )
-        // 封面取色叠加，让底色跟随当前歌曲变化
-        NowPlayingCoverGradientBackground(coverAverageColor = coverAverageColor)
         if (backdrop != null) {
+            // 沉浸取色：预模糊封面作为主背景，替换掉原本的深色渐变与平均色叠加
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ImmersiveBaseColor)
+            )
             ImmersiveBackdropLayer(backdrop)
+        } else {
+            val gradient = Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFF0B0B0F),
+                    accentColor.copy(alpha = 0.22f),
+                    Color(0xFF08080C)
+                ),
+                start = Offset.Zero,
+                end = Offset(600f, 1400f)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(gradient)
+            )
+            // 封面取色叠加，让底色跟随当前歌曲变化
+            NowPlayingCoverGradientBackground(coverAverageColor = coverAverageColor)
         }
         Box(modifier = Modifier.fillMaxSize()) {
             content()
@@ -191,8 +206,8 @@ private fun AppleMusicNowPlayingShell(
 }
 
 /**
- * 沉浸背景层：预模糊封面打底，上下边缘色向控制区自然延伸，
- * 再叠一层暗色 scrim 保证浅/深主题下歌词与控件文字可读。
+ * 沉浸背景层：不透明预模糊封面铺满整屏，保留封面的大块色彩结构；
+ * 上下边缘色向标题与底部控制区延伸，再叠一层上深下深的渐变遮罩保证文字可读。
  */
 @Composable
 private fun ImmersiveBackdropLayer(backdrop: ImmersiveBackdrop) {
@@ -207,18 +222,19 @@ private fun ImmersiveBackdropLayer(backdrop: ImmersiveBackdrop) {
     val topColor = Color(backdrop.palette.topColor)
     val bottomColor = Color(backdrop.palette.bottomColor)
     val edgeBleed = Brush.verticalGradient(
-        colors = listOf(
-            topColor.copy(alpha = 0.50f),
-            Color.Transparent,
-            Color.Transparent,
-            bottomColor.copy(alpha = 0.46f)
+        colorStops = arrayOf(
+            0.0f to topColor.copy(alpha = 0.58f),
+            0.22f to Color.Transparent,
+            0.70f to Color.Transparent,
+            1.0f to bottomColor.copy(alpha = 0.56f)
         )
     )
     val scrim = Brush.verticalGradient(
-        colors = listOf(
-            Color.Black.copy(alpha = 0.18f),
-            Color.Black.copy(alpha = 0.08f),
-            Color.Black.copy(alpha = 0.34f)
+        colorStops = arrayOf(
+            0.0f to Color.Black.copy(alpha = 0.40f),
+            0.30f to Color.Black.copy(alpha = 0.08f),
+            0.62f to Color.Black.copy(alpha = 0.14f),
+            1.0f to Color.Black.copy(alpha = 0.58f)
         )
     )
     Box(modifier = Modifier.fillMaxSize()) {
@@ -226,9 +242,7 @@ private fun ImmersiveBackdropLayer(backdrop: ImmersiveBackdrop) {
             painter = BitmapPainter(blurredBitmap),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(0.42f)
+            modifier = Modifier.fillMaxSize()
         )
         Box(
             modifier = Modifier

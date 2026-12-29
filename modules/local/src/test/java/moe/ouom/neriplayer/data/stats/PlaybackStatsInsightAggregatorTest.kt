@@ -78,6 +78,32 @@ class PlaybackStatsInsightAggregatorTest {
         assertEquals(windows.currentEnd, windows.trendEnd)
     }
 
+    @Test
+    fun `heatmap fills twelve monday first weeks and leaves missing days empty`() {
+        val now = localDayStart(2026, 12, 29) + 15 * 3_600_000L
+        val window = resolvePlaybackHeatmapWindow(now)
+        val expectedStart = localDayStart(2026, 10, 12)
+        val expectedEnd = localDayStart(2027, 1, 4)
+        assertEquals(expectedStart, window.start)
+        assertEquals(expectedEnd, window.end)
+
+        val rows = listOf(
+            dailyRow(localDayStart(2026, 12, 28), 40_000L, 2),
+            dailyRow(localDayStart(2026, 12, 29), 90_000L, 4)
+        )
+        val cells = buildPlaybackHeatmapCells(rows, now)
+        assertEquals(HEATMAP_DAYS, cells.size)
+        assertEquals(expectedStart, cells.first().dayStartAt)
+        assertEquals(localDayStart(2027, 1, 3), cells.last().dayStartAt)
+        // 2026-12-28 是周一，落在第 78 格（11 周前周一之后的第 77 天）
+        assertEquals(77, cells.indexOfFirst { it.dayStartAt == localDayStart(2026, 12, 28) })
+        assertEquals(90_000L, cells[78].listenMs)
+        assertEquals(4, cells[78].playCount)
+        assertEquals(40_000L, cells[77].listenMs)
+        assertEquals(0L, cells[0].listenMs)
+        assertEquals(0, cells[0].playCount)
+    }
+
     private fun dailyRow(dayStartAt: Long, listenMs: Long, playCount: Long) = PlaybackStatsDailySumRow(
         dayStartAt = dayStartAt,
         hi = listenMs ushr 32,

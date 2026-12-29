@@ -33,6 +33,11 @@
     <string name="lyric_share_song">分享歌曲</string>
     <string name="lyric_share_card">歌词卡片</string>
     <string name="lyric_share_card_failed">歌词卡片生成失败</string>
+    <string name="song_share_card_failed">歌曲卡片生成失败</string>
+    <string name="song_share_scan_hint">扫码听这首歌</string>
+    <string name="song_share_scan_hint_midnight">扫码收听完整歌曲</string>
+    <string name="song_share_scan_hint_paper">长按识别或扫码收听</string>
+    <string name="song_share_scan_hint_sunset">扫码，一起听这首歌</string>
     <string name="lyrics_previous">上一首</string>
     <string name="lyrics_pause">暂停</string>
     <string name="lyrics_play">播放</string>

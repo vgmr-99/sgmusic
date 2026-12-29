@@ -44,7 +44,11 @@ class StorageLocations(
         .distinctBy { it.absolutePath }
     val sharedMediaDir = File(cacheDir, "shared_media_exports")
     // 仅清理确认可重建的分享产物，未知目录可能承载同步或恢复中的数据
-    val otherCacheDirs = listOf(File(cacheDir, "lyric_share_cards"))
+    val otherCacheDirs = listOf(
+        File(cacheDir, "lyric_share_cards"),
+        File(cacheDir, "wrapped_share_cards"),
+        File(cacheDir, "song_share_cards")
+    )
     val lyricsCacheDir = File(filesDir, LYRICS_CACHE_DIRECTORY_NAME)
     val localCoverDir = File(filesDir, "local_audio_covers")
     val backgroundDir = File(filesDir, "custom_background")

@@ -41,6 +41,16 @@ class SettingsSearchAnchorIndexTest {
     }
 
     @Test
+    fun shareCardStyleSearchReachesTheShareCardSettingCard() {
+        val anchor = settingsSearchScrollAnchor(
+            SettingsPage.Theme,
+            "setting:share_card_style",
+        )
+
+        assertEquals(6, anchor.itemIndex)
+    }
+
+    @Test
     fun accountsSearchKeepsItsHeaderlessAnchorInBothStyles() {
         val anchor = settingsSearchScrollAnchor(SettingsPage.Accounts, "page:Accounts")
 
