@@ -133,7 +133,6 @@ import moe.ouom.neriplayer.core.player.watchdog.trySwitchToNextPlaybackCandidate
 import moe.ouom.neriplayer.data.settings.lyrics.LyricSourcePreferencePolicy
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
-import moe.ouom.neriplayer.data.settings.storage.MediaCacheDirectoryPolicy
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshotSync
@@ -284,46 +283,6 @@ private fun createVerifiedMediaCache(
         .getOrNull()
 }
 
-/** 当前可用的缓存根：内部 cacheDir + 各外部存储的 externalCacheDirs */
-internal fun availableMediaCacheRoots(app: Application): List<File> =
-    (listOf(app.cacheDir) + app.externalCacheDirs.filterNotNull())
-        .distinctBy { it.absolutePath }
-
-/**
- * 解析生效缓存目录并在 SimpleCache 打开前迁移旧缓存。
- * 配置根不可用回退内部；迁移失败回退旧目录，旧缓存不丢。
- */
-internal fun resolveAndMigrateMediaCacheDirectory(
-    app: Application,
-    configuredCacheRoot: String
-): File {
-    val roots = availableMediaCacheRoots(app)
-    val target = MediaCacheDirectoryPolicy.resolveMediaCacheDirectory(
-        configuredRoot = configuredCacheRoot,
-        internalCacheRoot = app.cacheDir,
-        availableRoots = roots
-    )
-    return when (val result = MediaCacheDirectoryPolicy.migrateIfNeeded(target, roots)) {
-        is MediaCacheDirectoryPolicy.MigrationResult.Migrated -> {
-            NPLogger.d(
-                "NERI-PlayerManager",
-                "media cache migrated to ${target.absolutePath}: " +
-                    "${result.fileCount} files, ${result.totalBytes} bytes"
-            )
-            target
-        }
-        is MediaCacheDirectoryPolicy.MigrationResult.Failed -> {
-            NPLogger.w(
-                "NERI-PlayerManager",
-                "media cache migration failed (${result.reason}); " +
-                    "falling back to ${result.sourceDir.absolutePath}"
-            )
-            result.sourceDir
-        }
-        MediaCacheDirectoryPolicy.MigrationResult.NotNeeded -> target
-    }
-}
-
 internal fun PlayerManager.releaseMediaCache() {
     val mediaCache = cache
     cache = null
@@ -337,7 +296,8 @@ internal fun PlayerManager.initializeImpl(
     restorationPreload: RestoredPlayerStatePreload = RestoredPlayerStatePreload.NeedsFallback
 ) {
     if (!beginInitialization()) return
-    mediaCacheDirectoryRoot = startupPlaybackPreferences?.mediaCacheDirectory.orEmpty()
+    pendingMediaCacheDirectoryRoot =
+        startupPlaybackPreferences?.mediaCacheDirectory.orEmpty()
     val effectiveMaxCacheSize = CacheSizePolicy.normalizeCacheSizeBytes(maxCacheSize)
     try {
         try {
@@ -1144,7 +1104,7 @@ private fun PlayerManager.createCachedPlaybackDataSourceFactory(
         app = app,
         maxCacheSize = maxCacheSize,
         databaseProvider = StandaloneDatabaseProvider(app),
-        configuredCacheRoot = mediaCacheDirectoryRoot
+        configuredCacheRoot = pendingMediaCacheDirectoryRoot
     )
     if (mediaCache == null) {
         cache = null

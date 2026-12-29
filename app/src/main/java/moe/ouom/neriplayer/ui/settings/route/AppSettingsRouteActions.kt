@@ -17,6 +17,8 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
 import moe.ouom.neriplayer.data.settings.DEFAULT_BACKGROUND_IMAGE_ALPHA
 import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.data.settings.setMaxCacheSizeBytes
+import moe.ouom.neriplayer.data.settings.setMediaCacheDirectory
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
