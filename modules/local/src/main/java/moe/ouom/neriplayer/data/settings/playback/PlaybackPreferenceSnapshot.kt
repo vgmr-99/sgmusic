@@ -112,6 +112,7 @@ private const val PLAYBACK_LX_SOURCE_ENABLED_KEY = "lx_source_enabled"
 private const val PLAYBACK_LX_SOURCE_QUALITY_KEY = "lx_source_quality"
 private const val PLAYBACK_FADE_IN_KEY = "playback_fade_in"
 private const val PLAYBACK_CROSSFADE_NEXT_KEY = "playback_crossfade_next"
+private const val PLAYBACK_SILENCE_SKIP_KEY = "playback_silence_skip"
 private const val PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY_KEY =
     "playback_sleep_timer_finish_current_on_expiry"
 private const val PLAYBACK_FADE_IN_DURATION_KEY = "playback_fade_in_duration_ms"
@@ -272,6 +273,7 @@ private fun persistNormalizedPlaybackPreferenceSnapshot(
                 .putString(PLAYBACK_LX_SOURCE_QUALITY_KEY, normalizedSnapshot.lxSourceQuality)
                 .putBoolean(PLAYBACK_FADE_IN_KEY, normalizedSnapshot.playbackFadeIn)
                 .putBoolean(PLAYBACK_CROSSFADE_NEXT_KEY, normalizedSnapshot.playbackCrossfadeNext)
+                .putBoolean(PLAYBACK_SILENCE_SKIP_KEY, normalizedSnapshot.playbackSilenceSkip)
                 .putBoolean(
                     PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY_KEY,
                     normalizedSnapshot.sleepTimerFinishCurrentOnExpiry
@@ -414,6 +416,7 @@ fun Preferences.toPlaybackPreferenceSnapshot(): PlaybackPreferenceSnapshot {
         lxSourceQuality = valueOr(SettingsKeys.LX_SOURCE_QUALITY, "320k"),
         playbackFadeIn = valueOr(SettingsKeys.PLAYBACK_FADE_IN, true),
         playbackCrossfadeNext = valueOr(SettingsKeys.PLAYBACK_CROSSFADE_NEXT, true),
+        playbackSilenceSkip = valueOr(SettingsKeys.PLAYBACK_SILENCE_SKIP, false),
         sleepTimerFinishCurrentOnExpiry = valueOr(SettingsKeys.PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY, false),
         playbackFadeInDurationMs = valueOr(SettingsKeys.PLAYBACK_FADE_IN_DURATION_MS, 500L),
         playbackFadeOutDurationMs = valueOr(SettingsKeys.PLAYBACK_FADE_OUT_DURATION_MS, 500L),
@@ -543,6 +546,7 @@ private fun SharedPreferences.toCachedPlaybackPreferenceSnapshot(): PlaybackPref
         lxSourceQuality = prefs.stringOr(PLAYBACK_LX_SOURCE_QUALITY_KEY, "320k"),
         playbackFadeIn = prefs.getBoolean(PLAYBACK_FADE_IN_KEY, true),
         playbackCrossfadeNext = prefs.getBoolean(PLAYBACK_CROSSFADE_NEXT_KEY, true),
+        playbackSilenceSkip = prefs.getBoolean(PLAYBACK_SILENCE_SKIP_KEY, false),
         sleepTimerFinishCurrentOnExpiry = prefs.getBoolean(
             PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY_KEY,
             false

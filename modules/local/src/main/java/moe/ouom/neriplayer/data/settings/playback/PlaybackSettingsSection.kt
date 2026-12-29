@@ -57,6 +57,19 @@ abstract class PlaybackSettingsSection protected constructor() {
     )
 
     @AutoSetting(
+        key = "playback_silence_skip",
+        type = SettingValueType.Boolean,
+        defaultBoolean = false,
+        order = 22,
+        ui = SettingUiType.Custom,
+        access = SettingAccessMode.KeyOnly
+    )
+    val playbackSilenceSkip = autoSetting(
+        titleRes = CoreCommonR.string.settings_playback_silence_skip,
+        descriptionRes = CoreCommonR.string.settings_playback_silence_skip_desc
+    )
+
+    @AutoSetting(
         key = "playback_sleep_timer_finish_current_on_expiry",
         type = SettingValueType.Boolean,
         defaultBoolean = false,

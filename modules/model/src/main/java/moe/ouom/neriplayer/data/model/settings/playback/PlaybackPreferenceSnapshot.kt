@@ -42,6 +42,7 @@ data class PlaybackPreferenceSnapshot(
     val lxSourceQuality: String = "320k",
     val playbackFadeIn: Boolean = true,
     val playbackCrossfadeNext: Boolean = true,
+    val playbackSilenceSkip: Boolean = false,
     val sleepTimerFinishCurrentOnExpiry: Boolean = false,
     val playbackFadeInDurationMs: Long = 500L,
     val playbackFadeOutDurationMs: Long = 500L,
