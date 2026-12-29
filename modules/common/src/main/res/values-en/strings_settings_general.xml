@@ -98,6 +98,8 @@
     <string name="settings_playback_fade_duration_value">Current: %.1fs</string>
     <string name="settings_playback_crossfade_next">Next Track Fade</string>
     <string name="settings_playback_crossfade_next_desc">Fade between tracks when moving to the next song</string>
+    <string name="settings_playback_silence_skip">Skip Silence</string>
+    <string name="settings_playback_silence_skip_desc">Shorten long silence at the start, middle and end of tracks; off for live and short tracks</string>
     <string name="settings_playback_sleep_timer_finish_current_on_expiry">Finish current song when timer expires</string>
     <string name="settings_playback_sleep_timer_finish_current_on_expiry_desc">When enabled, finish the current song before stopping after the countdown ends</string>
     <string name="settings_playback_crossfade_in_duration">Next Track Fade-in Duration</string>
