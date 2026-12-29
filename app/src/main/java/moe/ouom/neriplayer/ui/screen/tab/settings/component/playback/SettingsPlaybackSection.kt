@@ -56,12 +56,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -143,6 +147,9 @@ internal fun SettingsPlaybackSection(
     )
     val crossmixOverlapMs by autoSettingsRepository.crossmixOverlapMsFlow.collectAsState(
         initial = 6_000L
+    )
+    val scrobbleEnabled by autoSettingsRepository.scrobbleEnabledFlow.collectAsState(
+        initial = false
     )
     fun shouldShowCard(index: Int): Boolean = cardIndex == null || cardIndex == index
 
@@ -583,6 +590,35 @@ internal fun SettingsPlaybackSection(
                         )
                     }
                 }
+
+                PlaybackSwitchItem(
+                    setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.SCROBBLE_ENABLED),
+                    checked = scrobbleEnabled,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Outlined.History,
+                            contentDescription = stringResource(CoreCommonR.string.settings_scrobble),
+                            modifier = Modifier.size(24.dp),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    onToggle = {
+                        scope.launch { autoSettingsRepository.setScrobbleEnabled(!scrobbleEnabled) }
+                    },
+                    onCheckedChange = { enabled ->
+                        scope.launch { autoSettingsRepository.setScrobbleEnabled(enabled) }
+                    },
+                    highlightTargetId = highlightTargetId,
+                    highlightPulse = highlightPulse,
+                    onHighlightFinished = onHighlightFinished
+                )
+
+                LazyAnimatedVisibility(visible = scrobbleEnabled) {
+                    ScrobbleCredentialsRow(
+                        autoSettingsRepository = autoSettingsRepository,
+                        scope = scope
+                    )
+                }
             }
         }
     }
@@ -722,6 +758,104 @@ private fun PlaybackSwitchItem(
 }
 
 @Composable
+@Composable
+private fun ScrobbleCredentialsRow(
+    autoSettingsRepository: AutoSettingsRepository,
+    scope: CoroutineScope
+) {
+    val lastFmApiKey by autoSettingsRepository.scrobbleLastFmApiKeyFlow.collectAsState(initial = "")
+    val lastFmApiSecret by autoSettingsRepository.scrobbleLastFmApiSecretFlow.collectAsState(initial = "")
+    val lastFmSessionKey by autoSettingsRepository.scrobbleLastFmSessionKeyFlow.collectAsState(initial = "")
+    val listenBrainzToken by autoSettingsRepository.scrobbleListenBrainzTokenFlow.collectAsState(initial = "")
+    var showDialog by remember { mutableStateOf(false) }
+    val configured = (lastFmApiKey.isNotBlank() && lastFmApiSecret.isNotBlank() &&
+        lastFmSessionKey.isNotBlank()) || listenBrainzToken.isNotBlank()
+
+    ListItem(
+        headlineContent = {
+            Text(stringResource(CoreCommonR.string.settings_scrobble_credentials))
+        },
+        supportingContent = {
+            Text(
+                text = if (configured) "Last.fm / ListenBrainz ✓" else "Last.fm / ListenBrainz",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, end = 8.dp),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    )
+    TextButton(
+        onClick = { showDialog = true },
+        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
+    ) {
+        Text(stringResource(CoreCommonR.string.settings_scrobble_credentials))
+    }
+
+    if (showDialog) {
+        var apiKeyDraft by remember { mutableStateOf(lastFmApiKey) }
+        var apiSecretDraft by remember { mutableStateOf(lastFmApiSecret) }
+        var sessionKeyDraft by remember { mutableStateOf(lastFmSessionKey) }
+        var tokenDraft by remember { mutableStateOf(listenBrainzToken) }
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(stringResource(CoreCommonR.string.settings_scrobble_credentials)) },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = apiKeyDraft,
+                        onValueChange = { apiKeyDraft = it },
+                        singleLine = true,
+                        label = { Text(stringResource(CoreCommonR.string.settings_scrobble_lastfm_api_key)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = apiSecretDraft,
+                        onValueChange = { apiSecretDraft = it },
+                        singleLine = true,
+                        label = { Text(stringResource(CoreCommonR.string.settings_scrobble_lastfm_api_secret)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = sessionKeyDraft,
+                        onValueChange = { sessionKeyDraft = it },
+                        singleLine = true,
+                        label = { Text(stringResource(CoreCommonR.string.settings_scrobble_lastfm_session_key)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = tokenDraft,
+                        onValueChange = { tokenDraft = it },
+                        singleLine = true,
+                        label = { Text(stringResource(CoreCommonR.string.settings_scrobble_listenbrainz_token)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        autoSettingsRepository.setScrobbleLastFmApiKey(apiKeyDraft.trim())
+                        autoSettingsRepository.setScrobbleLastFmApiSecret(apiSecretDraft.trim())
+                        autoSettingsRepository.setScrobbleLastFmSessionKey(sessionKeyDraft.trim())
+                        autoSettingsRepository.setScrobbleListenBrainzToken(tokenDraft.trim())
+                    }
+                    showDialog = false
+                }) {
+                    Text(stringResource(CoreCommonR.string.settings_lx_remark_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialog = false }) {
+                    Text(stringResource(CoreCommonR.string.action_cancel))
+                }
+            }
+        )
+    }
+}
+
 @Composable
 private fun CrossmixOverlapSliderListItem(
     overlapMs: Long,

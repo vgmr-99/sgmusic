@@ -1441,6 +1441,7 @@ private fun PlayerManager.observePlaybackSettings() {
             }
         }
     }
+    moe.ouom.neriplayer.core.player.scrobble.ScrobbleEngine.start(ioScope, settingsRepo)
     ioScope.launch {
         settingsRepo.crossmixOverlapMsFlow.collect { overlapMs ->
             moe.ouom.neriplayer.core.player.crossmix.CrossmixRuntimeState.overlapMs =

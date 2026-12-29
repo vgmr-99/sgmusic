@@ -93,6 +93,71 @@ abstract class PlaybackSettingsSection protected constructor() {
         descriptionRes = CoreCommonR.string.settings_crossmix_overlap_desc
     )
 
+    @AutoSetting(order = 26)
+    val scrobbleEnabled = autoSwitchSetting(
+        key = "scrobble_enabled",
+        defaultValue = false,
+        titleRes = CoreCommonR.string.settings_scrobble,
+        descriptionRes = CoreCommonR.string.settings_scrobble_desc,
+        icon = AutoSettingIcon.AutoAwesome
+    )
+
+    @AutoSetting(
+        key = "scrobble_lastfm_api_key",
+        type = SettingValueType.String,
+        defaultString = "",
+        order = 27,
+        ui = SettingUiType.Custom
+    )
+    val scrobbleLastFmApiKey = autoStringSetting(
+        key = "scrobble_lastfm_api_key",
+        defaultValue = "",
+        titleRes = CoreCommonR.string.settings_scrobble_lastfm_api_key,
+        descriptionRes = CoreCommonR.string.settings_scrobble_desc
+    )
+
+    @AutoSetting(
+        key = "scrobble_lastfm_api_secret",
+        type = SettingValueType.String,
+        defaultString = "",
+        order = 28,
+        ui = SettingUiType.Custom
+    )
+    val scrobbleLastFmApiSecret = autoStringSetting(
+        key = "scrobble_lastfm_api_secret",
+        defaultValue = "",
+        titleRes = CoreCommonR.string.settings_scrobble_lastfm_api_secret,
+        descriptionRes = CoreCommonR.string.settings_scrobble_desc
+    )
+
+    @AutoSetting(
+        key = "scrobble_lastfm_session_key",
+        type = SettingValueType.String,
+        defaultString = "",
+        order = 29,
+        ui = SettingUiType.Custom
+    )
+    val scrobbleLastFmSessionKey = autoStringSetting(
+        key = "scrobble_lastfm_session_key",
+        defaultValue = "",
+        titleRes = CoreCommonR.string.settings_scrobble_lastfm_session_key,
+        descriptionRes = CoreCommonR.string.settings_scrobble_desc
+    )
+
+    @AutoSetting(
+        key = "scrobble_listenbrainz_token",
+        type = SettingValueType.String,
+        defaultString = "",
+        order = 30,
+        ui = SettingUiType.Custom
+    )
+    val scrobbleListenBrainzToken = autoStringSetting(
+        key = "scrobble_listenbrainz_token",
+        defaultValue = "",
+        titleRes = CoreCommonR.string.settings_scrobble_listenbrainz_token,
+        descriptionRes = CoreCommonR.string.settings_scrobble_desc
+    )
+
     @AutoSetting(
         key = "playback_sleep_timer_finish_current_on_expiry",
         type = SettingValueType.Boolean,

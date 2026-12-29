@@ -100,6 +100,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.common.storage.directory.ManagedDownloadDirectoryIdentity
 import moe.ouom.neriplayer.core.download.policy.settings.normalizeDownloadFileNameTemplate
@@ -710,6 +711,24 @@ class SettingsRepository(private val context: Context) {
 
     val crossmixOverlapMsFlow: Flow<Long> =
         autoSettingsRepository.crossmixOverlapMsFlow
+
+    val scrobbleEnabledFlow: Flow<Boolean> =
+        autoSettingsRepository.scrobbleEnabledFlow
+
+    val scrobbleCredentialsFlow:
+        Flow<moe.ouom.neriplayer.platform.scrobble.ScrobbleCredentials> = combine(
+            autoSettingsRepository.scrobbleLastFmApiKeyFlow,
+            autoSettingsRepository.scrobbleLastFmApiSecretFlow,
+            autoSettingsRepository.scrobbleLastFmSessionKeyFlow,
+            autoSettingsRepository.scrobbleListenBrainzTokenFlow
+        ) { apiKey, apiSecret, sessionKey, listenBrainzToken ->
+            moe.ouom.neriplayer.platform.scrobble.ScrobbleCredentials(
+                lastFmApiKey = apiKey,
+                lastFmApiSecret = apiSecret,
+                lastFmSessionKey = sessionKey,
+                listenBrainzToken = listenBrainzToken
+            )
+        }
 
     val sleepTimerFinishCurrentOnExpiryFlow: Flow<Boolean> =
         dataStoreSettingFlow {

@@ -104,6 +104,13 @@
     <string name="settings_crossmix_desc">下一首提前起播与当前曲尾部真实重叠混音（顺序播放、地址已预取或本地曲目时生效）</string>
     <string name="settings_crossmix_overlap">重叠时长</string>
     <string name="settings_crossmix_overlap_desc">两首歌重叠混音的秒数</string>
+    <string name="settings_scrobble">Scrobble 到 Last.fm / ListenBrainz</string>
+    <string name="settings_scrobble_desc">听满一半或 4 分钟后提交收听记录，开始播放时发送 Now Playing；凭据只存本机</string>
+    <string name="settings_scrobble_credentials">Scrobble 凭据</string>
+    <string name="settings_scrobble_lastfm_api_key">Last.fm API Key</string>
+    <string name="settings_scrobble_lastfm_api_secret">Last.fm API Secret</string>
+    <string name="settings_scrobble_lastfm_session_key">Last.fm Session Key</string>
+    <string name="settings_scrobble_listenbrainz_token">ListenBrainz Token</string>
     <string name="settings_playback_sleep_timer_finish_current_on_expiry">定时器到点后播放完当前歌曲</string>
     <string name="settings_playback_sleep_timer_finish_current_on_expiry_desc">开启后，倒计时结束时播放完当前歌曲再停止</string>
     <string name="settings_playback_crossfade_in_duration">下一首淡入时长</string>

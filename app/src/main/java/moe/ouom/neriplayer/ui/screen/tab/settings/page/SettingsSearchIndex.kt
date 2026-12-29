@@ -168,6 +168,10 @@ internal fun AutoSettingInfo.searchTargetId(): String {
         "playback_crossfade_in_duration_ms",
         "playback_crossfade_out_duration_ms" -> "playback_crossfade_next"
         "crossmix_overlap_ms" -> "crossmix_enabled"
+        "scrobble_lastfm_api_key",
+        "scrobble_lastfm_api_secret",
+        "scrobble_lastfm_session_key",
+        "scrobble_listenbrainz_token" -> "scrobble_enabled"
         "enhanced_advanced_blur_radius_dp" -> "advanced_blur_enabled"
         "advanced_blur_quality" -> "advanced_blur_enabled"
         "liquid_glass_enabled" -> "advanced_blur_enabled"
@@ -293,6 +297,7 @@ private fun playbackCardIndex(targetId: String): Int {
         "setting:playback_fade_in" -> 2
         "setting:playback_crossfade_next",
         "setting:crossmix_enabled",
+        "setting:scrobble_enabled",
         "setting:playback_silence_skip" -> 3
         else -> 0
     }
@@ -1164,6 +1169,7 @@ private val SettingSearchAliases = mapOf(
     "playback_crossfade_next" to listOf("crossfade", "next fade", "qiege", "xiayishou", "drdc"),
     "playback_silence_skip" to listOf("silence", "skip silence", "jingyin", "tiaoguo jingyin"),
     "crossmix_enabled" to listOf("crossmix", "dj", "overlap", "hun yin", "guodu", "混音", "过渡"),
+    "scrobble_enabled" to listOf("scrobble", "last.fm", "listenbrainz", "shouting jilu", "收听记录"),
     "playback_sleep_timer_finish_current_on_expiry" to listOf("sleep timer", "timer", "dingshi"),
     "playback_fade_in_duration_ms" to listOf("fade duration", "danru shichang"),
     "playback_fade_out_duration_ms" to listOf("fade duration", "danchu shichang"),
