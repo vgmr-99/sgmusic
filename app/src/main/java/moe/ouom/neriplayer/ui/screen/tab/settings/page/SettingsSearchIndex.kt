@@ -290,7 +290,8 @@ private fun playbackCardIndex(targetId: String): Int {
         "setting:allow_mixed_playback",
         "setting:preempt_audio_focus" -> 1
         "setting:playback_fade_in" -> 2
-        "setting:playback_crossfade_next" -> 3
+        "setting:playback_crossfade_next",
+        "setting:playback_silence_skip" -> 3
         else -> 0
     }
 }
@@ -1153,6 +1154,7 @@ private val SettingSearchAliases = mapOf(
     ),
     "playback_fade_in" to listOf("fade", "fade in", "fade out", "danru", "danchu", "drdc"),
     "playback_crossfade_next" to listOf("crossfade", "next fade", "qiege", "xiayishou", "drdc"),
+    "playback_silence_skip" to listOf("silence", "skip silence", "jingyin", "tiaoguo jingyin"),
     "playback_sleep_timer_finish_current_on_expiry" to listOf("sleep timer", "timer", "dingshi"),
     "playback_fade_in_duration_ms" to listOf("fade duration", "danru shichang"),
     "playback_fade_out_duration_ms" to listOf("fade duration", "danchu shichang"),

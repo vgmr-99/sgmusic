@@ -100,6 +100,8 @@ internal fun SettingsPlaybackSection(
     onPlaybackFadeInChange: (Boolean) -> Unit,
     playbackCrossfadeNext: Boolean,
     onPlaybackCrossfadeNextChange: (Boolean) -> Unit,
+    playbackSilenceSkip: Boolean,
+    onPlaybackSilenceSkipChange: (Boolean) -> Unit,
     sleepTimerFinishCurrentOnExpiry: Boolean,
     onSleepTimerFinishCurrentOnExpiryChange: (Boolean) -> Unit,
     playbackFadeInDurationMs: Long,
@@ -518,6 +520,24 @@ internal fun SettingsPlaybackSection(
                         )
                     }
                 }
+
+                PlaybackSwitchItem(
+                    setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.PLAYBACK_SILENCE_SKIP),
+                    checked = playbackSilenceSkip,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Outlined.FastForward,
+                            contentDescription = stringResource(CoreCommonR.string.settings_playback_silence_skip),
+                            modifier = Modifier.size(24.dp),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    onToggle = { onPlaybackSilenceSkipChange(!playbackSilenceSkip) },
+                    onCheckedChange = onPlaybackSilenceSkipChange,
+                    highlightTargetId = highlightTargetId,
+                    highlightPulse = highlightPulse,
+                    onHighlightFinished = onHighlightFinished
+                )
             }
         }
     }
