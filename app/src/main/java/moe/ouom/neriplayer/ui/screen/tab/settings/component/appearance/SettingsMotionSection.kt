@@ -64,6 +64,7 @@ import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
+import moe.ouom.neriplayer.data.model.settings.appearance.NeriMotionPreset
 import moe.ouom.neriplayer.data.settings.appearance.ENHANCED_ADVANCED_BLUR_RADIUS_STEP_DP
 import moe.ouom.neriplayer.data.settings.appearance.EnhancedAdvancedBlurPreference
 import moe.ouom.neriplayer.data.settings.appearance.MAX_ENHANCED_ADVANCED_BLUR_RADIUS_DP
@@ -233,6 +234,24 @@ internal fun SettingsMotionSection(
                     repository = autoSettingsRepository,
                     scope = scope,
                     sectionScope = AutoSettingsScopes.motion,
+                    includedKeys = setOf("ui_motion_enabled"),
+                    highlightTargetId = highlightTargetId,
+                    highlightPulse = highlightPulse,
+                    onHighlightFinished = onHighlightFinished
+                )
+                UiMotionSpeedSettingItem(repo = autoSettingsRepository, scope = scope)
+                UiMotionPresetSettingItem(
+                    repo = autoSettingsRepository,
+                    scope = scope,
+                    highlightTargetId = highlightTargetId,
+                    highlightPulse = highlightPulse,
+                    onHighlightFinished = onHighlightFinished
+                )
+                AutoSettingsSwitchItems(
+                    repository = autoSettingsRepository,
+                    scope = scope,
+                    sectionScope = AutoSettingsScopes.motion,
+                    excludedKeys = setOf("ui_motion_enabled"),
                     highlightTargetId = highlightTargetId,
                     highlightPulse = highlightPulse,
                     onHighlightFinished = onHighlightFinished
@@ -564,6 +583,88 @@ internal fun EnhancedAdvancedBlurSettingItem(
         )
     }
 }
+
+/** 界面动效速度：0.5–2.0×，0.1 档位吸附，松手提交。 */
+@Composable
+private fun UiMotionSpeedSettingItem(
+    repo: AutoSettingsRepository,
+    scope: kotlinx.coroutines.CoroutineScope
+) {
+    val speed by repo.uiMotionSpeedFlow.collectAsStateWithLifecycle(initialValue = 1f)
+    SnappedFloatSliderListItem(
+        setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.UI_MOTION_SPEED),
+        value = speed.coerceIn(0.5f, 2.0f),
+        valueText = { current ->
+            stringResource(CoreCommonR.string.settings_ui_motion_speed_value, current)
+        },
+        valueRange = 0.5f..2.0f,
+        steps = 14,
+        snapStep = 0.1f,
+        onValueCommitted = { scope.launch { repo.setUiMotionSpeed(it) } }
+    )
+}
+
+/** 界面动效风格：沉稳 / 均衡 / 灵动，组合缩放时长与回弹。 */
+@Composable
+private fun UiMotionPresetSettingItem(
+    repo: AutoSettingsRepository,
+    scope: kotlinx.coroutines.CoroutineScope,
+    highlightTargetId: String?,
+    highlightPulse: Int,
+    onHighlightFinished: (() -> Unit)?
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    val presetValue by repo.uiMotionPresetFlow.collectAsStateWithLifecycle(
+        initialValue = NeriMotionPreset.DEFAULT_STORAGE_VALUE
+    )
+    val preset = NeriMotionPreset.fromStorage(presetValue)
+    AutoSettingsListItem(
+        setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.UI_MOTION_PRESET),
+        supportingContent = { Text(uiMotionPresetLabel(preset)) },
+        trailingContent = {
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+        highlightTargetId = highlightTargetId,
+        highlightPulse = highlightPulse,
+        onHighlightFinished = onHighlightFinished,
+        onClick = { showDialog = true }
+    )
+    if (showDialog) {
+        MiuixSettingsDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(stringResource(CoreCommonR.string.settings_ui_motion_preset)) },
+            text = {
+                Column {
+                    NeriMotionPreset.entries.forEach { option ->
+                        MiuixSettingsChoiceRow(
+                            title = uiMotionPresetLabel(option),
+                            selected = option == preset,
+                            onClick = {
+                                scope.launch { repo.setUiMotionPreset(option.storageValue) }
+                                showDialog = false
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                MiuixSettingsTextButton(onClick = { showDialog = false }) {
+                    Text(stringResource(CoreCommonR.string.action_close))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun uiMotionPresetLabel(preset: NeriMotionPreset): String = stringResource(
+    when (preset) {
+        NeriMotionPreset.Calm -> CoreCommonR.string.settings_ui_motion_preset_calm
+        NeriMotionPreset.Balanced -> CoreCommonR.string.settings_ui_motion_preset_balanced
+        NeriMotionPreset.Expressive -> CoreCommonR.string.settings_ui_motion_preset_expressive
+    }
+)
 
 /** 歌词显示方式：逐字卡拉OK / 逐行。写回独立设置，保留旧 advanced_lyrics 开关不动。 */
 @Composable

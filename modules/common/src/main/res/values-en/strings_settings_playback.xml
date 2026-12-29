@@ -62,6 +62,16 @@
     <string name="settings_motion_lyrics_section">Lyric Blur</string>
     <string name="settings_motion_lyrics_section_desc">Control lyric background blur strength.</string>
     <string name="settings_motion_expand">Now Playing, lyrics, and background motion</string>
+    <string name="settings_ui_motion_enabled">Interface Motion</string>
+    <string name="settings_ui_motion_enabled_desc">When off, interface transitions land directly on their final state without spring or bounce animation</string>
+    <string name="settings_ui_motion_speed">Motion Speed</string>
+    <string name="settings_ui_motion_speed_desc">Adjust how fast interface transitions and bounces play; 1.0× is the default</string>
+    <string name="settings_ui_motion_speed_value">%1$.1f×</string>
+    <string name="settings_ui_motion_preset">Motion Style</string>
+    <string name="settings_ui_motion_preset_desc">Choose a combination of transition duration and bounce strength</string>
+    <string name="settings_ui_motion_preset_calm">Calm</string>
+    <string name="settings_ui_motion_preset_balanced">Balanced</string>
+    <string name="settings_ui_motion_preset_expressive">Expressive</string>
     <string name="settings_lyric_api_enabled">Third-party Lyrics API Integration</string>
     <string name="settings_lyric_api_enabled_desc">Provide Lyricon and SuperLyric with the current song, playback state, position, word-level lyrics, and translations</string>
     <string name="settings_amll_lyrics_enabled">Use AMLL Database</string>

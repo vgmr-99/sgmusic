@@ -767,6 +767,35 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun uiMotionSettingsAreRegisteredInMotionSection() {
+        val enabled = AutoSettingsSchema.motion.uiMotionEnabled
+        val speed = AutoSettingsSchema.motion.uiMotionSpeed
+        val preset = AutoSettingsSchema.motion.uiMotionPreset
+        val enabledMetadata = AutoSettingsMetadata.setting("ui_motion_enabled")
+        val speedMetadata = AutoSettingsMetadata.setting("ui_motion_speed")
+        val presetMetadata = AutoSettingsMetadata.setting("ui_motion_preset")
+
+        assertEquals(true, enabled.defaultValue)
+        assertEquals(SettingValueType.Boolean, enabledMetadata?.valueType)
+        assertEquals(SettingUiType.Switch, enabledMetadata?.ui)
+        assertEquals(AutoSettingsSections.motion, enabledMetadata?.section)
+        assertEquals(AutoSettingIcon.Bolt, enabledMetadata?.icon)
+        assertEquals(1.0f, speed.defaultValue)
+        assertEquals(SettingValueType.Float, speedMetadata?.valueType)
+        assertEquals(SettingUiType.Custom, speedMetadata?.ui)
+        assertEquals(AutoSettingsSections.motion, speedMetadata?.section)
+        assertEquals(AutoSettingIcon.Sync, speedMetadata?.icon)
+        assertEquals("balanced", preset.defaultValue)
+        assertEquals(SettingValueType.String, presetMetadata?.valueType)
+        assertEquals(SettingUiType.Custom, presetMetadata?.ui)
+        assertEquals(AutoSettingsSections.motion, presetMetadata?.section)
+        assertEquals(AutoSettingIcon.Palette, presetMetadata?.icon)
+        assertTrue(AutoSettingsBackupKeys.booleanKeys.any { it.name == "ui_motion_enabled" })
+        assertTrue(AutoSettingsBackupKeys.floatKeys.any { it.name == "ui_motion_speed" })
+        assertTrue(AutoSettingsBackupKeys.stringKeys.any { it.name == "ui_motion_preset" })
+    }
+
+    @Test
     fun coherentFeedbackDefaultsOffAndUsesGeneratedMotionSwitch() {
         val setting = AutoSettingsSchema.motion.coherentFeedbackEnabled
         val metadata = AutoSettingsMetadata.setting("coherent_feedback_enabled")

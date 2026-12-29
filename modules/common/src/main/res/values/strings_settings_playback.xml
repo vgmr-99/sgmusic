@@ -62,6 +62,16 @@
     <string name="settings_motion_lyrics_section">歌词模糊</string>
     <string name="settings_motion_lyrics_section_desc">控制歌词背景模糊强度</string>
     <string name="settings_motion_expand">播放页、歌词与背景动效</string>
+    <string name="settings_ui_motion_enabled">界面动效</string>
+    <string name="settings_ui_motion_enabled_desc">关闭后界面过渡直接落到终态，不再播放弹簧与回弹动画</string>
+    <string name="settings_ui_motion_speed">动效速度</string>
+    <string name="settings_ui_motion_speed_desc">调整界面过渡与回弹的快慢，1.0× 为默认</string>
+    <string name="settings_ui_motion_speed_value">%1$.1f×</string>
+    <string name="settings_ui_motion_preset">动效风格</string>
+    <string name="settings_ui_motion_preset_desc">选择过渡时长与回弹强度的组合</string>
+    <string name="settings_ui_motion_preset_calm">沉稳</string>
+    <string name="settings_ui_motion_preset_balanced">均衡</string>
+    <string name="settings_ui_motion_preset_expressive">灵动</string>
     <string name="settings_lyric_api_enabled">第三方歌词API适配</string>
     <string name="settings_lyric_api_enabled_desc">向 Lyricon &amp; SuperLyric 提供当前歌曲、播放状态、进度、逐字歌词和翻译</string>
     <string name="settings_amll_lyrics_enabled">使用 AMLL 数据库</string>

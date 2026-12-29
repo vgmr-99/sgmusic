@@ -3,7 +3,11 @@ package moe.ouom.neriplayer.data.settings
 import moe.ouom.neriplayer.data.settings.appearance.AdvancedBlurQualityPreference
 import moe.ouom.neriplayer.data.settings.appearance.DEFAULT_ADVANCED_BLUR_QUALITY
 import moe.ouom.neriplayer.data.settings.appearance.DEFAULT_ENHANCED_ADVANCED_BLUR_RADIUS_DP
+import moe.ouom.neriplayer.data.settings.appearance.DEFAULT_UI_MOTION_PRESET
+import moe.ouom.neriplayer.data.settings.appearance.DEFAULT_UI_MOTION_SPEED
 import moe.ouom.neriplayer.data.settings.appearance.EnhancedAdvancedBlurPreference
+import moe.ouom.neriplayer.data.settings.appearance.UiMotionPresetPreference
+import moe.ouom.neriplayer.data.settings.appearance.UiMotionSpeedPreference
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
@@ -1007,6 +1011,47 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.settings_motion,
             descriptionRes = CoreCommonR.string.settings_motion_expand,
             icon = AutoSettingIcon.Bolt
+        )
+
+        @AutoSetting(order = 2)
+        val uiMotionEnabled = autoSwitchSetting(
+            key = "ui_motion_enabled",
+            defaultValue = true,
+            titleRes = CoreCommonR.string.settings_ui_motion_enabled,
+            descriptionRes = CoreCommonR.string.settings_ui_motion_enabled_desc,
+            icon = AutoSettingIcon.Bolt
+        )
+
+        @AutoSetting(
+            key = "ui_motion_speed",
+            type = SettingValueType.Float,
+            defaultFloat = DEFAULT_UI_MOTION_SPEED,
+            order = 4,
+            ui = SettingUiType.Custom,
+            normalizer = UiMotionSpeedPreference::class
+        )
+        val uiMotionSpeed = autoFloatSetting(
+            key = "ui_motion_speed",
+            defaultValue = DEFAULT_UI_MOTION_SPEED,
+            titleRes = CoreCommonR.string.settings_ui_motion_speed,
+            descriptionRes = CoreCommonR.string.settings_ui_motion_speed_desc,
+            icon = AutoSettingIcon.Sync
+        )
+
+        @AutoSetting(
+            key = "ui_motion_preset",
+            type = SettingValueType.String,
+            defaultString = DEFAULT_UI_MOTION_PRESET,
+            order = 6,
+            ui = SettingUiType.Custom,
+            normalizer = UiMotionPresetPreference::class
+        )
+        val uiMotionPreset = autoStringSetting(
+            key = "ui_motion_preset",
+            defaultValue = DEFAULT_UI_MOTION_PRESET,
+            titleRes = CoreCommonR.string.settings_ui_motion_preset,
+            descriptionRes = CoreCommonR.string.settings_ui_motion_preset_desc,
+            icon = AutoSettingIcon.Palette
         )
 
         @AutoSetting(

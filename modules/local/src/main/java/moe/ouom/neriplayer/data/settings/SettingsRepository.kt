@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingActionBarSty
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlaybackSourcePreference
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
+import moe.ouom.neriplayer.data.model.settings.appearance.NeriMotionPreset
 import moe.ouom.neriplayer.data.settings.appearance.AdvancedBlurQualityPreference
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
@@ -202,6 +203,16 @@ class SettingsRepository(private val context: Context) {
 
     val predictiveBackPreviewEnabledFlow: Flow<Boolean> =
         settingFlow(AutoSettingsSchema.motion.predictiveBackPreviewEnabled)
+
+    val uiMotionEnabledFlow: Flow<Boolean> =
+        settingFlow(AutoSettingsSchema.motion.uiMotionEnabled)
+
+    val uiMotionSpeedFlow: Flow<Float> =
+        settingFlow(AutoSettingsSchema.motion.uiMotionSpeed)
+
+    val uiMotionPresetFlow: Flow<NeriMotionPreset> =
+        settingFlow(AutoSettingsSchema.motion.uiMotionPreset)
+            .map(NeriMotionPreset::fromStorage)
 
     val nowPlayingImmersiveModeFlow: Flow<Boolean> =
         settingFlow(AutoSettingsSchema.display.nowPlayingImmersiveMode)

@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
+import moe.ouom.neriplayer.data.model.settings.appearance.NeriMotionPreset
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
@@ -48,7 +49,16 @@ internal fun rememberAppStylePreferences(
         .collectAsStateWithLifecycle(
             initialValue = AutoSettingsSchema.motion.predictiveBackPreviewEnabled.defaultValue
         )
-    SideEffect { NeriMotionStyle.clean = uiStyle == UiStyle.Clean }
+    val uiMotionEnabled by repo.uiMotionEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
+    val uiMotionSpeed by repo.uiMotionSpeedFlow.collectAsStateWithLifecycle(initialValue = 1f)
+    val uiMotionPreset by repo.uiMotionPresetFlow
+        .collectAsStateWithLifecycle(initialValue = NeriMotionPreset.Balanced)
+    SideEffect {
+        NeriMotionStyle.clean = uiStyle == UiStyle.Clean
+        NeriMotionStyle.userMotionEnabled = uiMotionEnabled
+        NeriMotionStyle.userMotionSpeed = uiMotionSpeed
+        NeriMotionStyle.motionPreset = uiMotionPreset
+    }
     return AppStylePreferences(
         uiStyle, liquidGlassEnabled, predictiveBackPreviewEnabled
     )

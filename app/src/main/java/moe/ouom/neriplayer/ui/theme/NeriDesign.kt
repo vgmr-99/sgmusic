@@ -14,6 +14,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.data.model.settings.appearance.NeriMotionPreset
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import ui.feice.mochi.anim.MochiSprings
 
@@ -108,6 +109,16 @@ object NeriDesign {
 object NeriMotionStyle {
     @Volatile
     var clean: Boolean = false
+
+    /** 用户在设置里关闭界面动效时为 false，弹簧统一退化为近乎瞬时落位。 */
+    @Volatile
+    var userMotionEnabled: Boolean = true
+
+    @Volatile
+    var userMotionSpeed: Float = NeriMotionScale.DefaultSpeed
+
+    @Volatile
+    var motionPreset: NeriMotionPreset = NeriMotionPreset.Balanced
 }
 
 /**
@@ -137,18 +148,44 @@ object NeriMotion {
     const val NavigationTravelDamping = 0.92f
     const val NavigationTravelStiffness = 300f
 
+    /** 关闭动效时的刚度：临界阻尼 + 极高刚度，近乎瞬时落到终态且不过冲。 */
+    private const val DisabledStiffness = 10000f
+
+    /**
+     * 统一弹簧入口：按用户速度与风格缩放刚度/阻尼，关闭动效时近乎瞬时。
+     * 默认（均衡 + 1.0×）为恒等缩放，既有手感不变。
+     */
+    private fun <T> scaledSpring(
+        dampingRatio: Float,
+        stiffness: Float,
+        visibilityThreshold: T?
+    ): SpringSpec<T> {
+        if (!NeriMotionStyle.userMotionEnabled) {
+            return spring(1f, DisabledStiffness, visibilityThreshold)
+        }
+        return spring(
+            NeriMotionScale.scaledDamping(dampingRatio, NeriMotionStyle.motionPreset),
+            NeriMotionScale.scaledStiffness(
+                stiffness,
+                NeriMotionStyle.userMotionSpeed,
+                NeriMotionStyle.motionPreset
+            ),
+            visibilityThreshold
+        )
+    }
+
     fun <T> smooth(visibilityThreshold: T? = null): SpringSpec<T> =
-        spring(SmoothDamping, SmoothStiffness, visibilityThreshold)
+        scaledSpring(SmoothDamping, SmoothStiffness, visibilityThreshold)
 
     fun <T> snappy(visibilityThreshold: T? = null): SpringSpec<T> =
-        spring(SnappyDamping, SnappyStiffness, visibilityThreshold)
+        scaledSpring(SnappyDamping, SnappyStiffness, visibilityThreshold)
 
     fun <T> bouncy(visibilityThreshold: T? = null): SpringSpec<T> =
-        spring(BouncyDamping, BouncyStiffness, visibilityThreshold)
+        scaledSpring(BouncyDamping, BouncyStiffness, visibilityThreshold)
 
     /** 导航栏选中药丸在标签间滑动的行程弹簧（约 400ms 落位）。 */
     fun <T> navigationTravel(visibilityThreshold: T? = null): SpringSpec<T> =
-        spring(NavigationTravelDamping, NavigationTravelStiffness, visibilityThreshold)
+        scaledSpring(NavigationTravelDamping, NavigationTravelStiffness, visibilityThreshold)
 
     // ---- Duration tokens：全局时长的唯一事实来源，替代散落的局部常量 ----
     /** 图标切换、色彩、chip 选中态等微交互。 */
@@ -165,14 +202,14 @@ object NeriMotion {
      * 收编原先散落的 DialogEnter(1f/900)、PressScale(1f/1000) 等局部常量。
      */
     fun <T> interactive(visibilityThreshold: T? = null): SpringSpec<T> =
-        spring(1f, 800f, visibilityThreshold)
+        scaledSpring(1f, 800f, visibilityThreshold)
 
     /**
      * 图标 pop 弹簧：红心收藏、播放/暂停切换等需要一点弹性的小图标。
      * 比 bouncy 略收，比默认 spring 更有生命力。
      */
     fun <T> iconPop(visibilityThreshold: T? = null): SpringSpec<T> =
-        silkySpring(initialVelocity = 0f, dampingRatio = IconPopDamping, stiffness = IconPopStiffness, visibilityThreshold)
+        scaledSpring(IconPopDamping, IconPopStiffness, visibilityThreshold)
 
     /**
      * 带初速度的丝滑弹簧：手势松手时把手指速度交给弹簧，避免「先停住再弹一下」的断层。
@@ -187,7 +224,7 @@ object NeriMotion {
         visibilityThreshold: T? = null
     ): SpringSpec<T> {
         require(initialVelocity.isFinite()) { "initialVelocity must be finite" }
-        return spring(dampingRatio, stiffness, visibilityThreshold)
+        return scaledSpring(dampingRatio, stiffness, visibilityThreshold)
     }
 
     /**
@@ -198,14 +235,50 @@ object NeriMotion {
         durationMillis: Int = 400,
         extraBounce: Double = 0.0,
         visibilityThreshold: T? = null
-    ): SpringSpec<T> = MochiSprings.smooth(durationMillis, extraBounce, visibilityThreshold)
+    ): SpringSpec<T> = MochiSprings.smooth(
+        scaledMochiDuration(durationMillis),
+        NeriMotionScale.scaledBounce(extraBounce, NeriMotionStyle.motionPreset),
+        visibilityThreshold
+    )
 
     /** 利落、带一点回弹的 Mochi 弹簧（默认 340ms / bounce 0.15）。 */
     fun <T> mochiSnappy(
         durationMillis: Int = 340,
         extraBounce: Double = 0.0,
         visibilityThreshold: T? = null
-    ): SpringSpec<T> = MochiSprings.snappy(durationMillis, extraBounce, visibilityThreshold)
+    ): SpringSpec<T> = MochiSprings.snappy(
+        scaledMochiDuration(durationMillis),
+        NeriMotionScale.scaledBounce(extraBounce, NeriMotionStyle.motionPreset),
+        visibilityThreshold
+    )
+
+    /** 分组弹簧入口：时长与回弹取分组参数，再叠加用户速度与风格；关闭时近乎瞬时。 */
+    fun <T> group(
+        group: NeriMotionGroup,
+        visibilityThreshold: T? = null
+    ): SpringSpec<T> {
+        if (!NeriMotionStyle.userMotionEnabled) {
+            return spring(1f, DisabledStiffness, visibilityThreshold)
+        }
+        return MochiSprings.smooth(
+            NeriMotionScale.scaledDurationMillis(
+                group,
+                NeriMotionStyle.userMotionSpeed,
+                motionEnabled = true,
+                preset = NeriMotionStyle.motionPreset
+            ),
+            NeriMotionScale.scaledBounce(group.bounce, NeriMotionStyle.motionPreset),
+            visibilityThreshold
+        )
+    }
+
+    private fun scaledMochiDuration(durationMillis: Int): Int =
+        NeriMotionScale.scaledDurationMillis(
+            durationMillis,
+            NeriMotionStyle.userMotionSpeed,
+            NeriMotionStyle.userMotionEnabled,
+            NeriMotionStyle.motionPreset
+        ).coerceAtLeast(1)
 
     /**
      * 低动态统一退化入口：读取系统动画缩放（与 [moe.ouom.neriplayer.ui.component.playback.WaveformSlider]
@@ -214,5 +287,6 @@ object NeriMotion {
      */
     @Composable
     @ReadOnlyComposable
-    fun motionEnabled(): Boolean = ValueAnimator.areAnimatorsEnabled()
+    fun motionEnabled(): Boolean =
+        ValueAnimator.areAnimatorsEnabled() && NeriMotionStyle.userMotionEnabled
 }
