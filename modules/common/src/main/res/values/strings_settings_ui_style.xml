@@ -116,4 +116,16 @@
     <string name="nowplaying_action_bar_style_label_desc">图标下方带小字标签，一眼看清每个功能</string>
     <string name="nowplaying_action_bar_style_glass">液态玻璃</string>
     <string name="nowplaying_action_bar_style_glass_desc">半透明玻璃胶囊，激活项是一枚圆形高亮</string>
+    <string name="settings_nowplaying_video_source">视频样式画面来源</string>
+    <string name="settings_nowplaying_video_source_desc">视频播放样式下 MV 画面的来源，静音跟随播放进度；关闭则只显示封面</string>
+    <string name="video_stage_source_auto">自动</string>
+    <string name="video_stage_source_auto_desc">YouTube 与哔哩哔哩双源搜索，取匹配度高者</string>
+    <string name="video_stage_source_youtube">YouTube</string>
+    <string name="video_stage_source_youtube_desc">只在 YouTube 搜索 MV 画面</string>
+    <string name="video_stage_source_bilibili">哔哩哔哩</string>
+    <string name="video_stage_source_bilibili_desc">只在哔哩哔哩搜索 MV 画面</string>
+    <string name="video_stage_source_off">关闭</string>
+    <string name="video_stage_source_off_desc">不联网搜索，视频样式只显示封面</string>
+    <string name="video_stage_searching">正在匹配 MV 画面…</string>
+    <string name="video_stage_unavailable">未匹配到 MV，显示封面</string>
 </resources>

@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.home.HomeStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingBackdropStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle
+import moe.ouom.neriplayer.data.model.settings.appearance.VideoStageSource
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingProgressStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.SettingsTransitionStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingButtonStyle
@@ -787,6 +788,21 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.settings_nowplaying_style,
             descriptionRes = CoreCommonR.string.settings_nowplaying_style_desc,
             icon = AutoSettingIcon.Layers
+        )
+
+        @AutoSetting(
+            key = "nowplaying_video_source",
+            type = SettingValueType.String,
+            defaultString = VideoStageSource.DEFAULT_STORAGE_VALUE,
+            constantName = "NOW_PLAYING_VIDEO_SOURCE",
+            order = 46,
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.KeyOnly
+        )
+        val nowPlayingVideoSource = autoSetting(
+            titleRes = CoreCommonR.string.settings_nowplaying_video_source,
+            descriptionRes = CoreCommonR.string.settings_nowplaying_video_source_desc,
+            icon = AutoSettingIcon.PlaylistPlay
         )
 
         @AutoSetting(

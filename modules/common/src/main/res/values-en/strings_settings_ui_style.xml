@@ -116,4 +116,16 @@
     <string name="nowplaying_action_bar_style_label_desc">Each icon gets a small text label underneath</string>
     <string name="nowplaying_action_bar_style_glass">Liquid glass</string>
     <string name="nowplaying_action_bar_style_glass_desc">A translucent glass pill with a round highlight on the active item</string>
+    <string name="settings_nowplaying_video_source">Video style source</string>
+    <string name="settings_nowplaying_video_source_desc">Where the Video style gets its MV picture, muted and synced to playback; Off shows cover only</string>
+    <string name="video_stage_source_auto">Auto</string>
+    <string name="video_stage_source_auto_desc">Search YouTube and Bilibili, use the better match</string>
+    <string name="video_stage_source_youtube">YouTube</string>
+    <string name="video_stage_source_youtube_desc">Search MV picture on YouTube only</string>
+    <string name="video_stage_source_bilibili">Bilibili</string>
+    <string name="video_stage_source_bilibili_desc">Search MV picture on Bilibili only</string>
+    <string name="video_stage_source_off">Off</string>
+    <string name="video_stage_source_off_desc">No online search; Video style shows cover only</string>
+    <string name="video_stage_searching">Matching MV picture…</string>
+    <string name="video_stage_unavailable">No MV matched, showing cover</string>
 </resources>

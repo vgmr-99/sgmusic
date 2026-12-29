@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingBackdropStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.ShareCardStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle
+import moe.ouom.neriplayer.data.model.settings.appearance.VideoStageSource
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingProgressStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.SettingsTransitionStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingButtonStyle
@@ -176,6 +177,9 @@ class SettingsRepository(private val context: Context) {
 
     val nowPlayingStyleFlow: Flow<NowPlayingStyle> =
         dataStoreSettingFlow { NowPlayingStyle.fromStorage(it[SettingsKeys.NOW_PLAYING_STYLE]) }
+
+    val nowPlayingVideoSourceFlow: Flow<VideoStageSource> =
+        dataStoreSettingFlow { VideoStageSource.fromStorage(it[SettingsKeys.NOW_PLAYING_VIDEO_SOURCE]) }
 
     val nowPlayingBackdropStyleFlow: Flow<NowPlayingBackdropStyle> =
         dataStoreSettingFlow { NowPlayingBackdropStyle.fromStorage(it[SettingsKeys.NOW_PLAYING_BACKDROP_STYLE]) }
@@ -845,6 +849,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setNowPlayingStyle(value: NowPlayingStyle) {
         context.dataStore.edit { it[SettingsKeys.NOW_PLAYING_STYLE] = value.storageValue }
+    }
+
+    suspend fun setNowPlayingVideoSource(value: VideoStageSource) {
+        context.dataStore.edit { it[SettingsKeys.NOW_PLAYING_VIDEO_SOURCE] = value.storageValue }
     }
 
     suspend fun setNowPlayingBackdropStyle(value: NowPlayingBackdropStyle) {

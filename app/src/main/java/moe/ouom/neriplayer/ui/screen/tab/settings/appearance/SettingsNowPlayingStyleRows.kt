@@ -49,6 +49,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingButtonStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingProgressStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.SettingsTransitionStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle
+import moe.ouom.neriplayer.data.model.settings.appearance.VideoStageSource
 import moe.ouom.neriplayer.data.model.settings.home.HomeStyle
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
@@ -60,6 +61,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
  */
 private enum class NowPlayingStyleDialogTarget {
     TEMPLATE,
+    VIDEO_SOURCE,
     BACKDROP,
     PROGRESS,
     CONTROL,
@@ -83,6 +85,9 @@ internal fun SettingsNowPlayingStyleRows(modifier: Modifier = Modifier) {
     val template by repo.nowPlayingStyleFlow.collectAsStateWithLifecycle(
         initialValue = NowPlayingStyle.Flagship
     )
+    val videoSource by repo.nowPlayingVideoSourceFlow.collectAsStateWithLifecycle(
+        initialValue = VideoStageSource.Auto
+    )
     val backdrop by repo.nowPlayingBackdropStyleFlow.collectAsStateWithLifecycle(
         initialValue = NowPlayingBackdropStyle.SOFT_GRADIENT
     )
@@ -103,6 +108,13 @@ internal fun SettingsNowPlayingStyleRows(modifier: Modifier = Modifier) {
             description = stringResource(CoreCommonR.string.settings_nowplaying_style_desc),
             value = stringResource(nowPlayingTemplateLabelRes(template)),
             onClick = { dialogTarget = NowPlayingStyleDialogTarget.TEMPLATE }
+        )
+        NowPlayingStyleSettingRow(
+            icon = Icons.Outlined.PlayCircle,
+            title = stringResource(CoreCommonR.string.settings_nowplaying_video_source),
+            description = stringResource(CoreCommonR.string.settings_nowplaying_video_source_desc),
+            value = stringResource(videoStageSourceLabelRes(videoSource)),
+            onClick = { dialogTarget = NowPlayingStyleDialogTarget.VIDEO_SOURCE }
         )
         NowPlayingStyleSettingRow(
             icon = Icons.Outlined.Wallpaper,
@@ -150,6 +162,22 @@ internal fun SettingsNowPlayingStyleRows(modifier: Modifier = Modifier) {
                 }
             } },
             confirmButton = { MiuixSettingsTextButton(onClick={dialogTarget=null}, text={Text(stringResource(CoreCommonR.string.action_close))}) }
+        )
+
+        NowPlayingStyleDialogTarget.VIDEO_SOURCE -> NowPlayingStyleDialog(
+            title = stringResource(CoreCommonR.string.settings_nowplaying_video_source),
+            onDismiss = { dialogTarget = null },
+            options = VideoStageSource.entries.map {
+                stringResource(videoStageSourceLabelRes(it)) to
+                    stringResource(videoStageSourceDescriptionRes(it))
+            },
+            selectedIndex = videoSource.ordinal,
+            onSelect = { index ->
+                VideoStageSource.entries.getOrNull(index)?.let {
+                    scope.launch { repo.setNowPlayingVideoSource(it) }
+                }
+                dialogTarget = null
+            }
         )
 
         NowPlayingStyleDialogTarget.BACKDROP -> NowPlayingStyleDialog(
@@ -491,4 +519,18 @@ private fun NowPlayingStylePreview(style: NowPlayingStyle, selected: Boolean) {
             else -> Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(.8f)))
         }
     }
+}
+
+internal fun videoStageSourceLabelRes(source: VideoStageSource): Int = when (source) {
+    VideoStageSource.Auto -> CoreCommonR.string.video_stage_source_auto
+    VideoStageSource.YouTube -> CoreCommonR.string.video_stage_source_youtube
+    VideoStageSource.Bilibili -> CoreCommonR.string.video_stage_source_bilibili
+    VideoStageSource.Off -> CoreCommonR.string.video_stage_source_off
+}
+
+internal fun videoStageSourceDescriptionRes(source: VideoStageSource): Int = when (source) {
+    VideoStageSource.Auto -> CoreCommonR.string.video_stage_source_auto_desc
+    VideoStageSource.YouTube -> CoreCommonR.string.video_stage_source_youtube_desc
+    VideoStageSource.Bilibili -> CoreCommonR.string.video_stage_source_bilibili_desc
+    VideoStageSource.Off -> CoreCommonR.string.video_stage_source_off_desc
 }

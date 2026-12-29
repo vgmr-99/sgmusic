@@ -136,6 +136,9 @@ import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.platform.youtube.media.isYouTubeMusicSong
 import moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle
+import moe.ouom.neriplayer.data.model.settings.appearance.VideoStageSource
+import moe.ouom.neriplayer.ui.screen.nowplaying.video.VideoStageColumnContent
+import moe.ouom.neriplayer.ui.screen.nowplaying.video.VideoStagePanel
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
@@ -317,6 +320,9 @@ fun NowPlayingScreen(
     val nowPlayingStyle by settingsRepo
         .nowPlayingStyleFlow
         .collectAsStateWithLifecycle(initialValue = NowPlayingStyle.Flagship)
+    val videoStageSource by settingsRepo
+        .nowPlayingVideoSourceFlow
+        .collectAsStateWithLifecycle(initialValue = VideoStageSource.Auto)
     val progressStyle by settingsRepo
         .nowPlayingProgressStyleFlow
         .collectAsStateWithLifecycle(
@@ -1569,67 +1575,63 @@ fun NowPlayingScreen(
                                     actions = embeddedLyricActions
                                 )
                             }
+                            val progressControlsToolbar: @Composable () -> Unit = {
+                                nowPlayingProgressSection(); mainPlaybackControls(); coverToolbar(false)
+                            }
+                            val classicStackContent: @Composable ColumnScope.() -> Unit = {
+                                Spacer(Modifier.height(coverPagePresentation.beforeCoverSpacing))
+                                coverPanel(Modifier.nowPlayingCoverPanelModifier(false, this), coverPagePresentation.preferredCoverSize)
+                                portraitLeadingContent(); embeddedLyricsBlock()
+                                Spacer(modifier = Modifier.weight(1f)); portraitTrailingContent()
+                            }
                             val mainColumnContent: @Composable ColumnScope.() -> Unit = {
                                 coverTopBar()
                                 when (coverPagePresentation.templateLayout) {
-                                    NowPlayingTemplateLayout.CLASSIC_STACK -> {
-                                        // 经典：封面 → 标题/进度/控件 → 内嵌歌词 → 工具栏
-                                        Spacer(Modifier.height(coverPagePresentation.beforeCoverSpacing))
-                                        coverPanel(
-                                            Modifier.nowPlayingCoverPanelModifier(false, this),
-                                            coverPagePresentation.preferredCoverSize
-                                        )
-                                        portraitLeadingContent()
-                                        embeddedLyricsBlock()
-                                        Spacer(modifier = Modifier.weight(1f))
-                                        portraitTrailingContent()
-                                    }
+                                    NowPlayingTemplateLayout.CLASSIC_STACK -> classicStackContent()
 
                                     NowPlayingTemplateLayout.ARTWORK_FIRST -> {
                                         // 强调：大封面 → 大标题 → 歌词（收窄）→ 进度/控件 → 工具栏
                                         Spacer(Modifier.height(coverPagePresentation.beforeCoverSpacing))
-                                        coverPanel(
-                                            Modifier.nowPlayingCoverPanelModifier(false, this),
-                                            coverPagePresentation.preferredCoverSize
-                                        )
+                                        coverPanel(Modifier.nowPlayingCoverPanelModifier(false, this), coverPagePresentation.preferredCoverSize)
                                         Spacer(Modifier.height(coverPagePresentation.afterCoverSpacing))
                                         portraitTrackIdentity()
                                         Spacer(modifier = Modifier.weight(1f))
                                         embeddedLyricsBlock()
-                                        nowPlayingProgressSection()
-                                        mainPlaybackControls()
-                                        coverToolbar(false)
+                                        progressControlsToolbar()
                                     }
 
                                     NowPlayingTemplateLayout.LYRICS_FIRST -> {
                                         // Apple Music：小封面与标题并排 → 大面积歌词 → 进度/控件 → 工具栏
                                         Spacer(Modifier.height(coverPagePresentation.beforeCoverSpacing))
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            coverPanel(
-                                                Modifier,
-                                                coverPagePresentation.headerCoverSize
-                                            )
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            coverPanel(Modifier, coverPagePresentation.headerCoverSize)
                                             Spacer(Modifier.width(14.dp))
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                horizontalAlignment = Alignment.CenterHorizontally
-                                            ) {
-                                                portraitTrackIdentity()
-                                            }
+                                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { portraitTrackIdentity() }
                                         }
                                         Spacer(Modifier.height(coverPagePresentation.afterCoverSpacing))
                                         Spacer(modifier = Modifier.weight(1f))
                                         embeddedLyricsBlock()
                                         Spacer(modifier = Modifier.weight(1f))
-                                        nowPlayingProgressSection()
-                                        mainPlaybackControls()
-                                        coverToolbar(false)
+                                        progressControlsToolbar()
                                     }
+
+                                    NowPlayingTemplateLayout.VIDEO_STAGE -> VideoStageColumnContent(
+                                        beforeSpacing = coverPagePresentation.beforeCoverSpacing,
+                                        afterSpacing = coverPagePresentation.afterCoverSpacing,
+                                        panel = {
+                                            VideoStagePanel(currentSong, videoStageSource, isPlaying,
+                                                playbackSoundState.speed, PlayerManager.playbackPositionFlow,
+                                                Modifier.padding(horizontal = 16.dp)) {
+                                                coverPanel(Modifier.fillMaxSize(), coverPagePresentation.headerCoverSize)
+                                            }
+                                        },
+                                        identity = portraitTrackIdentity, lyrics = embeddedLyricsBlock,
+                                        progress = nowPlayingProgressSection, controls = mainPlaybackControls,
+                                        toolbar = { coverToolbar(false) }
+                                    )
+
+                                    // 海报/时间线/iPod/床头/模块主列复用经典排布
+                                    else -> classicStackContent()
                                 }
                             }
 
