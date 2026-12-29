@@ -758,7 +758,6 @@ private fun PlaybackSwitchItem(
 }
 
 @Composable
-@Composable
 private fun ScrobbleCredentialsRow(
     autoSettingsRepository: AutoSettingsRepository,
     scope: CoroutineScope
@@ -897,6 +896,7 @@ private fun CrossmixOverlapSliderListItem(
     )
 }
 
+@Composable
 private fun DurationSliderListItem(
     title: String,
     durationMs: Long,
