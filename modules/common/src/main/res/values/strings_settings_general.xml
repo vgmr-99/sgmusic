@@ -98,6 +98,8 @@
     <string name="settings_playback_fade_duration_value">当前：%.1f 秒</string>
     <string name="settings_playback_crossfade_next">下一首淡入淡出</string>
     <string name="settings_playback_crossfade_next_desc">切换到下一首时使用淡入淡出过渡</string>
+    <string name="settings_playback_silence_skip">跳过静音片段</string>
+    <string name="settings_playback_silence_skip_desc">自动缩短歌曲开头、中间和结尾的长静音；直播与短曲不生效</string>
     <string name="settings_playback_sleep_timer_finish_current_on_expiry">定时器到点后播放完当前歌曲</string>
     <string name="settings_playback_sleep_timer_finish_current_on_expiry_desc">开启后，倒计时结束时播放完当前歌曲再停止</string>
     <string name="settings_playback_crossfade_in_duration">下一首淡入时长</string>
