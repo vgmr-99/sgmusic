@@ -746,6 +746,24 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Brightness4
         )
 
+        @AutoSetting(order = 31)
+        val bedsideKeepAwake = autoSwitchSetting(
+            key = "bedside_keep_awake",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_bedside_keep_awake,
+            descriptionRes = CoreCommonR.string.settings_bedside_keep_awake_desc,
+            icon = AutoSettingIcon.Brightness4
+        )
+
+        @AutoSetting(order = 32)
+        val bedsideShowWhenLocked = autoSwitchSetting(
+            key = "bedside_show_when_locked",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_bedside_show_when_locked,
+            descriptionRes = CoreCommonR.string.settings_bedside_show_when_locked_desc,
+            icon = AutoSettingIcon.AutoAwesome
+        )
+
         @AutoSetting(
             key = "nowplaying_toolbar_dock_enabled",
             type = SettingValueType.Boolean,

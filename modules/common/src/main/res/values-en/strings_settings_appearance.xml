@@ -43,6 +43,10 @@
     <string name="settings_nowplaying_song_title_marquee_desc">Smoothly scroll full song titles back and forth on the Now Playing and Lyrics pages only when they exceed the available width</string>
     <string name="settings_nowplaying_keep_screen_on">Keep screen on in Now Playing</string>
     <string name="settings_nowplaying_keep_screen_on_desc">Prevent the screen from timing out while the Now Playing page is open</string>
+    <string name="settings_bedside_keep_awake">Keep awake in Bedside style</string>
+    <string name="settings_bedside_keep_awake_desc">Keep the screen awake while Now Playing uses the Bedside or Bedside Tiles style; leaving Now Playing or switching style restores the system screen timeout</string>
+    <string name="settings_bedside_show_when_locked">Show Bedside style on lock screen</string>
+    <string name="settings_bedside_show_when_locked_desc">Let the Bedside or Bedside Tiles Now Playing page show over the lock screen and turn the screen on; turning this off or leaving Now Playing restores normal behavior. Note: playback can be controlled from the lock screen while this is on</string>
     <string name="settings_nowplaying_cover_lyrics">Show lyrics on the cover page</string>
     <string name="settings_nowplaying_cover_lyrics_desc">Show line-by-line lyrics on the Now Playing cover page</string>
     <string name="settings_nowplaying_progress_quality_switch">Show current quality above progress bar</string>

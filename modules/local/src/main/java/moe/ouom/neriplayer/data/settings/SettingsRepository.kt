@@ -265,6 +265,12 @@ class SettingsRepository(private val context: Context) {
     val nowPlayingKeepScreenOnFlow: Flow<Boolean> =
         autoSettingsRepository.nowPlayingKeepScreenOnFlow
 
+    val bedsideKeepAwakeFlow: Flow<Boolean> =
+        autoSettingsRepository.bedsideKeepAwakeFlow
+
+    val bedsideShowWhenLockedFlow: Flow<Boolean> =
+        autoSettingsRepository.bedsideShowWhenLockedFlow
+
     val nowPlayingSongTitleMarqueeEnabledFlow: Flow<Boolean> =
         autoSettingsRepository.nowPlayingSongTitleMarqueeEnabledFlow
 
@@ -928,6 +934,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setNowPlayingKeepScreenOn(enabled: Boolean) {
         autoSettingsRepository.setNowPlayingKeepScreenOn(enabled)
+    }
+
+    suspend fun setBedsideKeepAwake(enabled: Boolean) {
+        autoSettingsRepository.setBedsideKeepAwake(enabled)
+    }
+
+    suspend fun setBedsideShowWhenLocked(enabled: Boolean) {
+        autoSettingsRepository.setBedsideShowWhenLocked(enabled)
     }
 
     suspend fun setNowPlayingProgressShowQualitySwitch(enabled: Boolean) {

@@ -730,6 +730,25 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun bedsideSwitchesDefaultOffAndUseDisplaySwitchMetadata() {
+        val keepAwake = AutoSettingsSchema.display.bedsideKeepAwake
+        val showWhenLocked = AutoSettingsSchema.display.bedsideShowWhenLocked
+        assertEquals("bedside_keep_awake", keepAwake.key)
+        assertEquals(false, keepAwake.defaultValue)
+        assertEquals("bedside_show_when_locked", showWhenLocked.key)
+        assertEquals(false, showWhenLocked.defaultValue)
+        for (key in listOf("bedside_keep_awake", "bedside_show_when_locked")) {
+            val metadata = AutoSettingsMetadata.setting(key)
+            assertEquals(SettingValueType.Boolean, metadata?.valueType)
+            assertEquals(SettingUiType.Switch, metadata?.ui)
+            assertEquals(AutoSettingsSections.display, metadata?.section)
+        }
+        val booleanKeyNames = AutoSettingsBackupKeys.booleanKeys.map { it.name }.toSet()
+        assertTrue("bedside_keep_awake" in booleanKeyNames)
+        assertTrue("bedside_show_when_locked" in booleanKeyNames)
+    }
+
+    @Test
     fun coverLyricsSwitchUsesAUniqueDisplayIcon() {
         val setting = AutoSettingsSchema.display.nowPlayingCoverLyricsEnabled
         val metadata = AutoSettingsMetadata.setting("nowplaying_cover_lyrics_enabled")

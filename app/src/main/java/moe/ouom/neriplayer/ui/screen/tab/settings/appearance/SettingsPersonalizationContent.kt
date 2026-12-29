@@ -443,6 +443,10 @@ internal fun SettingsPersonalizationControlsCard(
 ) {
     val nowPlayingKeepScreenOn by autoSettingsRepository.nowPlayingKeepScreenOnFlow
         .collectAsState(initial = true)
+    val bedsideKeepAwake by autoSettingsRepository.bedsideKeepAwakeFlow
+        .collectAsState(initial = false)
+    val bedsideShowWhenLocked by autoSettingsRepository.bedsideShowWhenLockedFlow
+        .collectAsState(initial = false)
     val nowPlayingToolbarDockEnabled by autoSettingsRepository.nowPlayingToolbarDockEnabledFlow
         .collectAsState(initial = true)
     val playbackControlLayoutPreferences by settingsRepository
@@ -465,6 +469,30 @@ internal fun SettingsPersonalizationControlsCard(
             checked = nowPlayingKeepScreenOn,
             onCheckedChange = { enabled ->
                 scope.launch { autoSettingsRepository.setNowPlayingKeepScreenOn(enabled) }
+            },
+            enabled = true,
+            supportingContent = null,
+            highlightTargetId = highlightTargetId,
+            highlightPulse = highlightPulse,
+            onHighlightFinished = onHighlightFinished
+        )
+        PersonalizationSwitchItem(
+            setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.BEDSIDE_KEEP_AWAKE),
+            checked = bedsideKeepAwake,
+            onCheckedChange = { enabled ->
+                scope.launch { autoSettingsRepository.setBedsideKeepAwake(enabled) }
+            },
+            enabled = true,
+            supportingContent = null,
+            highlightTargetId = highlightTargetId,
+            highlightPulse = highlightPulse,
+            onHighlightFinished = onHighlightFinished
+        )
+        PersonalizationSwitchItem(
+            setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.BEDSIDE_SHOW_WHEN_LOCKED),
+            checked = bedsideShowWhenLocked,
+            onCheckedChange = { enabled ->
+                scope.launch { autoSettingsRepository.setBedsideShowWhenLocked(enabled) }
             },
             enabled = true,
             supportingContent = null,

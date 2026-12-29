@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.LocalOffer
@@ -173,6 +174,8 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "show_cover_source_badge" -> g(Icons.Rounded.Sell, Teal)
     "nowplaying_song_title_marquee_enabled" -> g(Icons.Rounded.TextFields, Blue)
     "nowplaying_keep_screen_on" -> g(Icons.Rounded.LightMode, Orange)
+    "bedside_keep_awake" -> g(Icons.Rounded.DarkMode, Indigo)
+    "bedside_show_when_locked" -> g(Icons.Rounded.Lock, Indigo)
     "nowplaying_toolbar_dock_enabled" -> g(Icons.Rounded.CallToAction, Slate)
     "nowplaying_immersive_mode" -> g(Icons.Rounded.Fullscreen, Indigo)
     "nowplaying_cover_lyrics_enabled" -> g(Icons.Rounded.Lyrics, Violet)

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui
 
+import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
@@ -94,13 +95,32 @@ internal fun Modifier.nowPlayingBackdropRecede(flight: SharedCoverFlightState): 
         clip = true
     }
 
+/** 床头样式窗口状态：常亮与锁屏显示都只在床头/床头磁贴样式且播放页打开时生效。 */
+internal data class BedsideWindowState(val keepAwake: Boolean, val showWhenLocked: Boolean)
+
+internal fun resolveBedsideWindowState(
+    showNowPlaying: Boolean,
+    lifecycleResumed: Boolean,
+    bedsideStyle: Boolean,
+    bedsideKeepAwake: Boolean,
+    bedsideShowWhenLocked: Boolean
+): BedsideWindowState = BedsideWindowState(
+    // 常亮只在前台时加标记，退后台由系统接管
+    keepAwake = showNowPlaying && lifecycleResumed && bedsideStyle && bedsideKeepAwake,
+    // 锁屏显示不能要求 resumed：锁屏瞬间生命周期会暂停，要求 resumed 会把自己关掉
+    showWhenLocked = showNowPlaying && bedsideStyle && bedsideShowWhenLocked
+)
+
 /** Window and player side effects that follow the Now Playing overlay visibility. */
 @Composable
 internal fun NowPlayingPresentationEffects(
     showNowPlaying: Boolean,
     lifecycleResumed: Boolean,
     audioReactiveEnabled: Boolean,
-    keepScreenOn: Boolean
+    keepScreenOn: Boolean,
+    bedsideStyle: Boolean = false,
+    bedsideKeepAwake: Boolean = false,
+    bedsideShowWhenLocked: Boolean = false
 ) {
     DisposableEffect(showNowPlaying, audioReactiveEnabled, lifecycleResumed) {
         AudioReactive.enabled = showNowPlaying && audioReactiveEnabled && lifecycleResumed
@@ -112,7 +132,46 @@ internal fun NowPlayingPresentationEffects(
         onDispose { PlayerManager.updateInteractiveNowPlayingVisible(false) }
     }
 
-    NowPlayingKeepScreenOnEffect(showNowPlaying, lifecycleResumed, keepScreenOn)
+    val bedside = resolveBedsideWindowState(
+        showNowPlaying, lifecycleResumed, bedsideStyle, bedsideKeepAwake, bedsideShowWhenLocked
+    )
+    NowPlayingKeepScreenOnEffect(showNowPlaying, lifecycleResumed, keepScreenOn || bedside.keepAwake)
+    BedsideShowWhenLockedEffect(bedside.showWhenLocked)
+}
+
+/**
+ * 床头锁屏显示：开启时 Activity 可在锁屏上显示并点亮屏幕，关闭/离开时恢复。
+ * 只改当前 Activity 的窗口状态，不写 Manifest，默认关。
+ */
+@Composable
+internal fun BedsideShowWhenLockedEffect(showWhenLocked: Boolean) {
+    val activity = LocalActivity.current
+    DisposableEffect(activity, showWhenLocked) {
+        if (showWhenLocked && activity != null) {
+            applyShowWhenLocked(activity, true)
+            onDispose { applyShowWhenLocked(activity, false) }
+        } else {
+            onDispose { }
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun applyShowWhenLocked(activity: android.app.Activity, enabled: Boolean) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        activity.setShowWhenLocked(enabled)
+        activity.setTurnScreenOn(enabled)
+    } else if (enabled) {
+        activity.window?.addFlags(
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+        )
+    } else {
+        activity.window?.clearFlags(
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+        )
+    }
 }
 
 @Composable

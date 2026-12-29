@@ -122,6 +122,44 @@ class NowPlayingKeepScreenOnEffectTest {
         assertFlag(false)
     }
 
+
+    @Test
+    fun bedsideWindowStateRequiresBedsideStyleAndOpenNowPlaying() {
+        val allOn = resolveBedsideWindowState(
+            showNowPlaying = true, lifecycleResumed = true, bedsideStyle = true,
+            bedsideKeepAwake = true, bedsideShowWhenLocked = true
+        )
+        assertEquals(BedsideWindowState(keepAwake = true, showWhenLocked = true), allOn)
+
+        // 非床头样式时两个开关都不生效
+        assertEquals(
+            BedsideWindowState(false, false),
+            resolveBedsideWindowState(true, true, bedsideStyle = false, true, true)
+        )
+        // 离开播放页后都不生效
+        assertEquals(
+            BedsideWindowState(false, false),
+            resolveBedsideWindowState(false, true, bedsideStyle = true, true, true)
+        )
+        // 开关默认关时不生效
+        assertEquals(
+            BedsideWindowState(false, false),
+            resolveBedsideWindowState(true, true, bedsideStyle = true, false, false)
+        )
+    }
+
+    @Test
+    fun bedsideShowWhenLockedSurvivesLifecyclePauseButKeepAwakeDoesNot() {
+        // 锁屏瞬间生命周期暂停：锁屏显示必须保留，常亮标记则释放
+        assertEquals(
+            BedsideWindowState(keepAwake = false, showWhenLocked = true),
+            resolveBedsideWindowState(
+                showNowPlaying = true, lifecycleResumed = false, bedsideStyle = true,
+                bedsideKeepAwake = true, bedsideShowWhenLocked = true
+            )
+        )
+    }
+
     private fun render() {
         composeRule.runOnIdle { configurationContext.value = createConfigurationContext(560) }
         composeRule.setContent {

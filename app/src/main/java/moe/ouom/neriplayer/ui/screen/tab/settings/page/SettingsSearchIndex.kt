@@ -392,6 +392,8 @@ private val PersonalizationPlaybackInfoTargets = setOf(
 
 private val PersonalizationPlaybackControlTargets = setOf(
     "setting:nowplaying_keep_screen_on",
+    "setting:bedside_keep_awake",
+    "setting:bedside_show_when_locked",
     "setting:nowplaying_toolbar_dock_enabled",
     "setting:nowplaying_control_placement",
     "setting:nowplaying_control_size",
@@ -1079,6 +1081,8 @@ private val SettingSearchAliases = mapOf(
         "chang geming"
     ),
     "nowplaying_keep_screen_on" to listOf("screen on", "wakelock", "changliang"),
+    "bedside_keep_awake" to listOf("bedside", "keep awake", "screen on", "chuangtou", "常亮", "床头"),
+    "bedside_show_when_locked" to listOf("bedside", "lock screen", "show when locked", "chuangtou", "suoping", "锁屏", "床头"),
     "nowplaying_toolbar_dock_enabled" to listOf("toolbar", "dock", "controls"),
     "nowplaying_cover_lyrics_enabled" to listOf("cover lyrics", "fengmian geci", "lrc"),
     "nowplaying_progress_show_quality_switch" to listOf("quality switch", "progress", "jindutiao"),

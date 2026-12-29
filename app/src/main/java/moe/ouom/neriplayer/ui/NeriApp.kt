@@ -481,6 +481,11 @@ private fun NeriAppContent(
     val hapticFeedbackEnabled by repo.hapticFeedbackEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     val showCoverSourceBadge by repo.showCoverSourceBadgeFlow.collectAsStateWithLifecycle(initialValue = true)
     val nowPlayingKeepScreenOn by repo.nowPlayingKeepScreenOnFlow.collectAsStateWithLifecycle(initialValue = true)
+    val bedsideKeepAwake by repo.bedsideKeepAwakeFlow.collectAsStateWithLifecycle(initialValue = false)
+    val bedsideShowWhenLocked by repo.bedsideShowWhenLockedFlow.collectAsStateWithLifecycle(initialValue = false)
+    val nowPlayingStyleForBedside by repo.nowPlayingStyleFlow.collectAsStateWithLifecycle(
+        initialValue = moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Flagship
+    )
     val showLyricTranslation by repo.showLyricTranslationFlow.collectAsStateWithLifecycle(initialValue = true)
     val defaultStartDestination: String? by repo.defaultStartDestinationFlow
         .collectAsStateWithLifecycle(initialValue = null)
@@ -1721,7 +1726,13 @@ private fun NeriAppContent(
                 showNowPlaying = showNowPlaying,
                 lifecycleResumed = lifecycleResumed,
                 audioReactiveEnabled = backgroundMode.audioReactive,
-                keepScreenOn = nowPlayingKeepScreenOn
+                keepScreenOn = nowPlayingKeepScreenOn,
+                bedsideStyle = nowPlayingStyleForBedside ==
+                    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.Bedside ||
+                    nowPlayingStyleForBedside ==
+                    moe.ouom.neriplayer.data.model.settings.appearance.NowPlayingStyle.BedsideTiles,
+                bedsideKeepAwake = bedsideKeepAwake,
+                bedsideShowWhenLocked = bedsideShowWhenLocked
             )
 
             val onOpenCurrentPlaybackSource = playbackSourceNavigationAction(
