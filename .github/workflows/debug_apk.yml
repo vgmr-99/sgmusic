@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  GRADLE_OPTS: -Dorg.gradle.vfs.watch=false
+  GRADLE_OPTS: -Dorg.gradle.caching=true
 
 concurrency:
   group: debug-apk-${{ github.ref }}
@@ -43,29 +43,9 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Set up Android NDK
-        uses: ./.github/actions/setup-android-ndk
-
-      - name: Prepare build identity
-        id: metadata
-        shell: bash
-        run: |
-          python3 .github/scripts/release_artifacts.py prepare \
-            --event-name "${{ github.event_name }}" \
-            --ref "${{ github.ref }}" \
-            --default-branch "${{ github.event.repository.default_branch }}" \
-            --sha "${{ github.sha }}" \
-            --run-id "${{ github.run_id }}" \
-            --run-number "${{ github.run_number }}" \
-            --run-attempt "${{ github.run_attempt }}" \
-            --output "$GITHUB_OUTPUT"
+        uses: ./.github/actions/android-ndk
 
       - name: Build debug APK
-        env:
-          ORG_GRADLE_PROJECT_SGMUSIC_VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
-          ORG_GRADLE_PROJECT_SGMUSIC_VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
-          ORG_GRADLE_PROJECT_SGMUSIC_GIT_SHA: ${{ steps.metadata.outputs.git_sha }}
-          ORG_GRADLE_PROJECT_SGMUSIC_BUILD_CHANNEL: ${{ steps.metadata.outputs.build_channel }}
-          ORG_GRADLE_PROJECT_SGMUSIC_CI_RUN_ID: ${{ steps.metadata.outputs.ci_run_id }}
         run: ./gradlew :app:assembleDebug --warning-mode all --stacktrace
 
       - name: Upload debug APK
