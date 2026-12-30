@@ -233,6 +233,53 @@ class SyncExtraMergeTest {
         assertEquals(7L, noRemote.updatedAt)
     }
 
+    @Test fun settingsMergeCoversSameValueAndMissingBaseline() {
+        val baseline = mapOf(
+            "same" to pref("same", "v", 10L),
+            "same_baseline_newest" to pref("same_baseline_newest", "v", 50L),
+            "remote_zero" to pref("remote_zero", "old", 10L)
+        )
+        val local = listOf(
+            pref("same", "v", 30L),
+            pref("same_baseline_newest", "v", 30L),
+            pref("same_new", "v", 30L),
+            pref("same_new_remote_newest", "v", 10L),
+            pref("conflict_new", "mine", 0L),
+            pref("remote_zero", "old", 0L)
+        )
+        val remote = SyncSettingsSnapshot(
+            listOf(
+                pref("same", "v", 20L),
+                pref("same_baseline_newest", "v", 20L),
+                pref("same_new", "v", 20L),
+                pref("same_new_remote_newest", "v", 40L),
+                pref("conflict_new", "theirs", 20L),
+                pref("remote_zero", "new", 0L)
+            )
+        )
+        val merged = mergeSyncedSettings(local, remote, baseline, now = 100L).entries.associateBy { it.key }
+        assertEquals(30L, merged["same"]!!.updatedAt)
+        assertEquals(50L, merged["same_baseline_newest"]!!.updatedAt)
+        assertEquals(30L, merged["same_new"]!!.updatedAt)
+        assertEquals(40L, merged["same_new_remote_newest"]!!.updatedAt)
+        assertEquals("mine", merged["conflict_new"]!!.value)
+        assertEquals(100L, merged["conflict_new"]!!.updatedAt)
+        assertEquals("new", merged["remote_zero"]!!.value)
+        assertEquals(100L, merged["remote_zero"]!!.updatedAt)
+    }
+
+    @Test fun lxMergeCoversConflictWithoutBaseline() {
+        val merged = mergeSyncedLxScripts(
+            listOf(script("conflict_new", "mine", updatedAt = 0L)),
+            SyncLxScriptSnapshot(listOf(script("conflict_new", "theirs", updatedAt = 20L))),
+            emptyMap(),
+            emptyMap(),
+            now = 100L
+        ).scripts.associateBy { it.id }
+        assertEquals("mine", merged["conflict_new"]!!.scriptText)
+        assertEquals(100L, merged["conflict_new"]!!.updatedAt)
+    }
+
     @Test fun lxMergeCoversOnlySidesAndTombstoneTimestamps() {
         val baseline = mapOf(
             "baseline_only" to script("baseline_only", "v1"),

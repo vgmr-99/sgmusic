@@ -12,13 +12,13 @@ class SyncLocalDataApplierTest {
     fun `all sections are applied with the same mutation ticket`() = runTest {
         val host = MemoryHost()
         assertTrue(SyncLocalDataApplier(host).apply(SyncData(deviceId = "snapshot"), true, 42L))
-        assertEquals(listOf("deletions", "playlists", "favorites", "history", "statistics", "skip"), host.sections)
+        assertEquals(listOf("deletions", "playlists", "favorites", "history", "statistics", "skip", "settings", "lx"), host.sections)
         assertTrue(host.historyChanged)
     }
 
     @Test
     fun `rejected epoch stops subsequent local writes`() = runTest {
-        val order = listOf("deletions", "playlists", "favorites", "history", "statistics", "skip")
+        val order = listOf("deletions", "playlists", "favorites", "history", "statistics", "skip", "settings", "lx")
         for (rejected in order - "statistics") {
             val host = MemoryHost(rejected)
             assertFalse(SyncLocalDataApplier(host).apply(SyncData(deviceId = "snapshot"), false, 42L))
@@ -29,7 +29,7 @@ class SyncLocalDataApplierTest {
 
     @Test
     fun `failed permanent state commit prevents containers and any later failure stops subsequent writes`() = runTest {
-        val order = listOf("deletions", "playlists", "favorites", "history", "statistics", "skip")
+        val order = listOf("deletions", "playlists", "favorites", "history", "statistics", "skip", "settings", "lx")
         for (failed in order) {
             val host = MemoryHost(failed = failed)
             val failure = runCatching {
@@ -38,6 +38,24 @@ class SyncLocalDataApplierTest {
             assertTrue(failure is IllegalStateException)
             assertEquals(order.take(order.indexOf(failed) + 1), host.sections)
         }
+    }
+
+    @Test
+    fun `rejected playback stops statistics and extras`() = runTest {
+        val host = MemoryHost()
+        assertFalse(
+            SyncLocalDataApplier(host).apply(SyncData(deviceId = "snapshot"), false, 42L) { false }
+        )
+        assertEquals(listOf("deletions", "playlists", "favorites", "history"), host.sections)
+
+        val accepted = MemoryHost()
+        assertTrue(
+            SyncLocalDataApplier(accepted).apply(SyncData(deviceId = "snapshot"), false, 42L) { true }
+        )
+        assertEquals(
+            listOf("deletions", "playlists", "favorites", "history", "statistics", "skip", "settings", "lx"),
+            accepted.sections
+        )
     }
 
     private class MemoryHost(private val rejected: String? = null, private val failed: String? = null) : SyncLocalApplyHost {
@@ -62,5 +80,7 @@ class SyncLocalDataApplierTest {
         }
         override suspend fun applyStatistics(data: SyncData) { record("statistics") }
         override suspend fun applyVideoSkipRules(data: SyncData, expectedMutationVersion: Long) = apply("skip", data, expectedMutationVersion)
+        override suspend fun applySyncedSettings(data: SyncData, expectedMutationVersion: Long) = apply("settings", data, expectedMutationVersion)
+        override suspend fun applySyncedLxScripts(data: SyncData, expectedMutationVersion: Long) = apply("lx", data, expectedMutationVersion)
     }
 }
