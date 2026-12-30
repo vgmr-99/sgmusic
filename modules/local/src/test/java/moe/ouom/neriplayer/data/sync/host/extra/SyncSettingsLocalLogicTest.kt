@@ -101,39 +101,39 @@ class SyncSettingsLocalLogicTest {
     @Test
     fun `decodeValue decodes every type and rejects invalid values`() {
         assertEquals(
-            booleanPreferencesKey("b") to true,
+            kotlin.Pair(booleanPreferencesKey("b"), true),
             decodeSyncPreferenceValue(SyncPreferenceEntry("b", 1, "true"))
         )
         assertEquals(
-            booleanPreferencesKey("b") to false,
+            kotlin.Pair(booleanPreferencesKey("b"), false),
             decodeSyncPreferenceValue(SyncPreferenceEntry("b", 1, "false"))
         )
         assertNull(decodeSyncPreferenceValue(SyncPreferenceEntry("b", 1, "yes")))
         assertEquals(
-            intPreferencesKey("i") to 42,
+            kotlin.Pair(intPreferencesKey("i"), 42),
             decodeSyncPreferenceValue(SyncPreferenceEntry("i", 2, "42"))
         )
         assertNull(decodeSyncPreferenceValue(SyncPreferenceEntry("i", 2, "4.2")))
         assertEquals(
-            floatPreferencesKey("f") to 1.5f,
+            kotlin.Pair(floatPreferencesKey("f"), 1.5f),
             decodeSyncPreferenceValue(SyncPreferenceEntry("f", 3, "1.5"))
         )
         assertNull(decodeSyncPreferenceValue(SyncPreferenceEntry("f", 3, "abc")))
         assertEquals(
-            longPreferencesKey("l") to 42L,
+            kotlin.Pair(longPreferencesKey("l"), 42L),
             decodeSyncPreferenceValue(SyncPreferenceEntry("l", 4, "42"))
         )
         assertNull(decodeSyncPreferenceValue(SyncPreferenceEntry("l", 4, "4.2")))
         assertEquals(
-            stringPreferencesKey("s") to "text",
+            kotlin.Pair(stringPreferencesKey("s"), "text"),
             decodeSyncPreferenceValue(SyncPreferenceEntry("s", 5, "text"))
         )
         assertEquals(
-            stringSetPreferencesKey("set") to setOf("a", "b"),
+            kotlin.Pair(stringSetPreferencesKey("set"), setOf("a", "b")),
             decodeSyncPreferenceValue(SyncPreferenceEntry("set", 6, "[\"a\",\"b\",\"a\"]"))
         )
         assertEquals(
-            stringSetPreferencesKey("set") to emptySet<String>(),
+            kotlin.Pair(stringSetPreferencesKey("set"), emptySet<String>()),
             decodeSyncPreferenceValue(SyncPreferenceEntry("set", 6, "[]"))
         )
         assertNull(decodeSyncPreferenceValue(SyncPreferenceEntry("set", 6, "not json")))
@@ -163,7 +163,7 @@ class SyncSettingsLocalLogicTest {
         )
         assertEquals(setOf("gone", "also_gone"), plan.removedKeys)
         assertEquals(
-            listOf(stringPreferencesKey("keep") to "v", booleanPreferencesKey("new") to true),
+            listOf(kotlin.Pair(stringPreferencesKey("keep"), "v"), kotlin.Pair(booleanPreferencesKey("new"), true)),
             plan.writes
         )
 

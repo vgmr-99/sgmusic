@@ -70,26 +70,27 @@ internal fun syncSettingsSnapshotOrNull(
     if (entries.isEmpty()) null else SyncSettingsSnapshot(entries, now)
 
 private fun decodeSyncPreferenceBoolean(entry: SyncPreferenceEntry): kotlin.Pair<Preferences.Key<*>, Any>? =
-    entry.value.toBooleanStrictOrNull()?.let { booleanPreferencesKey(entry.key) to it }
+    entry.value.toBooleanStrictOrNull()?.let { kotlin.Pair(booleanPreferencesKey(entry.key), it) }
 
 private fun decodeSyncPreferenceInt(entry: SyncPreferenceEntry): kotlin.Pair<Preferences.Key<*>, Any>? =
-    entry.value.toIntOrNull()?.let { intPreferencesKey(entry.key) to it }
+    entry.value.toIntOrNull()?.let { kotlin.Pair(intPreferencesKey(entry.key), it) }
 
 private fun decodeSyncPreferenceFloat(entry: SyncPreferenceEntry): kotlin.Pair<Preferences.Key<*>, Any>? =
-    entry.value.toFloatOrNull()?.let { floatPreferencesKey(entry.key) to it }
+    entry.value.toFloatOrNull()?.let { kotlin.Pair(floatPreferencesKey(entry.key), it) }
 
 private fun decodeSyncPreferenceLong(entry: SyncPreferenceEntry): kotlin.Pair<Preferences.Key<*>, Any>? =
-    entry.value.toLongOrNull()?.let { longPreferencesKey(entry.key) to it }
+    entry.value.toLongOrNull()?.let { kotlin.Pair(longPreferencesKey(entry.key), it) }
 
 private fun decodeSyncPreferenceString(entry: SyncPreferenceEntry): kotlin.Pair<Preferences.Key<*>, Any> =
-    stringPreferencesKey(entry.key) to entry.value
+    kotlin.Pair(stringPreferencesKey(entry.key), entry.value)
 
 private fun decodeSyncPreferenceStringSet(entry: SyncPreferenceEntry): kotlin.Pair<Preferences.Key<*>, Any>? =
     runCatching { syncSettingsJson.decodeFromString<List<String>>(entry.value) }
         .getOrNull()
-        ?.let { stringSetPreferencesKey(entry.key) to it.toSet() }
+        ?.let { kotlin.Pair(stringSetPreferencesKey(entry.key), it.toSet()) }
 
 // 按类型分发表解码，避免单个 when 累积复杂度；未知类型直接忽略。
+// 注意：Preferences.Key 有成员 infix to 返回 Preferences.Pair，这里必须显式构造 kotlin.Pair。
 private val syncPreferenceDecoders: Map<Int, (SyncPreferenceEntry) -> kotlin.Pair<Preferences.Key<*>, Any>?> =
     mapOf(
         1 to ::decodeSyncPreferenceBoolean,
