@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.data.settings.SettingsKeys
 import moe.ouom.neriplayer.data.settings.dataStore
 import moe.ouom.neriplayer.data.sync.host.extra.SyncLxScriptLocalBridge
 import moe.ouom.neriplayer.data.sync.host.extra.SyncSettingsLocalBridge
+import moe.ouom.neriplayer.data.sync.host.extra.withSyncExtraSnapshots
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.data.sync.runtime.SyncLocalDataApplier
 import moe.ouom.neriplayer.data.sync.runtime.SyncLocalDataStore
@@ -108,13 +109,17 @@ internal class AndroidSyncLocalDataStore(
             }
             val prefs = runCatching { appContext.dataStore.data.first() }.getOrNull()
             val now = System.currentTimeMillis()
-            val coreWithExtra = if (prefs == null) core else core.copy(
-                settingsPreferences = SyncSettingsLocalBridge.buildSnapshot(
-                    appContext, storage, prefs[SettingsKeys.SYNC_SETTINGS_PREFERENCES_ENABLED] ?: true, now
-                ),
-                lxScripts = SyncLxScriptLocalBridge.buildSnapshot(
-                    appContext, storage, prefs[SettingsKeys.SYNC_LX_SCRIPTS_ENABLED] ?: false, now
-                )
+            val coreWithExtra = withSyncExtraSnapshots(
+                core = core,
+                prefs = prefs,
+                settingsKey = SettingsKeys.SYNC_SETTINGS_PREFERENCES_ENABLED,
+                lxKey = SettingsKeys.SYNC_LX_SCRIPTS_ENABLED,
+                buildSettings = { enabled ->
+                    SyncSettingsLocalBridge.buildSnapshot(appContext, storage, enabled, now)
+                },
+                buildLx = { enabled ->
+                    SyncLxScriptLocalBridge.buildSnapshot(appContext, storage, enabled, now)
+                }
             )
             val data = SyncSongLyricMergePolicy.converge(sanitizer.sanitize(coreWithExtra))
             logDuration("core snapshot", coreStarted)

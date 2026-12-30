@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.data.settings.SettingsKeys
 import moe.ouom.neriplayer.data.settings.dataStore
 import moe.ouom.neriplayer.data.sync.host.extra.SyncLxScriptLocalBridge
 import moe.ouom.neriplayer.data.sync.host.extra.SyncSettingsLocalBridge
+import moe.ouom.neriplayer.data.sync.host.extra.applySyncExtraIfEnabled
 
 internal class AndroidSyncLocalApplyHost(
     private val appContext: Context,
@@ -123,25 +124,27 @@ internal class AndroidSyncLocalApplyHost(
         return true
     }
 
-    override suspend fun applySyncedSettings(data: SyncData, expectedMutationVersion: Long): Boolean {
-        val enabled = runCatching {
-            appContext.dataStore.data.first()[SettingsKeys.SYNC_SETTINGS_PREFERENCES_ENABLED]
-        }.getOrNull() ?: return true
-        if (!enabled) return true
-        return SyncSettingsLocalBridge.apply(
-            appContext, data.settingsPreferences, storage, expectedMutationVersion, System.currentTimeMillis()
-        )
-    }
+    override suspend fun applySyncedSettings(data: SyncData, expectedMutationVersion: Long): Boolean =
+        applySyncExtraIfEnabled(
+            runCatching {
+                appContext.dataStore.data.first()[SettingsKeys.SYNC_SETTINGS_PREFERENCES_ENABLED]
+            }.getOrNull()
+        ) {
+            SyncSettingsLocalBridge.apply(
+                appContext, data.settingsPreferences, storage, expectedMutationVersion, System.currentTimeMillis()
+            )
+        }
 
-    override suspend fun applySyncedLxScripts(data: SyncData, expectedMutationVersion: Long): Boolean {
-        val enabled = runCatching {
-            appContext.dataStore.data.first()[SettingsKeys.SYNC_LX_SCRIPTS_ENABLED]
-        }.getOrNull() ?: return true
-        if (!enabled) return true
-        return SyncLxScriptLocalBridge.apply(
-            appContext, data.lxScripts, storage, expectedMutationVersion, System.currentTimeMillis()
-        )
-    }
+    override suspend fun applySyncedLxScripts(data: SyncData, expectedMutationVersion: Long): Boolean =
+        applySyncExtraIfEnabled(
+            runCatching {
+                appContext.dataStore.data.first()[SettingsKeys.SYNC_LX_SCRIPTS_ENABLED]
+            }.getOrNull()
+        ) {
+            SyncLxScriptLocalBridge.apply(
+                appContext, data.lxScripts, storage, expectedMutationVersion, System.currentTimeMillis()
+            )
+        }
 
     private companion object {
         const val TAG = "SyncLocalDataStore"
